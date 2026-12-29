@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CORS Explained: Cross-Origin Resource Sharing (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "CORS Explained · Cross-Origin Resource Sharing · Piyush Garg · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+  pre.code { font-family: "DejaVu Sans Mono", monospace; font-size: 7.4pt; line-height: 1.35; background: #0f1e3d; color: #e3e9f5;
+             border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 4pt; white-space: pre-wrap; break-inside: avoid; }
+  pre.code .c { color: #8ea3c9; } pre.code .k { color: #ffcf6b; } pre.code .s { color: #9fe3b8; } pre.code .e { color: #ff9b9b; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  .t-ok { background: #e2f5ec; color: #146b45; }
+  .t-amb { background: #fff3d6; color: #8a5a00; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Web security · System design · Lecture notes</div>
+  <h1>CORS Explained: Cross-Origin Resource Sharing</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube, Hinglish)</span><span>Length 28:39</span><span>Made from the full transcript; tag <span class="added">added</span> = my context, not said in the video</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:41</b> Request–response basics</div>
+    <div><b>01:29</b> The problem (Facebook / bank)</div>
+    <div><b>05:51</b> Cross-origin request</div>
+    <div><b>06:49</b> What is an origin</div>
+    <div><b>09:05</b> Same-origin policy</div>
+    <div><b>10:38</b> Backend decides: Allow-Origin</div>
+    <div><b>15:58</b> Code demo (Express + Vite)</div>
+    <div><b>20:32</b> Wildcard *</div>
+    <div><b>21:55</b> Cookies &amp; credentials</div>
+    <div><b>23:43</b> Preflight (OPTIONS)</div>
+    <div><b>26:04</b> Browser vs Postman</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> the browser is a <b>shared resource</b> holding your cookies for every site, so by default it only lets a page talk to its <b>own origin</b> (scheme + host + port). For a <b>cross-origin</b> call the browser sends an <code>Origin</code> header, and the <b>server</b> decides who it trusts by replying with <code>Access-Control-Allow-Origin</code>. CORS errors are <b>fixed on the server, not the client</b>.</div>
+
+<!-- ============ 1. THE PROBLEM ============ -->
+<h2><span class="num">1</span>The problem CORS solves: any tab could use your logged-in accounts <span class="ts">00:41 – 05:51</span></h2>
+<p><b>Start without CORS.</b> Normal web dev: a <b>client</b> (web page / React app) sends a <b>request</b> to a <b>server</b>, and the server returns a <b>response</b> with the data. That request–response cycle is fine. The trouble starts when <b>two tabs share one browser</b>.</p>
+<figure>
+  <svg viewBox="0 0 760 236" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+      <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    </defs>
+    <!-- browser -->
+    <rect x="6" y="8" width="330" height="220" rx="9" fill="#f6f8fb" stroke="#3b4558" stroke-width="1.4"/>
+    <rect x="6" y="8" width="330" height="22" rx="9" fill="#dfe4ec"/>
+    <circle cx="20" cy="19" r="3.5" fill="#d64545"/><circle cx="31" cy="19" r="3.5" fill="#f0a500"/><circle cx="42" cy="19" r="3.5" fill="#3a9a6b"/>
+    <text x="171" y="23" font-size="10" text-anchor="middle" font-weight="700" fill="#3b4558">YOUR BROWSER (one shared resource)</text>
+    <!-- tab 1 -->
+    <rect x="16" y="38" width="310" height="84" rx="6" fill="#fff" stroke="#d64545" stroke-width="1.4"/>
+    <text x="26" y="56" font-size="9.5" font-weight="700">Tab 1: piyushgarg.dev</text>
+    <text x="26" y="69" font-size="7.8" fill="#5b6578">a third-party site you visit;</text>
+    <text x="26" y="80" font-size="7.8" fill="#5b6578">its client code runs:</text>
+    <text x="26" y="104" font-size="8" fill="#a12b2b" font-weight="700">no password needed</text>
+    <rect x="160" y="44" width="158" height="70" rx="4" fill="#0f1e3d"/>
+    <text x="166" y="58" font-size="7.4" fill="#ffcf6b" font-family="DejaVu Sans Mono, monospace">fetch(</text>
+    <text x="166" y="70" font-size="7.4" fill="#9fe3b8" font-family="DejaVu Sans Mono, monospace">"facebook.com/friends"</text>
+    <text x="166" y="81" font-size="7.4" fill="#9fe3b8" font-family="DejaVu Sans Mono, monospace">"facebook.com/post"</text>
+    <text x="166" y="92" font-size="7.4" fill="#9fe3b8" font-family="DejaVu Sans Mono, monospace">"…/reset-password"</text>
+    <text x="166" y="103" font-size="7.4" fill="#9fe3b8" font-family="DejaVu Sans Mono, monospace">"hdfc.com/balance" )</text>
+    <!-- tab 2 + jar -->
+    <rect x="16" y="132" width="150" height="56" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="91" y="149" font-size="9.5" text-anchor="middle" font-weight="700">Tab 2: facebook.com</text>
+    <text x="91" y="163" font-size="8.3" text-anchor="middle" fill="#1c4fb0">you are logged in</text>
+    <text x="91" y="177" font-size="7.6" text-anchor="middle" fill="#5b6578">(maybe Tab 3: hdfc.com too)</text>
+    <rect x="176" y="132" width="150" height="56" rx="6" fill="#fff3d6" stroke="#c88a00"/>
+    <text x="251" y="152" font-size="8.8" text-anchor="middle" font-weight="700" fill="#6b4500">Cookie / token jar</text>
+    <text x="251" y="166" font-size="7.6" text-anchor="middle" fill="#6b4500">facebook.com + hdfc.com</text>
+    <text x="251" y="178" font-size="7.6" text-anchor="middle" fill="#6b4500">cookies live here</text>
+    <text x="171" y="206" font-size="8.4" text-anchor="middle" fill="#a12b2b" font-weight="700">The call leaves from YOUR browser,</text>
+    <text x="171" y="219" font-size="8.4" text-anchor="middle" fill="#a12b2b" font-weight="700">so your cookies go along with it</text>
+    <!-- servers -->
+    <rect x="560" y="22" width="190" height="88" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="655" y="40" font-size="10" text-anchor="middle" font-weight="700">facebook.com server</text>
+    <text x="655" y="58" font-size="8.4" text-anchor="middle">returns your <tspan font-weight="700">friends</tspan></text>
+    <text x="655" y="72" font-size="8.4" text-anchor="middle">creates a <tspan font-weight="700">post</tspan> on your behalf</text>
+    <text x="655" y="86" font-size="8.4" text-anchor="middle"><tspan font-weight="700">resets your password</tspan></text>
+    <text x="655" y="101" font-size="7.6" text-anchor="middle" fill="#5b6578">it sees valid cookies → thinks it's you</text>
+    <rect x="560" y="140" width="190" height="56" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="655" y="160" font-size="10" text-anchor="middle" font-weight="700">hdfc.com server (bank)</text>
+    <text x="655" y="178" font-size="8.4" text-anchor="middle">returns your <tspan font-weight="700">balance</tspan></text>
+    <line x1="318" y1="66" x2="556" y2="66" stroke="#d64545" stroke-width="1.7" marker-end="url(#r1)"/>
+    <line x1="318" y1="100" x2="556" y2="166" stroke="#d64545" stroke-width="1.7" marker-end="url(#r1)"/>
+    <rect x="374" y="72" width="136" height="28" rx="4" fill="#fdeeee" stroke="#d64545"/>
+    <text x="442" y="84" font-size="8.4" text-anchor="middle" font-weight="700" fill="#a12b2b">CROSS-ORIGIN requests</text>
+    <text x="442" y="95" font-size="7.8" text-anchor="middle" fill="#a12b2b">cookies auto-attached</text>
+  </svg>
+  <figcaption><b>Fig 1.</b> Without any protection, a page on one origin could call another origin's server with your cookies and act as you.</figcaption>
+</figure>
+<div class="row">
+  <div class="card">
+    <span class="tag t-bad">The scenario (from the video)</span>
+    <ul>
+      <li>A React app is hosted on <code>https://piyushgarg.dev</code>. In <b>another tab</b> you are <b>logged in to facebook.com</b>, so Facebook has set your <b>tokens/cookies</b> in the browser.</li>
+      <li>piyushgarg.dev's client code runs <code>fetch("https://facebook.com/friends")</code>. It is the <b>same browser</b> and your cookies exist, so Facebook <b>returns your friends</b>.</li>
+      <li>Same trick: <b>make a new post</b> on your behalf, even <b>reset your password</b>, all <b>without knowing your password</b>, "just by visiting my website".</li>
+      <li>Worse with a <b>bank</b>: logged in to <code>hdfc.com</code> → any third-party site calls <code>fetch("https://hdfc.com/balance")</code> and gets the data.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-amb">Naming the problem <span style="font-weight:600">05:51</span></span>
+    <p>This is a <b>cross-origin request</b>: <code>piyushgarg.dev</code> is one <b>origin</b>, <code>facebook.com</code> (or <code>hdfc.com</code>) is another, and <b>two different origins talked to each other</b>. "Any tab can interact with any of your accounts if you just open it" = <b>huge security risk</b>.</p>
+    <div class="key" style="margin-bottom:0;"><b>CORS</b> (Cross-Origin Resource Sharing) <b>cuts this off</b>: the browser <b>restricts resource sharing between two different origins</b> unless the other side explicitly allows it.</div>
+    <p style="margin-top:4pt; font-size:8pt;"><span class="added">added</span> Precisely: the browser's <b>same-origin policy</b> does the blocking; CORS is the mechanism a server uses to <b>relax</b> it for origins it trusts.</p>
+  </div>
+</div>
+
+<!-- ============ 2. ORIGIN ============ -->
+<h2><span class="num">2</span>What is an origin? A tuple of scheme + host + port <span class="ts">06:49 – 09:05</span></h2>
+<div class="row top">
+  <figure style="margin-top:0; flex: 1.1 1 0;">
+    <svg viewBox="0 0 420 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="210" y="16" font-size="10" text-anchor="middle" font-weight="700" fill="#0f1e3d">How the browser reads a URL</text>
+      <g font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="700">
+        <text x="14" y="58" fill="#1c4fb0">https</text>
+        <text x="62" y="58" fill="#8a94a6">://</text>
+        <text x="94" y="58" fill="#146b45">piyushgarg.dev</text>
+        <text x="229" y="58" fill="#8a94a6">:</text>
+        <text x="240" y="58" fill="#8a5a00">443</text>
+        <text x="274" y="58" fill="#b3bac6">/a</text>
+      </g>
+      <path d="M14,66 L14,74 L58,74 L58,66" stroke="#1c4fb0" fill="none" stroke-width="1.3"/>
+      <text x="36" y="88" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">scheme</text>
+      <text x="36" y="99" font-size="7.6" text-anchor="middle" fill="#5b6578">http / https</text>
+      <path d="M94,66 L94,74 L226,74 L226,66" stroke="#146b45" fill="none" stroke-width="1.3"/>
+      <text x="160" y="88" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">host</text>
+      <text x="160" y="99" font-size="7.6" text-anchor="middle" fill="#5b6578">domain / subdomain</text>
+      <path d="M240,66 L240,74 L268,74 L268,66" stroke="#8a5a00" fill="none" stroke-width="1.3"/>
+      <text x="254" y="88" font-size="9" text-anchor="middle" font-weight="700" fill="#8a5a00">port</text>
+      <path d="M274,66 L274,74 L300,74 L300,66" stroke="#b3bac6" fill="none" stroke-width="1.3"/>
+      <text x="300" y="88" font-size="9" font-weight="700" fill="#8a94a6">path: NOT part</text>
+      <text x="300" y="99" font-size="9" font-weight="700" fill="#8a94a6">of the origin</text>
+      <rect x="14" y="112" width="392" height="30" rx="5" fill="#eef4ff" stroke="#9db8ec"/>
+      <text x="210" y="131" font-size="10.5" text-anchor="middle" font-weight="700" fill="#0f1e3d">ORIGIN = ( scheme , host , port )</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> The browser builds an origin from three parts; the path is ignored.</figcaption>
+  </figure>
+  <div style="flex: 1 1 0;">
+    <table style="margin-top:0;">
+      <tr><th style="width:58%">Compared with <code style="background:none;color:#fff">https://piyushgarg.dev</code></th><th>Result</th></tr>
+      <tr><td style="font-weight:400; width:auto;"><code>https://piyushgarg.dev/a</code>, <code>/b</code>, <code>/c</code></td><td><b style="color:#146b45">Same origin</b> (only path differs)</td></tr>
+      <tr><td style="font-weight:400; width:auto;"><code>https://piyushgarg.dev/api/…</code></td><td><b style="color:#146b45">Same origin</b> (just a path)</td></tr>
+      <tr><td style="font-weight:400; width:auto;"><code>https://api.piyushgarg.dev</code></td><td><b style="color:#a12b2b">Different</b>: host changed</td></tr>
+      <tr><td style="font-weight:400; width:auto;"><code>http://piyushgarg.dev</code></td><td><b style="color:#a12b2b">Different</b>: scheme changed</td></tr>
+      <tr><td style="font-weight:400; width:auto;"><code>http://localhost:5173</code> vs <code>:8000</code></td><td><b style="color:#a12b2b">Different</b>: port changed (demo, §5)</td></tr>
+    </table>
+    <p style="font-size:8pt;">Example given: <code>https</code> + <code>piyushgarg.dev</code> + <code>443</code> = one origin. A <b>subdomain is a different origin</b>, even of your own site.</p>
+  </div>
+</div>
+
+<!-- ============ 3. SAME ORIGIN POLICY ============ -->
+<h2><span class="num">3</span>Default rule: the Same-Origin Policy <span class="ts">09:05 – 10:38</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <p>By default the browser applies the <b>same-origin policy</b>. MDN (shown in the video): <i>"a web application using those APIs can only request resources from the same origin the application was loaded from."</i></p>
+    <ul>
+      <li>A client loaded from <code>piyushgarg.dev</code> may talk <b>only to piyushgarg.dev's server</b>.</li>
+      <li><b>Not allowed:</b> <code>hdfc.com</code>, <code>facebook.com</code>, and <b>even <code>api.piyushgarg.dev</code></b> (different host).</li>
+      <li><b>Allowed:</b> <code>/api</code>, <code>/api/something</code>, because those are <b>just paths</b>.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <rect x="10" y="62" width="120" height="46" rx="7" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.5"/>
+      <text x="70" y="81" font-size="10" text-anchor="middle" font-weight="700">Client loaded from</text>
+      <text x="70" y="96" font-size="9.5" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">piyushgarg.dev</text>
+      <!-- allowed -->
+      <rect x="300" y="8" width="160" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="380" y="25" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">piyushgarg.dev/api</text>
+      <rect x="300" y="40" width="160" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="380" y="57" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">…/api/something</text>
+      <line x1="130" y1="76" x2="296" y2="22" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#g3)"/>
+      <line x1="130" y1="80" x2="296" y2="54" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#g3)"/>
+      <text x="200" y="79" font-size="9" fill="#1f8a57" font-weight="700">✓ same origin</text>
+      <!-- blocked -->
+      <rect x="300" y="78" width="160" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="380" y="95" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">api.piyushgarg.dev</text>
+      <rect x="300" y="110" width="160" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="380" y="127" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">facebook.com</text>
+      <rect x="300" y="142" width="160" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="380" y="159" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">hdfc.com</text>
+      <line x1="130" y1="88" x2="250" y2="91" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <line x1="130" y1="94" x2="250" y2="123" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <line x1="130" y1="100" x2="250" y2="155" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="254" y="96" font-size="13" fill="#d64545" font-weight="800">✕</text>
+      <text x="254" y="128" font-size="13" fill="#d64545" font-weight="800">✕</text>
+      <text x="254" y="160" font-size="13" fill="#d64545" font-weight="800">✕</text>
+      <text x="140" y="166" font-size="9" fill="#a12b2b" font-weight="700">✕ different origin</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Same-origin policy: paths on your own origin are fine; every other origin, including your own subdomain, is blocked by default.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 4. HOW CORS WORKS ============ -->
+<h2><span class="num">4</span>How CORS works: the backend decides whom to trust <span class="ts">10:38 – 15:58</span></h2>
+<p><b>But what if my backend really lives on <code>api.piyushgarg.dev</code>?</b> You need a way to tell the browser "let these two talk". In CORS <b>all the control is with the backend</b>: it decides which origins to approve. facebook.com's backend decides whether it trusts piyushgarg.dev (if it does, that's Facebook's risk to take).</p>
+<div class="row">
+  <div class="card">
+    <span class="tag t-ok">Scenario 1 · server on <code>piyushgarg.dev/api</code></span>
+    <p>Client on <code>https://piyushgarg.dev</code>, server on the same scheme + host → <b>same-origin request</b>. <b>CORS doesn't interfere at all</b>: "you're accessing your own resource".</p>
+  </div>
+  <div class="card">
+    <span class="tag t-amb">Scenario 2 · server on <code>api.piyushgarg.dev</code></span>
+    <p>Different host → <b>cross-origin</b>. For <b>simple / standard requests (GET, POST)</b> the browser adds a request header <code>Origin: https://piyushgarg.dev</code>, so the backend <b>knows where the request is coming from</b>.</p>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 760 214" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    </defs>
+    <!-- Panel A -->
+    <text x="8" y="14" font-size="10.5" font-weight="700" fill="#146b45">(a) ORIGIN IS TRUSTED → WORKS</text>
+    <rect x="8" y="24" width="112" height="44" rx="6" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="64" y="42" font-size="9.5" text-anchor="middle" font-weight="700">Browser</text>
+    <text x="64" y="56" font-size="7.6" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">piyushgarg.dev</text>
+    <rect x="258" y="24" width="112" height="44" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.4"/>
+    <text x="314" y="42" font-size="9.5" text-anchor="middle" font-weight="700">Backend</text>
+    <text x="314" y="56" font-size="7.4" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">api.piyushgarg.dev</text>
+    <line x1="64" y1="68" x2="64" y2="206" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+    <line x1="314" y1="68" x2="314" y2="206" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+    <line x1="64" y1="90" x2="312" y2="90" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <text x="70" y="85" font-size="8" font-weight="700">① GET /data</text>
+    <rect x="98" y="94" width="196" height="15" rx="3" fill="#fff3d6"/>
+    <text x="104" y="105" font-size="7.6" font-family="DejaVu Sans Mono, monospace" fill="#6b4500">Origin: https://piyushgarg.dev</text>
+    <line x1="314" y1="134" x2="66" y2="134" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <text x="306" y="129" font-size="8" text-anchor="end" font-weight="700">② response + header</text>
+    <rect x="72" y="138" width="236" height="15" rx="3" fill="#e2f5ec"/>
+    <text x="76" y="149" font-size="7.3" font-family="DejaVu Sans Mono, monospace" fill="#0e5133">Access-Control-Allow-Origin: https://piyushgarg.dev</text>
+    <rect x="8" y="164" width="200" height="38" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+    <text x="16" y="179" font-size="8.3" font-weight="700" fill="#0e5133">③ Browser: Origin matches header</text>
+    <text x="16" y="193" font-size="8.3" fill="#0e5133">→ no CORS error, JS gets the data ✓</text>
+    <line x1="382" y1="6" x2="382" y2="208" stroke="#dfe4ec"/>
+    <!-- Panel B -->
+    <text x="392" y="14" font-size="10.5" font-weight="700" fill="#a12b2b">(b) ORIGIN NOT IN THE HEADER → CORS ERROR</text>
+    <rect x="392" y="24" width="112" height="44" rx="6" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="448" y="42" font-size="9.5" text-anchor="middle" font-weight="700">Browser</text>
+    <text x="448" y="56" font-size="7.6" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">example.com</text>
+    <rect x="642" y="24" width="112" height="44" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.4"/>
+    <text x="698" y="42" font-size="9.5" text-anchor="middle" font-weight="700">Same backend</text>
+    <text x="698" y="56" font-size="7.4" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">api.piyushgarg.dev</text>
+    <line x1="448" y1="68" x2="448" y2="206" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+    <line x1="698" y1="68" x2="698" y2="206" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+    <line x1="448" y1="90" x2="696" y2="90" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <text x="454" y="85" font-size="8" font-weight="700">① GET /data</text>
+    <rect x="482" y="94" width="160" height="15" rx="3" fill="#fff3d6"/>
+    <text x="488" y="105" font-size="7.6" font-family="DejaVu Sans Mono, monospace" fill="#6b4500">Origin: https://example.com</text>
+    <line x1="698" y1="134" x2="450" y2="134" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <text x="690" y="129" font-size="8" text-anchor="end" font-weight="700">② response</text>
+    <rect x="456" y="138" width="236" height="15" rx="3" fill="#e2f5ec"/>
+    <text x="460" y="149" font-size="7.3" font-family="DejaVu Sans Mono, monospace" fill="#0e5133">Access-Control-Allow-Origin: https://piyushgarg.dev</text>
+    <rect x="392" y="164" width="212" height="38" rx="5" fill="#fdeeee" stroke="#d64545"/>
+    <text x="400" y="179" font-size="8.3" font-weight="700" fill="#a12b2b">③ Browser: example.com ≠ allowed</text>
+    <text x="400" y="193" font-size="8.3" fill="#a12b2b">→ CORS error, response blocked ✕</text>
+  </svg>
+  <figcaption><b>Fig 4.</b> Simple (GET/POST) cross-origin request. The browser adds <code>Origin</code>; the server answers with <code>Access-Control-Allow-Origin</code>; the browser compares the two.</figcaption>
+</figure>
+<div class="row">
+  <div class="card">
+    <ul>
+      <li>The browser effectively says: "if this is cross-origin, <b>return me a special header</b>": <code>Access-Control-Allow-Origin: https://piyushgarg.dev</code>.</li>
+      <li>Seeing that header = "the backend <b>trusts this origin</b>" → <b>no CORS error</b>. If the header names a different origin (e.g. you are <code>example.com</code>) → <b>CORS error</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Why attackers fail:</b> facebook.com's server only allows facebook.com; HDFC's server only trusts HDFC (or its subdomains). They will <b>never send my domain</b> in the header, so piyushgarg.dev can <b>never</b> read their data.</li>
+      <li><b>CORS only matters when frontend and backend are on different origins.</b> Same origin → CORS has nothing to do with it.</li>
+    </ul>
+  </div>
+</div>
+<p style="font-size:8pt;"><span class="added">added</span> For simple requests the request still <b>reaches</b> the server; the browser blocks your JavaScript from <b>reading</b> the response. That is why non-simple requests get a preflight check first (§8), and why servers also need CSRF protection and <code>SameSite</code> cookies for state-changing actions.</p>
+
+<!-- ============ 5. CODE DEMO ============ -->
+<h2><span class="num">5</span>Code demo: Vite client (5173) calling an Express server (8000) <span class="ts">15:58 – 20:32</span></h2>
+<div class="row top">
+  <div style="flex: 1 1 0;">
+    <p>Two folders: <b>server</b> = simple <b>Express</b> app on <b>port 8000</b> (<code>node index</code>); <b>client</b> = <b>Vite</b> app on <b>port 5173</b> (<code>pnpm dev</code>). Both are on <code>localhost</code>, but the <b>ports differ</b> → <b>different origins</b> (remember the tuple).</p>
+    <pre class="code"><span class="c">// browser console on http://localhost:5173</span>
+<span class="k">fetch</span>(<span class="s">"http://localhost:8000/data"</span>)
+<span class="e">✕ Access to fetch at 'http://localhost:8000/data' from origin
+  'http://localhost:5173' has been blocked by CORS policy:
+  No 'Access-Control-Allow-Origin' header is present on
+  the requested resource.</span></pre>
+    <p style="font-size:8.3pt;"><b>Network tab:</b> request headers show <code>Origin: http://localhost:5173</code>, but the response has <b>no Access-Control header</b> → browser refuses access.</p>
+  </div>
+  <div style="flex: 1 1 0;">
+    <p><b>Fix on the backend</b> (then restart the server):</p>
+    <pre class="code"><span class="c">// server/index.js (Express), inside the /data route</span>
+res.<span class="k">setHeader</span>(<span class="s">"Access-Control-Allow-Origin"</span>,
+              <span class="s">"http://localhost:5173"</span>);</pre>
+    <p style="font-size:8.3pt;">Run the same fetch again → <b>no error, data received</b>, because the header is now present.</p>
+    <div class="warn" style="font-size:8.2pt;"><b>Limits shown in the video:</b>
+      <ul style="margin:2pt 0 0;">
+        <li>The header was set <b>only on this one route</b>; every new route would need it too.</li>
+        <li>Only <code>localhost:5173</code> is trusted. Run the frontend on <b>another port</b> → CORS error again.</li>
+      </ul>
+    </div>
+    <p style="font-size:8pt;"><span class="added">added</span> In practice you set it once for all routes with middleware, e.g. the <code>cors</code> npm package: <code>app.use(cors({ origin: "http://localhost:5173" }))</code>.</p>
+  </div>
+</div>
+
+<!-- ============ 6 + 7. WILDCARD & CREDENTIALS ============ -->
+<h2><span class="num">6</span>Wildcard <code style="font-size:11pt;">*</code> and cookies (<code style="font-size:11pt;">credentials: "include"</code>) <span class="ts">20:32 – 23:43</span></h2>
+<div class="row top">
+    <div class="card">
+      <span class="tag t-bad">Wildcard: <code>Access-Control-Allow-Origin: *</code></span>
+      <ul>
+        <li><code>*</code> means <b>all origins are open</b>: anyone can call the server from any domain. The video calls this <b>"very dangerous"</b>.</li>
+        <li>Fine for a <b>public server</b> with nothing tied to an authenticated user. <b>Public APIs usually return <code>*</code></b>.</li>
+        <li>Demo: with <code>*</code> the request resolved; Network tab showed <code>Access-Control-Allow-Origin: *</code>. Commenting the line out should make other origins fail again (in the demo the browser had <b>cached</b> the earlier result, so the error didn't show immediately).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag t-amb">Cookies need <code>credentials: "include"</code></span>
+      <ul>
+        <li>Cross-origin, <b>cookies are not sent by default</b>. To send them: <code>fetch(url, { credentials: "include" })</code>.</li>
+        <li><b>Rule:</b> with credentials included, <code>Access-Control-Allow-Origin</code> <b>cannot be <code>*</code></b>; you still get a CORS error. You must <b>explicitly name the origin</b> (e.g. <code>http://localhost:3000</code>). It's an <b>added security layer</b>.</li>
+        <li><span class="added">added</span> The server must also send <code>Access-Control-Allow-Credentials: true</code>.</li>
+      </ul>
+    </div>
+  </div>
+<div class="row top" style="margin-top:6pt;">
+  <figure style="margin-top:0; flex: 1.1 1 0;">
+    <svg viewBox="0 0 380 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <text x="190" y="14" font-size="10" text-anchor="middle" font-weight="700" fill="#0f1e3d">Choosing the Access-Control-Allow-Origin value</text>
+      <rect x="70" y="24" width="240" height="40" rx="8" fill="#fff3d6" stroke="#c88a00" stroke-width="1.4"/>
+      <text x="190" y="41" font-size="9.5" text-anchor="middle" font-weight="700">Does the request send cookies?</text>
+      <text x="190" y="55" font-size="8.2" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">credentials: "include"</text>
+      <line x1="120" y1="64" x2="80" y2="96" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b6)"/>
+      <line x1="260" y1="64" x2="300" y2="96" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b6)"/>
+      <text x="66" y="80" font-size="9" font-weight="700" fill="#a12b2b">YES</text>
+      <text x="284" y="82" font-size="9" font-weight="700" fill="#146b45">NO</text>
+      <rect x="6" y="98" width="170" height="78" rx="7" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+      <text x="91" y="116" font-size="9.5" text-anchor="middle" font-weight="800" fill="#a12b2b">* is NOT allowed</text>
+      <text x="91" y="132" font-size="8.3" text-anchor="middle">name the exact origin:</text>
+      <text x="91" y="146" font-size="7.8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">http://localhost:3000</text>
+      <text x="91" y="166" font-size="7.6" text-anchor="middle" fill="#6a3fb5">+ Allow-Credentials: true*</text>
+      <rect x="204" y="98" width="170" height="40" rx="7" fill="#fff3d6" stroke="#c88a00"/>
+      <text x="289" y="115" font-size="9" text-anchor="middle" font-weight="700">Public API, no user data?</text>
+      <text x="289" y="129" font-size="7.8" text-anchor="middle" fill="#5b6578">(nothing per logged-in user)</text>
+      <line x1="250" y1="138" x2="230" y2="176" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b6)"/>
+      <line x1="330" y1="138" x2="350" y2="176" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b6)"/>
+      <text x="222" y="160" font-size="8.5" font-weight="700" fill="#146b45">YES</text>
+      <text x="350" y="160" font-size="8.5" font-weight="700" fill="#a12b2b">NO</text>
+      <rect x="186" y="178" width="96" height="62" rx="7" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="234" y="198" font-size="14" text-anchor="middle" font-weight="800" font-family="DejaVu Sans Mono, monospace">*</text>
+      <text x="234" y="214" font-size="7.8" text-anchor="middle">all origins open</text>
+      <text x="234" y="226" font-size="7.6" text-anchor="middle" fill="#a12b2b">(use with care)</text>
+      <rect x="290" y="178" width="86" height="62" rx="7" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="333" y="197" font-size="8.3" text-anchor="middle" font-weight="700">specific</text>
+      <text x="333" y="209" font-size="8.3" text-anchor="middle" font-weight="700">trusted</text>
+      <text x="333" y="221" font-size="8.3" text-anchor="middle" font-weight="700">origin(s)</text>
+      <text x="6" y="246" font-size="7.2" fill="#6a3fb5">* added</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> When <code>*</code> is acceptable and when the origin must be named explicitly.</figcaption>
+  </figure>
+  <div style="flex: 1 1 0;">
+<div class="key" style="margin-top:0;"><b>Why CORS exists (recap at 23:17):</b> browsers don't want <b>any domain to be able to call anyone's server</b>. So <b>all the control is given to the server</b>, which decides whom to allow using just this <b>one special header</b>.</div>
+    <div class="card" style="margin-top:5pt;">
+      <span class="tag t-amb">Rules of thumb from this part</span>
+      <ul>
+        <li>A specific origin (e.g. <code>http://localhost:5173</code>) = only that frontend may read responses.</li>
+        <li><code>*</code> = everyone may read; only for truly <b>public</b> data.</li>
+        <li>Cookies cross-origin = <code>credentials: "include"</code> on the client <b>and</b> an explicit origin on the server.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 7. PREFLIGHT ============ -->
+<h2><span class="num">7</span>Preflight requests for PUT / PATCH / DELETE <span class="ts">23:43 – 26:04</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <ul>
+      <li>Everything so far applies to <b>standard / simple</b> calls like <b>GET</b> and <b>POST</b>.</li>
+      <li>For a <b>non-standard</b> call (<b>PUT, PATCH, DELETE</b>), the browser first sends a <b>preflight request</b>: an <b><code>OPTIONS</code></b> request that brings back <b>only the headers</b>, to check whether <code>Access-Control-Allow-Origin</code> allows this origin.</li>
+      <li><b>Only if allowed</b> does it send the real PUT/PATCH/DELETE; otherwise it <b>rejects it with a CORS error</b>.</li>
+      <li>Demo: <code>fetch("http://localhost:8000/data", { method: "PUT" })</code> → CORS error plus a preflight entry in the Network tab (it had been <b>cached</b>).</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 440 310" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="g7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <rect x="8" y="8" width="120" height="40" rx="6" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="68" y="25" font-size="9.5" text-anchor="middle" font-weight="700">Browser</text>
+      <text x="68" y="39" font-size="7.6" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">localhost:5173</text>
+      <rect x="312" y="8" width="120" height="40" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.4"/>
+      <text x="372" y="25" font-size="9.5" text-anchor="middle" font-weight="700">Server</text>
+      <text x="372" y="39" font-size="7.6" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">localhost:8000</text>
+      <line x1="68" y1="48" x2="68" y2="302" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+      <line x1="372" y1="48" x2="372" y2="302" stroke="#c7cfdc" stroke-dasharray="3 3"/>
+      <text x="74" y="64" font-size="7.8" fill="#5b6578">JS calls fetch(…, { method: "PUT" })</text>
+      <!-- preflight -->
+      <rect x="74" y="70" width="294" height="72" rx="5" fill="#fff8e6" stroke="#f0a500" stroke-dasharray="4 3"/>
+      <text x="221" y="82" font-size="8" text-anchor="middle" font-weight="700" fill="#8a5a00">PREFLIGHT (sent automatically by the browser)</text>
+      <line x1="68" y1="98" x2="370" y2="98" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b7)"/>
+      <text x="80" y="94" font-size="8" font-weight="700">① OPTIONS /data</text>
+      <text x="80" y="110" font-size="7.2" font-family="DejaVu Sans Mono, monospace" fill="#6b4500">Origin · Access-Control-Request-Method: PUT</text>
+      <line x1="372" y1="124" x2="70" y2="124" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b7)"/>
+      <text x="362" y="120" font-size="8" text-anchor="end" font-weight="700">② headers only</text>
+      <text x="80" y="132" font-size="7.2" font-family="DejaVu Sans Mono, monospace" fill="#0e5133">Access-Control-Allow-Origin: http://localhost:5173</text>
+      <!-- decision -->
+      <rect x="120" y="154" width="200" height="30" rx="15" fill="#fff" stroke="#3b4558"/>
+      <text x="220" y="173" font-size="8.6" text-anchor="middle" font-weight="700">origin &amp; method allowed?</text>
+      <!-- yes -->
+      <text x="74" y="200" font-size="8.5" font-weight="700" fill="#146b45">YES ↓</text>
+      <line x1="68" y1="218" x2="370" y2="218" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#g7)"/>
+      <text x="80" y="214" font-size="8" font-weight="700" fill="#146b45">③ actual PUT /data (with data)</text>
+      <line x1="372" y1="240" x2="70" y2="240" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#g7)"/>
+      <text x="362" y="236" font-size="8" text-anchor="end" font-weight="700" fill="#146b45">④ response → JS ✓</text>
+      <!-- no -->
+      <rect x="74" y="256" width="294" height="40" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="82" y="272" font-size="8.5" font-weight="700" fill="#a12b2b">NO → the PUT is never sent;</text>
+      <text x="82" y="287" font-size="8.3" fill="#a12b2b">request rejected with a CORS error ✕</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> Preflight: an OPTIONS check first, the real non-simple request only if the server's headers allow it.</figcaption>
+  </figure>
+</div>
+<div class="key" style="break-inside: avoid;"><b>MDN (read in the video):</b> <i>"Unlike simple requests, for preflighted requests the browser first sends an HTTP request using the OPTIONS method to the resource on the other origin, in order to determine if the actual request is safe to send."</i> The preflight carries <code>Access-Control-Request-Method</code> and <code>Access-Control-Request-Headers</code>; only if the <b>origin and method are allowed</b> is the original request made. The video recommends reading MDN's CORS article once.</div>
+<p style="font-size:8pt;"><span class="added">added</span> A preflight is also triggered by <b>custom headers</b> (e.g. <code>Authorization</code>) or a non-simple <code>Content-Type</code> such as <code>application/json</code>, even on POST. The server answers it with <code>Access-Control-Allow-Methods</code> / <code>-Allow-Headers</code>, and <code>Access-Control-Max-Age</code> lets the browser <b>cache</b> the preflight result, which is the caching seen in the demo.</p>
+
+<!-- ============ 8. BROWSER VS POSTMAN ============ -->
+<h2><span class="num">8</span>CORS is a browser feature: why Postman / curl never hit it <span class="ts">26:04 – 28:39</span></h2>
+<div class="row top">
+  <figure style="margin-top:0; flex: 1.15 1 0;">
+    <svg viewBox="0 0 460 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="6" y="8" width="210" height="154" rx="8" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="111" y="26" font-size="10" text-anchor="middle" font-weight="800" fill="#1c4fb0">BROWSER = shared resource</text>
+      <rect x="18" y="36" width="88" height="22" rx="4" fill="#fff" stroke="#9db8ec"/><text x="62" y="51" font-size="8" text-anchor="middle">piyushgarg.dev</text>
+      <rect x="116" y="36" width="88" height="22" rx="4" fill="#fff" stroke="#9db8ec"/><text x="160" y="51" font-size="8" text-anchor="middle">facebook.com</text>
+      <rect x="18" y="64" width="88" height="22" rx="4" fill="#fff" stroke="#9db8ec"/><text x="62" y="79" font-size="8" text-anchor="middle">bank (hdfc.com)</text>
+      <rect x="116" y="64" width="88" height="22" rx="4" fill="#fff3d6" stroke="#c88a00"/><text x="160" y="79" font-size="8" text-anchor="middle">cookies for all</text>
+      <rect x="18" y="96" width="186" height="56" rx="6" fill="#0f1e3d"/>
+      <text x="111" y="114" font-size="9" text-anchor="middle" font-weight="700" fill="#ffcf6b">Must isolate origins</text>
+      <text x="111" y="128" font-size="8" text-anchor="middle" fill="#e3e9f5">HDFC's data ≠ shared with piyushgarg.dev</text>
+      <text x="111" y="142" font-size="8" text-anchor="middle" fill="#9fe3b8" font-weight="700">→ CORS enforced here</text>
+      <rect x="244" y="8" width="210" height="154" rx="8" fill="#f6f8fb" stroke="#8a94a6" stroke-width="1.4"/>
+      <text x="349" y="26" font-size="10" text-anchor="middle" font-weight="800" fill="#3b4558">POSTMAN · curl · SERVER</text>
+      <rect x="258" y="38" width="80" height="26" rx="4" fill="#fff" stroke="#8a94a6"/><text x="298" y="55" font-size="8.5" text-anchor="middle">Postman / curl</text>
+      <rect x="360" y="38" width="80" height="26" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="400" y="55" font-size="8.5" text-anchor="middle">API server</text>
+      <line x1="338" y1="51" x2="358" y2="51" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b8)"/>
+      <text x="349" y="84" font-size="8.3" text-anchor="middle">server-to-server style call</text>
+      <text x="349" y="98" font-size="8.3" text-anchor="middle">no shared cookie jar of other sites</text>
+      <rect x="258" y="110" width="182" height="40" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="349" y="127" font-size="9" text-anchor="middle" font-weight="700" fill="#0e5133">No concept of CORS</text>
+      <text x="349" y="141" font-size="8" text-anchor="middle" fill="#0e5133">request always resolves</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> CORS is implemented inside the browser, because the browser holds everyone's cookies.</figcaption>
+  </figure>
+  <div style="flex: 1 1 0;">
+    <ul>
+      <li><b>CORS is implemented in the browser.</b> Server-to-server calls, <b>Postman</b> and <b>curl</b> never get a CORS issue.</li>
+      <li>Common student complaint: <b>"it works in Postman but not in the browser"</b> → expected, because CORS is a browser concept.</li>
+      <li><b>Why only the browser:</b> it's a <b>shared resource</b>. You open my site, facebook.com and your bank in the <b>same browser</b>, and their cookies live there. The browser must <b>isolate origins</b> so one site's data never leaks to another.</li>
+      <li>In Postman you'd never log in to Facebook (and if you do, it's at your own risk), so there is nothing to isolate.</li>
+    </ul>
+    <div class="warn"><b>Closing advice (28:01):</b> if you get a CORS error, <b>the fix is not on the client</b>. People keep trying to fix it in the frontend, but it's the <b>server</b> that isn't allowing you. And with cookies (<code>credentials: "include"</code>) you can't use <code>*</code>; name the allowed origin explicitly.</div>
+  </div>
+</div>
+
+<!-- ============ 9. CHEAT SHEET ============ -->
+<h2><span class="num">9</span>CORS cheat sheet: headers and errors</h2>
+<table>
+  <tr><th style="width:30%">Header / option</th><th style="width:16%">Who sets it</th><th>Meaning</th></tr>
+  <tr><td><code>Origin</code></td><td>Browser (request)</td><td>Added automatically on cross-origin calls: tells the server where the request comes from, e.g. <code>Origin: http://localhost:5173</code>.</td></tr>
+  <tr><td><code>Access-Control-Allow-Origin</code></td><td>Server (response)</td><td>The origin the server trusts, or <code>*</code> for all. Must match the request's origin or the browser throws a CORS error.</td></tr>
+  <tr><td><code>credentials: "include"</code></td><td>Client (fetch option)</td><td>Send cookies cross-origin (off by default). Then Allow-Origin <b>cannot be <code>*</code></b>.</td></tr>
+  <tr><td><code>OPTIONS</code> preflight with <code>Access-Control-Request-Method</code> / <code>-Request-Headers</code></td><td>Browser (request)</td><td>Sent before PUT / PATCH / DELETE to ask if the real request is safe to send.</td></tr>
+  <tr><td><code>Access-Control-Allow-Methods</code>, <code>-Allow-Headers</code>, <code>-Allow-Credentials</code>, <code>-Max-Age</code> <span class="added">added</span></td><td>Server (response)</td><td>Answer the preflight: allowed methods and headers, whether cookies are OK, how long the preflight result may be cached.</td></tr>
+</table>
+<table>
+  <tr><th style="width:38%">Symptom</th><th>Cause and fix</th></tr>
+  <tr><td>"No 'Access-Control-Allow-Origin' header is present"</td><td>Server didn't send the header. <b>Add it on the server</b> for the frontend's origin (all routes).</td></tr>
+  <tr><td>Worked on one port, fails after moving the frontend</td><td>New port = new origin. Add that origin to the server's allowed list.</td></tr>
+  <tr><td>Using <code>*</code> but cookies don't work / still CORS error</td><td>With <code>credentials: "include"</code>, <code>*</code> isn't allowed: name the origin explicitly.</td></tr>
+  <tr><td>Works in Postman / curl, fails in browser</td><td>Normal: CORS is only enforced by browsers. Fix the server's CORS headers.</td></tr>
+  <tr><td>Only PUT / PATCH / DELETE fail</td><td>The <b>preflight (OPTIONS)</b> isn't being answered with the right Access-Control headers.</td></tr>
+</table>
+
+<!-- ============ 10. QUICK REVISION ============ -->
+<h2><span class="num">10</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>CORS = Cross-Origin Resource Sharing.</b> Exists because the browser is shared and holds your cookies for every site.</li>
+      <li>Without it, any site could call <code>facebook.com</code> or your bank <b>as you</b> (read friends, post, reset password, read balance).</li>
+      <li><b>Origin = scheme + host + port.</b> Path doesn't count. Subdomain, scheme or port change → different origin.</li>
+      <li>Default = <b>same-origin policy</b>: a page may only call its own origin.</li>
+      <li>Same origin (e.g. <code>/api</code> on the same domain) → CORS never kicks in.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Cross-origin: browser sends <code>Origin</code>; <b>server</b> replies <code>Access-Control-Allow-Origin</code>; match → OK, else CORS error.</li>
+      <li><code>*</code> = open to all; OK for public APIs, <b>dangerous</b> otherwise.</li>
+      <li><code>credentials: "include"</code> → Allow-Origin <b>must be explicit</b>, never <code>*</code>.</li>
+      <li>PUT / PATCH / DELETE → <b>OPTIONS preflight</b> first; real request only if allowed.</li>
+      <li>CORS is a <b>browser</b> feature: Postman / curl / server-to-server never see it. <b>Fix CORS errors on the server.</b></li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

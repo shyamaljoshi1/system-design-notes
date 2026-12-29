@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System Design Crash Course Part 2: Traffic Patterns, Serverless, Containers &amp; Kubernetes (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "System Design Crash Course · Part 2 · Piyush Garg · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-nf { background: #fde4e4; color: #a11d1d; }
+  .t-yt { background: #ffe9d6; color: #a64b00; }
+  .t-hs { background: #e3edff; color: #1c4fb0; }
+  .t-pro { background: #e2f5ec; color: #146b45; }
+  .t-con { background: #fde4e4; color: #a11d1d; }
+  .t-gray { background: #eceff4; color: #3b4558; }
+  .small { font-size: 8.2pt; }
+  .def { background: #f3f6fb; border: 0.7pt solid #cfd8e6; border-radius: 4pt; padding: 5pt 8pt; margin: 4pt 0 5pt; }
+  .def b.term { color: #0f1e3d; }
+  .q { font-style: italic; color: #3b4558; }
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 4pt 0 6pt; break-inside: avoid; }
+  .flow .st { flex: 1 1 0; border: 0.8pt solid #cfd8e6; border-radius: 5pt; padding: 4pt 5pt; background: #fff; font-size: 7.8pt; line-height: 1.3; }
+  .flow .st > b:first-child { display: block; color: #0f1e3d; font-size: 8.4pt; margin-bottom: 1pt; }
+  .flow .ar { flex: 0 0 11pt; align-self: center; text-align: center; color: #8a94a6; font-weight: 800; font-size: 11pt; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="kicker">System Design Series · Lecture notes · Part 2</div>
+  <h1>System Design Crash Course, Part 2: Traffic Patterns, Serverless, Containers &amp; Kubernetes</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 50:08 · Hindi/Hinglish</span><span>Made from the full transcript; <span class="added">added</span> = my context, not said in the video</span></div>
+  <div class="chapters">
+    <div><b>00:50</b> Recap of Part 1</div>
+    <div><b>01:50</b> No one-size-fits-all design</div>
+    <div><b>04:46</b> Burst traffic &amp; scaling policies</div>
+    <div><b>07:48</b> Netflix</div>
+    <div><b>10:38</b> YouTube</div>
+    <div><b>12:47</b> Hotstar cricket</div>
+    <div><b>19:40</b> Amazon · why VMs lag</div>
+    <div><b>21:45</b> Serverless / Lambda</div>
+    <div><b>25:41</b> Lambda pros &amp; cons</div>
+    <div><b>32:06</b> Serverful pain</div>
+    <div><b>35:56</b> Virtualization</div>
+    <div><b>38:37</b> Containers</div>
+    <div><b>41:12</b> Orchestration</div>
+    <div><b>43:44</b> Borg → Kubernetes</div>
+    <div><b>47:53</b> Modern design</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> there is no single "correct" system design. Every company designs around its own <b>traffic pattern</b> to stay <b>scalable and fault tolerant at the lowest cost</b>. Predictable spikes (Netflix, Amazon) are handled by <b>pre-scaling</b>; unpredictable ones (YouTube, live cricket on Hotstar) are much harder. To make scaling faster and easier, deployment evolved from <b>manually managed servers → serverless (Lambda) → virtual machines → containers → Kubernetes</b>, the open-source "brain" that orchestrates containers.</div>
+
+<!-- ============ 1. RECAP ============ -->
+<h2><span class="num">1</span>Recap of Part 1 (where we left off) <span class="ts">00:00 – 01:50</span></h2>
+<div class="row">
+  <div style="flex: 0 0 37%;">
+    <ul>
+      <li><b>Server</b> = just a machine running on a cloud.</li>
+      <li><b>Vertical scaling</b> = add more resources (CPU/RAM) to the same server.</li>
+      <li><b>Horizontal scaling</b> = add more servers.</li>
+      <li><b>Microservice architecture</b>, <b>API gateway</b>, <b>load balancers</b>.</li>
+      <li><b>Queue systems</b> for asynchronous processing, <b>dead-letter queue</b> (DLQ), <b>bulk workers</b>.</li>
+      <li><b>Fan-out architecture</b> with <b>SNS</b> (Simple Notification Service) + <b>SQS</b>.</li>
+      <li><b>CDNs</b>.</li>
+      <li><b>Part 2 agenda:</b> scalability at bigger scale, why <b>serverless/Lambda</b> got hyped (and why fewer people talk about it now), <b>Docker containerization</b>, and why <b>Kubernetes</b> is so popular.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="6" y="92" width="62" height="40" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="37" y="116" font-size="11" text-anchor="middle" font-weight="600">Users</text>
+      <rect x="96" y="20" width="84" height="34" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="138" y="41" font-size="10.5" text-anchor="middle" font-weight="700">CDN</text>
+      <text x="138" y="66" font-size="8.5" text-anchor="middle" fill="#5b6578">static content</text>
+      <rect x="96" y="90" width="84" height="44" rx="6" fill="#ffd772" stroke="#c88a00"/>
+      <text x="138" y="109" font-size="9.5" text-anchor="middle" font-weight="700">Load balancer</text>
+      <text x="138" y="122" font-size="9.5" text-anchor="middle" font-weight="700">/ API gateway</text>
+      <g font-size="9.5" text-anchor="middle" font-weight="600">
+        <rect x="208" y="72" width="78" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="247" y="88">Service A</text>
+        <rect x="208" y="102" width="78" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="247" y="118">Service B</text>
+        <rect x="208" y="132" width="78" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="247" y="148">Service C</text>
+      </g>
+      <text x="247" y="66" font-size="8.5" text-anchor="middle" fill="#5b6578">microservices (H-scaled)</text>
+      <rect x="312" y="100" width="62" height="28" rx="5" fill="#f1ebfb" stroke="#6a3fb5"/>
+      <text x="343" y="118" font-size="10" text-anchor="middle" font-weight="700">SNS</text>
+      <rect x="396" y="70" width="66" height="24" rx="5" fill="#eef4ff" stroke="#2f6fdf"/><text x="429" y="86" font-size="9.5" text-anchor="middle">SQS queue</text>
+      <rect x="396" y="134" width="66" height="24" rx="5" fill="#eef4ff" stroke="#2f6fdf"/><text x="429" y="150" font-size="9.5" text-anchor="middle">SQS queue</text>
+      <rect x="396" y="40" width="66" height="22" rx="5" fill="#fff" stroke="#8a94a6"/><text x="429" y="55" font-size="9" text-anchor="middle">workers</text>
+      <rect x="396" y="166" width="66" height="22" rx="5" fill="#fff" stroke="#8a94a6"/><text x="429" y="181" font-size="9" text-anchor="middle">workers</text>
+      <rect x="380" y="200" width="82" height="22" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="421" y="215" font-size="9" text-anchor="middle">dead-letter queue</text>
+      <line x1="68" y1="104" x2="94" y2="46" stroke="#3b4558" stroke-width="1.3" marker-end="url(#r1)"/>
+      <line x1="68" y1="112" x2="94" y2="112" stroke="#3b4558" stroke-width="1.3" marker-end="url(#r1)"/>
+      <line x1="180" y1="106" x2="206" y2="86" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="180" y1="112" x2="206" y2="114" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="180" y1="118" x2="206" y2="142" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="286" y1="114" x2="310" y2="114" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="374" y1="108" x2="394" y2="86" stroke="#6a3fb5" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="374" y1="120" x2="394" y2="142" stroke="#6a3fb5" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="429" y1="70" x2="429" y2="64" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="429" y1="158" x2="429" y2="164" stroke="#3b4558" stroke-width="1.2" marker-end="url(#r1)"/>
+      <line x1="421" y1="188" x2="421" y2="198" stroke="#d64545" stroke-width="1.2" marker-end="url(#r1)"/>
+      <text x="343" y="94" font-size="8" text-anchor="middle" fill="#6a3fb5">fan-out</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> The Part 1 building blocks (simplified). Part 2 starts from here and talks about scale.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 2. NO ONE-SIZE-FITS-ALL ============ -->
+<h2><span class="num">2</span>System design is not one-size-fits-all <span class="ts">01:50 – 04:46</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>You can't just read a "system design" and implement it. Every company has its own <b>use case</b>, its own <b>USP</b>, its own <b>working pattern</b> and its own <b>traffic pattern</b>.</li>
+      <li>System design <b>evolves over time</b>.</li>
+      <li><b>The end goal:</b> make the system <b>fully scalable</b> and <b>fault tolerant</b> (it must not crash when traffic is high) <b>and</b> keep <b>cost optimized</b>.</li>
+      <li>Scaling anything is easy if you throw lots of resources at it, but then <b>cost goes up</b>. System design is the <b>balance</b>: don't crash <b>+</b> run at optimal cost.</li>
+      <li>To strike that balance, each company must understand its <b>traffic pattern</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-gray">The 3-platform thought experiment</span>
+    <p>YouTube, Netflix and Hotstar (JioHotstar) are <b>all video-streaming platforms</b>, yet their designs differ:</p>
+    <ul>
+      <li>YouTube's design on Netflix → Netflix won't crash, but its <b>bill goes way up</b>.</li>
+      <li>Netflix's design on YouTube → <b>YouTube crashes</b>.</li>
+      <li>Netflix's design on Hotstar → <b>Hotstar crashes</b>.</li>
+    </ul>
+    <p>That doesn't mean Netflix's design is bad (it scales "like anything"), or that YouTube over-utilizes. <b>Their traffic patterns are different</b>, so each has its own design.</p>
+  </div>
+</div>
+
+<!-- ============ 3. BURST TRAFFIC ============ -->
+<h2><span class="num">3</span>Burst traffic and auto-scaling policies <span class="ts">04:46 – 07:48</span></h2>
+<p>Simulated example (not real numbers): on a given day Netflix has about <b>3 million active users</b> globally, and it can keep its systems scaled for that. The real problem is <b>burst traffic</b>: a sudden <b>spike</b>, when traffic shoots up at once and the system starts crashing.</p>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <div class="key"><b>Scaling is not magic.</b> Horizontal or vertical scaling runs on a <b>policy</b>: a rule on some parameter that decides <b>when</b> to scale. Examples from the video:
+      <ul style="margin-top:3pt;">
+        <li>Requests in the last <b>15 min &gt; 1000</b> → add one server.</li>
+        <li><b>Average CPU</b> utilization <b>&gt; 70%</b> → spin up one more server.</li>
+        <li><b>Average memory</b> usage <b>&gt; 70%</b> → spin up one more server.</li>
+      </ul>
+    </div>
+    <ul>
+      <li><b>Gradual growth is easy:</b> traffic rises slowly, CPU rises, servers go 3 → 4 → 5 … → 8 one at a time.</li>
+      <li><b>A sudden spike is hard:</b> the policy works on <b>averages</b>, which catch up slowly. By the time 3 servers became 4, traffic has kept climbing, so the <b>servers crash</b> and the graph shows a sudden <b>dip</b>.</li>
+      <li>The real question is <b>"when to scale?"</b> and how to handle spikes.</li>
+    </ul>
+  </div>
+  <figure style="margin:0;">
+    <svg viewBox="0 0 470 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <!-- Panel A -->
+      <text x="8" y="14" font-size="11" font-weight="700" fill="#146b45">(a) GRADUAL GROWTH: easy</text>
+      <line x1="30" y1="110" x2="225" y2="110" stroke="#8a94a6"/><line x1="30" y1="110" x2="30" y2="24" stroke="#8a94a6"/>
+      <text x="128" y="124" font-size="8.5" text-anchor="middle" fill="#5b6578">time →</text>
+      <text x="22" y="70" font-size="8.5" fill="#5b6578" transform="rotate(-90 22 70)" text-anchor="middle">traffic</text>
+      <path d="M32,100 C80,96 120,80 150,64 S200,36 222,30" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+      <path d="M32,98 H70 V88 H100 V78 H130 V66 H160 V56 H185 V46 H205 V38 H222" fill="none" stroke="#1f8a57" stroke-width="1.6" stroke-dasharray="4 2"/>
+      <g font-size="8" fill="#146b45" font-weight="700"><text x="48" y="94">3</text><text x="82" y="84">4</text><text x="112" y="74">5</text><text x="142" y="62">6</text><text x="170" y="52">7</text><text x="192" y="42">8</text></g>
+      <!-- Panel B -->
+      <text x="248" y="14" font-size="11" font-weight="700" fill="#a11d1d">(b) SUDDEN SPIKE (burst): hard</text>
+      <line x1="270" y1="110" x2="465" y2="110" stroke="#8a94a6"/><line x1="270" y1="110" x2="270" y2="24" stroke="#8a94a6"/>
+      <text x="368" y="124" font-size="8.5" text-anchor="middle" fill="#5b6578">time →</text>
+      <path d="M272,100 H340 C346,100 348,30 354,28 H392 L398,104 H462" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+      <path d="M272,98 H366 V90 H398" fill="none" stroke="#1f8a57" stroke-width="1.6" stroke-dasharray="4 2"/>
+      <g font-size="8" fill="#146b45" font-weight="700"><text x="300" y="94">3</text><text x="372" y="86">4</text></g>
+      <text x="410" y="44" font-size="8.5" fill="#a11d1d" font-weight="700">servers crash</text>
+      <text x="410" y="56" font-size="8.5" fill="#a11d1d">→ sudden dip</text>
+      <text x="300" y="40" font-size="8.5" fill="#a64b00" font-weight="700" text-anchor="middle">spike</text>
+      <!-- Legend -->
+      <line x1="40" y1="146" x2="66" y2="146" stroke="#2f6fdf" stroke-width="2"/><text x="72" y="149" font-size="9">traffic</text>
+      <line x1="130" y1="146" x2="156" y2="146" stroke="#1f8a57" stroke-width="1.6" stroke-dasharray="4 2"/><text x="162" y="149" font-size="9">servers added by the auto-scaling policy (numbers = server count)</text>
+      <!-- policy box -->
+      <rect x="40" y="166" width="390" height="74" rx="6" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="235" y="184" font-size="10" text-anchor="middle" font-weight="700" fill="#6b4500">Why the policy loses the race</text>
+      <text x="235" y="200" font-size="9" text-anchor="middle" fill="#6b4500">Policy watches an AVERAGE (CPU %, memory %, requests per 15 min)</text>
+      <text x="235" y="214" font-size="9" text-anchor="middle" fill="#6b4500">→ it reacts slowly and adds ONE server per trigger</text>
+      <text x="235" y="228" font-size="9" text-anchor="middle" fill="#6b4500">→ a 10× jump needs 10 servers NOW, so the running ones fall over</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Gradual traffic vs a burst (the video's hand-drawn graphs, redrawn).</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 4. NETFLIX ============ -->
+<h2><span class="num">4</span>Netflix: predictable spikes → pre-scale and pre-cache <span class="ts">07:48 – 10:38</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Netflix looks at its <b>historical data</b> (say, the last 10 years). When does a spike come? <b>When a new movie is released.</b></li>
+      <li>Movies are <b>never released randomly</b>: the trailer comes first and everything is <b>predetermined</b> ("the movie comes next month"). Netflix itself does the launching, so it knows the date.</li>
+      <li><b>Pre-scale / warm up:</b> e.g. <b>24 hours before</b> a launch, if 10 servers were running, warm up <b>30</b> (3×), because stats say a new launch brings a sudden spike.</li>
+      <li><b>Worst case</b> (people didn't like the movie, some other event happened): just <b>scale back down to 10</b>. Best case, the spike is already covered.</li>
+      <li><b>Pre-cache on CDNs:</b> if the launch is 3–4 hours away, cache the <b>first ~10 minutes</b> of the movie on <b>all CDN servers globally</b> → the load on origin servers drops a lot.</li>
+      <li><b>Takeaway:</b> when traffic is predictable, it's easy to be ready in advance.</li>
+    </ul>
+  </div>
+  <figure style="margin:0;">
+    <svg viewBox="0 0 430 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <line x1="30" y1="150" x2="420" y2="150" stroke="#8a94a6"/><line x1="30" y1="150" x2="30" y2="14" stroke="#8a94a6"/>
+      <text x="22" y="84" font-size="8.5" fill="#5b6578" transform="rotate(-90 22 84)" text-anchor="middle">servers / traffic</text>
+      <!-- server capacity bars -->
+      <rect x="36" y="118" width="80" height="32" fill="#cfe9db"/>
+      <rect x="116" y="70" width="210" height="80" fill="#9fd8b9"/>
+      <rect x="326" y="118" width="90" height="32" fill="#cfe9db"/>
+      <text x="76" y="132" font-size="9.5" text-anchor="middle" font-weight="700" fill="#146b45">10 servers</text>
+      <text x="262" y="112" font-size="9.5" text-anchor="middle" font-weight="700" fill="#146b45">30 servers warm</text>
+      <text x="371" y="132" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">back to 10</text>
+      <!-- traffic -->
+      <path d="M36,143 H186 C192,143 194,80 200,78 H300 C312,80 318,140 326,143 H416" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+      <!-- markers -->
+      <line x1="116" y1="150" x2="116" y2="20" stroke="#a11d1d" stroke-dasharray="3 3"/>
+      <text x="116" y="16" font-size="8.5" text-anchor="middle" fill="#a11d1d" font-weight="700">T − 24 h: pre-scale</text>
+      <line x1="160" y1="150" x2="160" y2="34" stroke="#6a3fb5" stroke-dasharray="3 3"/>
+      <text x="160" y="30" font-size="8.5" text-anchor="start" fill="#6a3fb5" font-weight="700"> T − 3/4 h: cache first 10 min on CDNs</text>
+      <line x1="194" y1="150" x2="194" y2="50" stroke="#0f1e3d" stroke-dasharray="3 3"/>
+      <text x="198" y="62" font-size="8.5" fill="#0f1e3d" font-weight="700">launch → spike absorbed</text>
+      <text x="371" y="110" font-size="8.5" text-anchor="middle" fill="#5b6578">(or flop → scale down)</text>
+      <text x="225" y="166" font-size="8.5" text-anchor="middle" fill="#5b6578">time →</text>
+      <line x1="40" y1="186" x2="62" y2="186" stroke="#2f6fdf" stroke-width="2"/><text x="66" y="189" font-size="8.5">traffic</text>
+      <rect x="120" y="180" width="14" height="10" fill="#9fd8b9"/><text x="138" y="189" font-size="8.5">capacity kept running (numbers are the video's examples)</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Netflix: the spike date is known, so capacity and CDN caches are ready before it arrives.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 5. YOUTUBE ============ -->
+<h2><span class="num">5</span>YouTube: traffic you can't predict <span class="ts">10:38 – 12:47</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Netflix's design won't work for YouTube, because <b>publishing on YouTube is not in YouTube's hands</b>. Anyone can publish anything.</li>
+      <li>Say average traffic is ~10 million. A <b>big creator (e.g. MrBeast) goes live</b> without notifying YouTube → sudden spike.</li>
+      <li>A <b>world or political incident</b> happens → news channels go live at once → <b>everyone is on YouTube</b>.</li>
+      <li><b>Some prediction is possible with machine learning:</b> during <b>exams (Feb–Mar)</b> students consume more content → traffic up; during <b>festivals like Diwali</b> fewer people watch → traffic down. You can forecast "next month high/low".</li>
+      <li>But you <b>cannot handle sudden spikes</b> by forecasting. YouTube's design must be advanced enough to absorb them; one approach mentioned is to <b>keep servers pre-warmed</b> (which costs money). Many articles exist on how YouTube does it.</li>
+    </ul>
+  </div>
+  <figure style="margin:0;">
+    <svg viewBox="0 0 430 190" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <line x1="20" y1="150" x2="420" y2="150" stroke="#8a94a6"/><line x1="20" y1="150" x2="20" y2="20" stroke="#8a94a6"/>
+      <!-- seasonal wave -->
+      <path d="M22,112 C70,104 110,92 150,96 S230,124 270,128 S350,104 418,108" fill="none" stroke="#c9b5ee" stroke-width="7" stroke-linecap="round" opacity="0.7"/>
+      <!-- actual traffic with spikes -->
+      <path d="M22,114 L60,108 L90,104 L96,36 L104,40 L112,100 L150,98 L190,110 L230,124 L268,128 L274,26 L282,30 L292,122 L330,114 L370,106 L418,108" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+      <text x="100" y="17" font-size="9" text-anchor="middle" font-weight="700" fill="#a64b00">big creator goes live</text>
+      <text x="100" y="29" font-size="8.5" text-anchor="middle" fill="#a64b00">(no notice to YouTube)</text>
+      <text x="292" y="18" font-size="9" text-anchor="middle" font-weight="700" fill="#a64b00">breaking news: everyone live</text>
+      <text x="70" y="140" font-size="8.5" text-anchor="middle" fill="#6a3fb5">exams Feb–Mar ↑</text>
+      <text x="250" y="144" font-size="8.5" text-anchor="middle" fill="#6a3fb5">Diwali ↓</text>
+      <text x="220" y="164" font-size="8.5" text-anchor="middle" fill="#5b6578">time →</text>
+      <rect x="30" y="172" width="18" height="6" fill="#c9b5ee"/><text x="52" y="179" font-size="8.5">seasonal trend: ML can forecast this</text>
+      <line x1="238" y1="175" x2="258" y2="175" stroke="#2f6fdf" stroke-width="2"/><text x="262" y="179" font-size="8.5">real traffic: spikes can't be forecast</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> YouTube: monthly trends are forecastable, sudden spikes are not.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 6. HOTSTAR ============ -->
+<h2><span class="num">6</span>Hotstar: live cricket and the "back button" spike <span class="ts">12:47 – 19:40</span></h2>
+<p>Hotstar looks like Netflix (movies and web series are predictable), but it also <b>live-streams cricket</b>. Assume it runs <b>two separate services</b>: a <b>Movies service</b> (the catalog you see after logging in) and a <b>Live-streaming service</b>.</p>
+<div class="row top">
+  <div>
+    <h3>Step 1 · Pre-scale for the match (predictable part)</h3>
+    <ul>
+      <li>With no match on, the live service does little work → keep it <b>scaled down</b>; on average people watch movies/series.</li>
+      <li>"India vs an interesting country tomorrow" → the traffic is <b>predictable</b>. Plan the day before.</li>
+      <li>During the match few people watch movies → <b>scale the Movies service down</b>, and <b>scale Live up</b> a lot: from <b>10 instances to 200</b>, 1–2 hours before the match starts.</li>
+    </ul>
+    <h3>Step 2 · During the match (unpredictable part)</h3>
+    <ul>
+      <li>Traffic follows the game: <b>toss → spike</b>; wait for play → people leave (dip); India bowls, dull bowler → small rise then dip; <b>big batsman out → spike</b> (everyone is updating each other on WhatsApp); India bats → up; dull phase → dip; <b>Dhoni or Virat Kohli walks in → spike</b>; out on the first ball → spike, then people get upset and it drops.</li>
+      <li>You <b>can't scale down</b> on a dip: the next moment might be a spike. A sudden drop is also worrying: <b>did traffic really go down, or did a server crash?</b></li>
+      <li><b>Best practice here: turn auto-scaling off.</b> For a 4-hour match, keep everything (e.g. 200 servers) up for ~6 hours and <b>bear the cost</b>, because the system must be <b>fault tolerant</b>.</li>
+    </ul>
+  </div>
+  <figure style="margin:0; flex: 1.1 1 0;">
+    <svg viewBox="0 0 460 312" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="6" y="14" font-size="10.5" font-weight="700" fill="#1c4fb0">LIVE-STREAMING SERVICE traffic</text>
+      <line x1="20" y1="140" x2="452" y2="140" stroke="#8a94a6"/>
+      <line x1="20" y1="58" x2="452" y2="58" stroke="#1f8a57" stroke-dasharray="5 3"/>
+      <text x="24" y="53" font-size="8" fill="#146b45" font-weight="700">capacity kept at 200 (auto-scaling OFF)</text>
+      <path d="M22,132 L60,130 L70,70 L80,74 L92,124 L120,116 L140,120 L156,80 L166,84 L178,122 L210,108 L236,118 L262,124 L276,64 L286,68 L300,66 L312,128 L350,120 L380,124 L420,118 L450,120" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+      <g font-size="8" fill="#a64b00" font-weight="700" text-anchor="middle">
+        <text x="52" y="76">toss</text>
+        <text x="160" y="74">big wicket</text>
+        <text x="340" y="74">Dhoni/Kohli in,</text>
+        <text x="340" y="84">out 1st ball</text>
+      </g>
+      <g font-size="7.5" fill="#5b6578" text-anchor="middle">
+        <text x="98" y="136">dip</text><text x="182" y="134">dip</text><text x="214" y="102">India bats</text><text x="314" y="136">dip</text>
+      </g>
+      <!-- correlation arrows -->
+      <g stroke="#d64545" stroke-width="1" stroke-dasharray="2 2">
+        <line x1="92" y1="142" x2="92" y2="176"/><line x1="178" y1="142" x2="178" y2="176"/><line x1="312" y1="142" x2="312" y2="176"/>
+      </g>
+      <text x="6" y="164" font-size="10.5" font-weight="700" fill="#a11d1d">MOVIES API traffic (home screen)</text>
+      <line x1="20" y1="262" x2="452" y2="262" stroke="#8a94a6"/>
+      <path d="M22,256 L84,256 L92,186 L100,190 L106,254 L170,254 L178,190 L186,194 L192,254 L304,254 L312,184 L320,188 L326,254 L450,254" fill="none" stroke="#d64545" stroke-width="2"/>
+      <text x="450" y="276" font-size="8.5" text-anchor="end" fill="#5b6578">match time →</text>
+      <text x="22" y="280" font-size="9" fill="#a11d1d" font-weight="700">Every dip in live = a spike on Movies</text>
+      <text x="22" y="292" font-size="8.5" fill="#a11d1d">(users press BACK → home screen → Movies API)</text>
+      <text x="22" y="306" font-size="8" fill="#5b6578">Shape follows the video's simulated graph; not real data.</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> Live traffic follows the game; its dips show up as spikes on the Movies API.</figcaption>
+  </figure>
+</div>
+
+<div class="row top">
+  <div class="warn" style="margin:0;">
+    <b>What could still go wrong? The back button.</b>
+    <ul style="margin-top:3pt;">
+      <li>Open the TV app → the <b>first screen is the home screen</b> listing all available movies, with a "live match" tile. Click it → you connect to the <b>Live service</b>.</li>
+      <li>Say <b>24 crore</b> people watch the live stream but only <b>~1 lakh</b> watch movies. Of course you scale Live for 24 crore.</li>
+      <li>When the match gets dull or a favourite player is out, people press <b>Back</b> → they land on the <b>home screen</b> → it calls the <b>Movies API</b>. Up to 24 crore API calls hit the Movies servers at least once → <b>sudden spike on Movies</b>.</li>
+      <li>Pressing the <b>Home</b> button to close the app is fine (no Movies load), but most people press Back.</li>
+      <li><b>Lesson:</b> Hotstar probably once scaled only Live, never anticipating this. Now they know, so for the next match they keep the <b>Movies service up and running too</b>.</li>
+    </ul>
+  </div>
+  <figure style="margin:0; flex: 0 0 40%;">
+    <svg viewBox="0 0 300 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="h1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="h2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+      <rect x="8" y="10" width="128" height="84" rx="8" fill="#0f1e3d"/>
+      <text x="72" y="26" font-size="9" text-anchor="middle" fill="#ffcf6b" font-weight="700">TV app home screen</text>
+      <g fill="#2a3b63"><rect x="16" y="34" width="34" height="22" rx="3"/><rect x="55" y="34" width="34" height="22" rx="3"/><rect x="94" y="34" width="34" height="22" rx="3"/><rect x="16" y="62" width="34" height="22" rx="3"/></g>
+      <rect x="55" y="62" width="73" height="22" rx="3" fill="#d64545"/>
+      <text x="91" y="77" font-size="8.5" text-anchor="middle" fill="#fff" font-weight="700">● LIVE match</text>
+      <rect x="176" y="14" width="116" height="40" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="234" y="31" font-size="9.5" text-anchor="middle" font-weight="700">Movies API</text>
+      <text x="234" y="45" font-size="8" text-anchor="middle" fill="#5b6578">~1 lakh viewers</text>
+      <rect x="176" y="134" width="116" height="44" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="234" y="152" font-size="9.5" text-anchor="middle" font-weight="700">Live-stream service</text>
+      <text x="234" y="166" font-size="8" text-anchor="middle" fill="#5b6578">~24 crore · 10 → 200</text>
+      <rect x="8" y="134" width="128" height="44" rx="6" fill="#fff" stroke="#2f6fdf"/>
+      <text x="72" y="152" font-size="9.5" text-anchor="middle" font-weight="700">Live player</text>
+      <text x="72" y="166" font-size="8" text-anchor="middle" fill="#5b6578">watching the match</text>
+      <line x1="136" y1="34" x2="174" y2="34" stroke="#3b4558" stroke-width="1.3" marker-end="url(#h1)"/>
+      <text x="155" y="28" font-size="7.5" text-anchor="middle">loads list</text>
+      <line x1="91" y1="84" x2="80" y2="132" stroke="#3b4558" stroke-width="1.3" marker-end="url(#h1)"/>
+      <text x="104" y="114" font-size="7.5">click</text>
+      <line x1="136" y1="156" x2="174" y2="156" stroke="#3b4558" stroke-width="1.3" marker-end="url(#h1)"/>
+      <path d="M40,134 C30,118 30,106 36,96" fill="none" stroke="#d64545" stroke-width="1.8" marker-end="url(#h2)"/>
+      <text x="8" y="120" font-size="8" fill="#a11d1d" font-weight="700">BACK</text>
+      <path d="M150,70 C170,70 190,64 206,56" fill="none" stroke="#d64545" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#h2)"/>
+      <text x="150" y="208" font-size="8.5" text-anchor="middle" fill="#a11d1d" font-weight="700">Back from the player = home screen = Movies API call</text>
+      <text x="150" y="221" font-size="8.5" text-anchor="middle" fill="#a11d1d">so scale BOTH services for the match</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> The two-service setup and the back-button path.</figcaption>
+  </figure>
+</div>
+<p><b>Big lesson of sections 2–6:</b> Netflix's design can't be put on Hotstar or YouTube, and YouTube's can't be put on the others. Over time each company <b>studied its own traffic patterns</b> and built the optimal design. You <b>start</b> with something, <b>monitor</b> it, learn the traffic pattern, maybe see a crash, then <b>optimize</b> so it doesn't happen next time. Understanding traffic patterns is the basics of system design.</p>
+
+<!-- ============ 7. AMAZON + WHY VMs LAG ============ -->
+<h2><span class="num">7</span>Amazon, and why scaling plain machines can't keep up <span class="ts">19:40 – 21:45</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Amazon:</b> traffic is also predictable. <b>Big Billion Days</b> starts on a known date (e.g. the 30th), so Amazon can <b>pre-scale</b>, knowing traffic jumps when the sale opens.</li>
+      <li><b>YouTube is the hard case:</b> sudden spikes, forecasting not possible, because anyone can publish. You <b>can't rely on auto-scaling</b> there:</li>
+    </ul>
+    <ol class="num-list blue">
+      <li>Auto-scaling works on <b>averages</b> ("avg CPU &gt; 70% → add <b>one</b> server"), but traffic just grew <b>10×</b> and you needed <b>10 servers at once</b>.</li>
+      <li><b>Actual machines are slow to scale:</b> they are machines that must turn on, start the server and <b>install things</b>.</li>
+      <li><b>Management overhead:</b> how much CPU, how much RAM, which OS (Ubuntu or Debian), <b>IP allocation</b>, <b>registering in the load balancer</b>…</li>
+    </ol>
+    <p>As a <b>SaaS owner</b> building software, should you think about RAM, GBs and IP addresses, or about your <b>application code</b>? To solve this, companies like <b>AWS</b> brought out <b>Lambda</b>, i.e. <b>serverless</b>.</p>
+  </div>
+  <div class="card" style="flex: 0 0 38%;">
+    <span class="tag t-gray">Prediction at a glance</span>
+    <table style="margin:2pt 0 0;">
+      <tr><th>Platform</th><th>Spike source</th><th>Strategy</th></tr>
+      <tr><td>Netflix</td><td>New movie launch (it launches them itself)</td><td>Pre-scale 24 h ahead + pre-cache on CDNs</td></tr>
+      <tr><td>Amazon</td><td>Sale on a known date</td><td>Pre-scale</td></tr>
+      <tr><td>Hotstar</td><td>Match (known) + in-match moments (unknown)</td><td>Pre-scale both services, auto-scaling off</td></tr>
+      <tr><td>YouTube</td><td>Anyone, any time</td><td>Hardest; pre-warm, ML for trends only</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============ 8. SERVERLESS ============ -->
+<h2><span class="num">8</span>Serverless with AWS Lambda <span class="ts">21:45 – 25:41</span></h2>
+<div class="def"><b class="term">Serverless</b> does <b>not</b> mean "there is no server". It means <b>you don't manage the server</b>: no spinning up machines, no choosing the OS, no deciding CPU/RAM, no auto-scaling policy. <b>Serverful</b> = you manage everything; <b>serverless</b> = the cloud manages it for you ("you don't own the server").</div>
+<div class="row top">
+  <div>
+    <h3>How it works (the video's walk-through)</h3>
+    <ol class="num-list">
+      <li>You're an application developer: just <b>write code</b>, e.g. a JavaScript file with how to handle a request.</li>
+      <li><b>Hand the code file to Lambda.</b> That's it.</li>
+      <li>Lambda gives you a <b>public URL</b> (e.g. <code>https://…abc…</code>). Share it publicly.</li>
+      <li>You <b>don't know</b> the underlying infra, CPU or RAM. When someone hits the URL, AWS Lambda <b>loads your code for that request</b> and resolves it.</li>
+      <li>More traffic → it keeps spinning up more Lambdas: <b>one Lambda per request</b>. Less traffic → Lambdas are <b>destroyed</b>. 10 requests → 10 functions run, resolve, done.</li>
+    </ol>
+    <p>Who decided which Lambda serves which request, how they scale, what the infra is? <b>AWS did it for you.</b> "You don't take tension."</p>
+  </div>
+  <figure style="margin:0; flex: 1.15 1 0;">
+    <svg viewBox="0 0 440 280" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="l1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="6" y="8" width="70" height="44" rx="6" fill="#fff" stroke="#8a94a6"/>
+      <text x="41" y="27" font-size="9.5" text-anchor="middle" font-weight="700">index.js</text>
+      <text x="41" y="41" font-size="8" text-anchor="middle" fill="#5b6578">your code</text>
+      <line x1="76" y1="30" x2="110" y2="30" stroke="#3b4558" stroke-width="1.3" marker-end="url(#l1)"/>
+      <rect x="112" y="8" width="96" height="44" rx="6" fill="#ffd772" stroke="#c88a00"/>
+      <text x="160" y="27" font-size="10" text-anchor="middle" font-weight="800">AWS Lambda</text>
+      <text x="160" y="41" font-size="8" text-anchor="middle">gives a public URL</text>
+      <line x1="208" y1="30" x2="242" y2="30" stroke="#3b4558" stroke-width="1.3" marker-end="url(#l1)"/>
+      <rect x="244" y="14" width="190" height="32" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="339" y="34" font-size="9.5" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">https://abc…/</text>
+      <!-- requests to lambdas -->
+      <g font-size="8.5" text-anchor="middle">
+        <rect x="10" y="78" width="54" height="18" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="37" y="91">req 1</text>
+        <rect x="10" y="102" width="54" height="18" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="37" y="115">req 2</text>
+        <rect x="10" y="126" width="54" height="18" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="37" y="139">req 3</text>
+        <text x="37" y="158">…</text>
+      </g>
+      <g stroke="#3b4558" stroke-width="1.1"><line x1="64" y1="87" x2="130" y2="87" marker-end="url(#l1)"/><line x1="64" y1="111" x2="130" y2="111" marker-end="url(#l1)"/><line x1="64" y1="135" x2="130" y2="135" marker-end="url(#l1)"/></g>
+      <g font-size="10" text-anchor="middle" font-weight="800" fill="#a64b00">
+        <rect x="132" y="78" width="30" height="18" rx="4" fill="#ffe9d6" stroke="#c88a00"/><text x="147" y="91">λ</text>
+        <rect x="132" y="102" width="30" height="18" rx="4" fill="#ffe9d6" stroke="#c88a00"/><text x="147" y="115">λ</text>
+        <rect x="132" y="126" width="30" height="18" rx="4" fill="#ffe9d6" stroke="#c88a00"/><text x="147" y="139">λ</text>
+      </g>
+      <text x="176" y="100" font-size="8.5" fill="#3b4558">one Lambda per request:</text>
+      <text x="176" y="113" font-size="8.5" fill="#3b4558">invoked → resolves → destroyed.</text>
+      <text x="176" y="126" font-size="8.5" fill="#3b4558">No CPU/RAM/ASG decisions by you.</text>
+      <!-- cold start timeline -->
+      <text x="10" y="184" font-size="10.5" font-weight="700" fill="#0f1e3d">COLD START vs WARM</text>
+      <line x1="10" y1="232" x2="430" y2="232" stroke="#8a94a6"/>
+      <text x="40" y="248" font-size="8" fill="#5b6578">night: 0 users → 0 Lambdas</text>
+      <rect x="150" y="200" width="110" height="24" rx="4" fill="#fde4e4" stroke="#d64545"/>
+      <text x="205" y="216" font-size="8.5" text-anchor="middle" font-weight="700" fill="#a11d1d">1st request ≈ 2 s</text>
+      <text x="205" y="248" font-size="8" text-anchor="middle" fill="#a11d1d">spin up + pull code</text>
+      <g fill="#cfe9db" stroke="#1f8a57"><rect x="270" y="204" width="34" height="18" rx="3"/><rect x="310" y="204" width="34" height="18" rx="3"/><rect x="350" y="204" width="34" height="18" rx="3"/><rect x="390" y="204" width="34" height="18" rx="3"/></g>
+      <text x="347" y="248" font-size="8" text-anchor="middle" fill="#146b45">warm: ≈ 0.5 s each</text>
+      <text x="220" y="270" font-size="8" text-anchor="middle" fill="#5b6578">Steady 20–30 users all day → Lambda never goes "deep cold" → no worry.</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> Lambda flow, and the cold-start trade-off (timings are the video's examples).</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Main trade-off: cold start.</b> If there were <b>zero active users</b> (say nobody visited all night), zero Lambdas are running. The <b>first request</b> in the morning must warm up a Lambda, which <b>pulls your code</b> from wherever it's stored → the first user may wait <b>~2 s</b>. Once a Lambda is warm, later ones spin up quickly and requests resolve in ~<b>0.5 s</b>. With <b>continuous traffic</b> (20–30 users always on) the Lambda stays warm, so it isn't a concern.</div>
+
+<!-- ============ 9. PROS & CONS ============ -->
+<h2><span class="num">9</span>Lambda: pros and cons <span class="ts">25:41 – 32:06</span></h2>
+<div class="row top">
+  <div class="card" style="flex: 0 0 34%;">
+    <span class="tag t-pro">Pros</span>
+    <ul>
+      <li><b>Very cheap.</b> On the AWS Lambda pricing page: free tier gives <b>1 million requests/month</b> and <b>3.2 million seconds of compute</b> free; after that about <b>$0.20 per 1 million requests</b>. <span class="added">added</span> the 3.2 M seconds is the 400,000 GB-seconds free tier at 128 MB memory.</li>
+      <li>If you handle 10–20 million requests you're already a big, likely profitable company, and the bill is still tiny.</li>
+      <li><b>No worry</b> about scalability or configuration, <b>no auto-scaling group</b> to set up.</li>
+      <li><b>Pay per use:</b> traditional machines are <b>paid per hour</b> even with <b>zero users</b> (the machine is running). Here, no users → no pay.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-con">Cons</span>
+    <ol class="num-list" style="margin-bottom:0;">
+      <li><b>Cold start</b> (section 8).</li>
+      <li><b>Fixed duration:</b> because an <b>API gateway</b> sits in front, the video says you can't take more than <b>15 seconds</b> to return a response. <span class="added">added</span> AWS's documented limits are a 15-minute max for the Lambda itself and about 29 s by default for an API Gateway integration; either way, long work doesn't fit.</li>
+      <li><b>DDoS attack</b> → scaling keeps going, so <b>any number of Lambdas</b> can run (and you pay for them).</li>
+      <li><b>Vendor lock-in.</b> Code structured for Lambda can't move to DigitalOcean or another cloud tomorrow. Pricing is generous today; if it rises, you have no option but to <b>rewrite the code and change the architecture</b>. And the ecosystem pulls you in (Fig 8): cheap Lambda, then <b>10 expensive services</b>, and "there is no going back".</li>
+      <li><b>No configuration:</b> a pro and a con. Less overhead, but if your code needs something at <b>OS level</b>, you can't do it.</li>
+      <li><b>Always stateless:</b> a Lambda is destroyed when the request ends, so you <b>can't keep state</b> or store user data on the server.</li>
+      <li><b>Database connections:</b> each Lambda opens its own connection to, say, <b>MongoDB</b>. Many requests → too many connections → <b>connections drop</b>. Fix: a <b>reverse proxy / connection manager</b> on a <b>stateful EC2</b> machine that holds the DB connections → more <b>cost</b>, it must be <b>scaled</b> itself, and it is a <b>single point of failure</b> even with 1 million Lambdas running.</li>
+    </ol>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 700 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <g>
+      <g stroke="#d64545" stroke-width="1.2"><line x1="165" y1="95" x2="62" y2="30"/><line x1="165" y1="95" x2="268" y2="30"/><line x1="165" y1="95" x2="40" y2="100"/><line x1="165" y1="95" x2="290" y2="100"/><line x1="165" y1="95" x2="70" y2="166"/><line x1="165" y1="95" x2="260" y2="166"/></g>
+      <circle cx="165" cy="95" r="34" fill="#ffd772" stroke="#c88a00" stroke-width="1.5"/>
+      <text x="165" y="92" font-size="11" text-anchor="middle" font-weight="800">Lambda</text>
+      <text x="165" y="106" font-size="8.5" text-anchor="middle" fill="#146b45" font-weight="700">cheap</text>
+      <g font-size="9" text-anchor="middle" font-weight="600">
+        <rect x="18" y="16" width="88" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="62" y="33">API Gateway</text>
+        <rect x="224" y="16" width="88" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="268" y="33">SQS</text>
+        <rect x="2" y="87" width="76" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="40" y="104">Route 53</text>
+        <rect x="252" y="87" width="76" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="290" y="104">S3</text>
+        <rect x="22" y="153" width="96" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="70" y="170">CloudWatch</text>
+        <rect x="208" y="153" width="104" height="26" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="260" y="170">Step Functions</text>
+      </g>
+    </g>
+    <line x1="340" y1="6" x2="340" y2="190" stroke="#dfe4ec"/>
+    <g transform="translate(345,0)">
+      <defs><marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="6" y="14" font-size="9.5" font-weight="700" fill="#a11d1d">PROBLEM: every λ opens its own DB connection</text>
+      <g font-size="9" text-anchor="middle" font-weight="800" fill="#a64b00">
+        <rect x="8" y="24" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="36">λ</text>
+        <rect x="8" y="44" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="56">λ</text>
+        <rect x="8" y="64" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="76">λ</text>
+      </g>
+      <g stroke="#d64545" stroke-width="1"><line x1="32" y1="32" x2="122" y2="48"/><line x1="32" y1="52" x2="122" y2="52"/><line x1="32" y1="72" x2="122" y2="56"/></g>
+      <rect x="124" y="36" width="80" height="34" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="164" y="57" font-size="9.5" text-anchor="middle" font-weight="700">MongoDB</text>
+      <text x="214" y="50" font-size="8.5" fill="#a11d1d">too many connections</text>
+      <text x="214" y="62" font-size="8.5" fill="#a11d1d">→ connections drop</text>
+      <text x="6" y="104" font-size="9.5" font-weight="700" fill="#146b45">FIX (with new overhead)</text>
+      <g font-size="9" text-anchor="middle" font-weight="800" fill="#a64b00">
+        <rect x="8" y="114" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="126">λ</text>
+        <rect x="8" y="134" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="146">λ</text>
+        <rect x="8" y="154" width="24" height="16" rx="3" fill="#ffe9d6" stroke="#c88a00"/><text x="20" y="166">λ</text>
+      </g>
+      <g stroke="#3b4558" stroke-width="1"><line x1="32" y1="122" x2="90" y2="138"/><line x1="32" y1="142" x2="90" y2="142"/><line x1="32" y1="162" x2="90" y2="146"/></g>
+      <rect x="92" y="122" width="116" height="42" rx="6" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="150" y="139" font-size="9" text-anchor="middle" font-weight="700">Reverse proxy /</text>
+      <text x="150" y="152" font-size="9" text-anchor="middle" font-weight="700">conn. manager on EC2</text>
+      <line x1="208" y1="143" x2="248" y2="143" stroke="#3b4558" stroke-width="1.3" marker-end="url(#d1)"/>
+      <rect x="250" y="126" width="80" height="34" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="290" y="147" font-size="9.5" text-anchor="middle" font-weight="700">MongoDB</text>
+      <text x="150" y="182" font-size="8.5" text-anchor="middle" fill="#a11d1d">stateful · costs money · must scale · single point of failure</text>
+    </g>
+  </svg>
+  <figcaption><b>Fig 8 (left).</b> Vendor lock-in: invoke (API Gateway), queues (SQS), domains (Route 53), storage (S3), logs (CloudWatch), long tasks (Step Functions). <b>Fig 9 (right).</b> Lambdas + a database: the connection problem and its costly fix.</figcaption>
+</figure>
+<p class="small q">Speaker's view: serverless "looks lucrative", but when real production traffic arrives, the problems show. He prefers serverful, so the video returns to it.</p>
+
+<!-- ============ 10. SERVERFUL PAIN ============ -->
+<h2><span class="num">10</span>Back to serverful: why adding a replica is hard <span class="ts">32:06 – 35:56</span></h2>
+<div class="row top">
+  <div>
+    <p>A typical serverful machine: <b>static IP</b>, <b>2 CPUs</b>, <b>4 GB RAM</b>, part of an <b>auto-scaling group</b>, with a <b>load balancer</b> in front. Adding a replica is not easy:</p>
+    <ul>
+      <li>Your code depends on <b>libraries</b>. Example: <b>FFmpeg</b>, a CLI tool for <b>video transcoding and manipulation</b>. You installed it locally and your code works.</li>
+      <li>Every <b>new server</b> needs a setup script first: <code>sudo apt-get update</code>, <code>sudo apt-get install ffmpeg</code>, install its drivers, then run your code. That takes time.</li>
+      <li>Meanwhile a spike is <b>bombarding</b> the 2 running servers → they <b>crash</b>, and users leave before the new server is up.</li>
+    </ul>
+  </div>
+  <div class="card" style="flex: 0 0 42%;">
+    <span class="tag t-con">Two problems</span>
+    <ol class="num-list" style="margin-bottom:0;">
+      <li><b>Heavy process:</b> spinning up a whole new machine is very heavy.</li>
+      <li><b>"It works on my machine."</b> Locally: FFmpeg version <b>0.4.2</b> on <b>Windows</b> (or Mac). On deploy: <b>Ubuntu</b>, and a <b>different FFmpeg version</b> got installed → code breaks, and you hunt for what changed. A decent-size codebase uses <b>30–40 packages</b>; all must be kept <b>in sync</b> (versions, and whether a <b>Linux binary</b> even exists). "Do I code, or track packages?"</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ============ 11. VIRTUALIZATION ============ -->
+<h2><span class="num">11</span>Virtualization: solve "works on my machine" with a VM <span class="ts">35:56 – 38:37</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Create a <b>virtual machine (VM)</b> / virtual image <b>on your local machine</b>, with its <b>own full OS</b> inside, e.g. <b>Ubuntu</b>, no matter whether the host is Windows or Mac.</li>
+      <li>Install FFmpeg and write and test your code <b>inside the VM</b>; make sure everything works.</li>
+      <li><b>Deploy the whole VM image</b> to the server. Now a <b>virtual machine runs inside a physical machine</b>, and when the outer server scales, the VM keeps running.</li>
+      <li><b>Solved:</b> no dependency tracking. "It works on my machine" → <b>it works on any machine</b>; code won't crash while scaling.</li>
+    </ul>
+  </div>
+  <div class="warn" style="flex: 0 0 44%;">
+    <b>But VMs are very heavy:</b>
+    <ul style="margin-top:3pt; margin-bottom:0;">
+      <li>The host already has an OS, and inside it you run a VM with <b>its own full OS</b> plus 30–40 libraries → <b>two OSes</b> worth of space on one machine.</li>
+      <li>Needs <b>a lot of resources</b>: 2 CPU / 4 GB RAM won't do any more.</li>
+      <li><b>Scaling is still slow:</b> an OS image is <b>4–5 GB</b>; pulling and starting a VM takes time.</li>
+      <li>Things got more complex and <b>cost went up</b>, but at least the code behaves the same everywhere.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 12. CONTAINERS ============ -->
+<h2><span class="num">12</span>Containerization: a "lightweight VM" <span class="ts">38:37 – 41:12</span></h2>
+<p>Google, scaling "like anything" years ago, must have hit the same problem: VMs eat resources and don't scale well. The answer was <b>containerization</b>. Very high-level idea: to make a VM lightweight, <b>take out the operating system layer</b>. The container <b>uses the host machine's OS kernel</b> and keeps only its own dependencies and code.</p>
+<figure>
+  <svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <!-- Column 1: serverful -->
+    <text x="110" y="16" font-size="11.5" font-weight="800" text-anchor="middle" fill="#0f1e3d">Plain server</text>
+    <text x="110" y="30" font-size="8.5" text-anchor="middle" fill="#5b6578">set up every new machine by script</text>
+    <rect x="20" y="186" width="180" height="26" rx="4" fill="#3b4558"/><text x="110" y="203" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">Hardware (2 CPU, 4 GB)</text>
+    <rect x="20" y="156" width="180" height="28" rx="4" fill="#8a94a6"/><text x="110" y="174" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">OS (Ubuntu)</text>
+    <rect x="20" y="96" width="180" height="58" rx="4" fill="#ffe9d6" stroke="#c88a00"/><text x="110" y="118" font-size="9.5" text-anchor="middle" font-weight="700">apt-get install ffmpeg</text><text x="110" y="132" font-size="9" text-anchor="middle">+ 30–40 libraries,</text><text x="110" y="145" font-size="9" text-anchor="middle">versions must match local</text>
+    <rect x="20" y="66" width="180" height="28" rx="4" fill="#eef4ff" stroke="#2f6fdf"/><text x="110" y="84" font-size="9.5" text-anchor="middle" font-weight="700">App code</text>
+    <text x="110" y="232" font-size="9" text-anchor="middle" fill="#a11d1d" font-weight="700">slow to replicate · "works on my machine"</text>
+    <!-- Column 2: VM -->
+    <text x="350" y="16" font-size="11.5" font-weight="800" text-anchor="middle" fill="#0f1e3d">Virtual machine</text>
+    <text x="350" y="30" font-size="8.5" text-anchor="middle" fill="#5b6578">full guest OS inside the host</text>
+    <rect x="250" y="186" width="200" height="26" rx="4" fill="#3b4558"/><text x="350" y="203" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">Hardware (needs much more)</text>
+    <rect x="250" y="156" width="200" height="28" rx="4" fill="#8a94a6"/><text x="350" y="174" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">Host OS (Windows / Mac / Linux)</text>
+    <rect x="258" y="40" width="184" height="114" rx="6" fill="#f1ebfb" stroke="#6a3fb5" stroke-dasharray="4 3"/>
+    <text x="350" y="52" font-size="8.5" text-anchor="middle" fill="#6a3fb5" font-weight="700">VM</text>
+    <rect x="266" y="118" width="168" height="30" rx="4" fill="#c9b5ee"/><text x="350" y="137" font-size="9.5" text-anchor="middle" font-weight="700">Guest OS (Ubuntu) ≈ 4–5 GB</text>
+    <rect x="266" y="88" width="168" height="28" rx="4" fill="#ffe9d6" stroke="#c88a00"/><text x="350" y="106" font-size="9.5" text-anchor="middle">packages ≈ 200 MB</text>
+    <rect x="266" y="58" width="168" height="28" rx="4" fill="#eef4ff" stroke="#2f6fdf"/><text x="350" y="76" font-size="9.5" text-anchor="middle">code ≈ 50 MB</text>
+    <text x="350" y="232" font-size="9" text-anchor="middle" fill="#a64b00" font-weight="700">works anywhere · but heavy, slow to pull</text>
+    <!-- Column 3: containers -->
+    <text x="590" y="16" font-size="11.5" font-weight="800" text-anchor="middle" fill="#0f1e3d">Containers</text>
+    <text x="590" y="30" font-size="8.5" text-anchor="middle" fill="#5b6578">share the host's OS kernel</text>
+    <rect x="490" y="186" width="200" height="26" rx="4" fill="#3b4558"/><text x="590" y="203" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">Hardware</text>
+    <rect x="490" y="156" width="200" height="28" rx="4" fill="#8a94a6"/><text x="590" y="174" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">Host OS kernel (shared)</text>
+    <g font-size="8" text-anchor="middle">
+      <rect x="494" y="70" width="46" height="84" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="517" y="96" font-weight="700">libs</text><text x="517" y="108">+ code</text><text x="517" y="128" fill="#146b45" font-weight="700">≈250</text><text x="517" y="139" fill="#146b45" font-weight="700">MB</text>
+      <rect x="544" y="70" width="46" height="84" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="567" y="96" font-weight="700">libs</text><text x="567" y="108">+ code</text>
+      <rect x="594" y="70" width="46" height="84" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="617" y="96" font-weight="700">libs</text><text x="617" y="108">+ code</text>
+      <rect x="644" y="70" width="44" height="84" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="666" y="96" font-weight="700">libs</text><text x="666" y="108">+ code</text>
+    </g>
+    <text x="590" y="58" font-size="8.5" text-anchor="middle" fill="#146b45" font-weight="700">many isolated containers per machine</text>
+    <text x="590" y="232" font-size="9" text-anchor="middle" fill="#146b45" font-weight="700">small · fast to create / destroy · works anywhere</text>
+  </svg>
+  <figcaption><b>Fig 10.</b> The evolution in layers. Sizes are the video's rough examples: VM = 4 GB OS + 200 MB packages + 50 MB code; container ≈ 250 MB.</figcaption>
+</figure>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Size:</b> remove the ~4 GB OS → about <b>250 MB</b> left. Packages and code still work exactly the same.</li>
+      <li><b>Density:</b> because they are small, you can run <b>many containers on one machine</b>. When it fills up, spin up another machine and run more there.</li>
+      <li>Example from the video: <b>16 containers</b> running on <b>2 physical machines</b>. Containers scale, get destroyed and created independently, but you <b>pay the cloud for only 2 machines</b>.</li>
+    </ul>
+  </div>
+  <div>
+    <ul>
+      <li><b>Isolation:</b> each container runs its own <b>isolated</b> code. If one <b>crashes</b>, just spin up another.</li>
+      <li><b>Scaling becomes seamless:</b> keep creating and destroying containers as needed.</li>
+      <li><b>Consistency:</b> the container was tested on your local machine, so <b>"if it works on my machine, it will work on yours"</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 13. ORCHESTRATION ============ -->
+<h2><span class="num">13</span>Container orchestration: containers need a "brain" <span class="ts">41:12 – 43:44</span></h2>
+<p>In computer science, whatever solves a problem brings its <b>own overhead</b>. Here it is: <b>who manages all these containers?</b> With 30 containers on each machine you can't log into every machine to bring containers up and down, track which are being created or destroyed, or restart the ones that error out.</p>
+<div class="def"><b class="term">Container orchestration</b> = the process of <b>automating the deployment, management and scaling of containerized applications across a cluster of servers</b>.</div>
+<div class="row top">
+  <div>
+    <p>The "brain" (orchestrator) should:</p>
+    <ul>
+      <li>Traffic rising → <b>create more containers</b>. No traffic → <b>delete containers</b>.</li>
+      <li>A container goes <b>red</b> (error) → <b>delete it and spin up a new one</b> in its place.</li>
+      <li>Deploy, manage and auto-scale across the <b>cluster</b> (e.g. a cluster of 3 servers).</li>
+      <li><b>New code version pushed</b> (a new feature) → replace all existing containers with new ones:
+        <ul>
+          <li><b>Rolling update:</b> as each new container spins up, delete an old one; repeat until all containers run the new code.</li>
+          <li><b>Blue-green deployment</b> is another one; there are <b>multiple deployment strategies</b>.</li>
+        </ul>
+      </li>
+      <li>Building this brain is itself an <b>overhead</b>, which leads to Borg and Kubernetes.</li>
+    </ul>
+  </div>
+  <figure style="margin:0; flex: 1.2 1 0;">
+    <svg viewBox="0 0 440 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="o1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker></defs>
+      <rect x="140" y="6" width="160" height="40" rx="8" fill="#6a3fb5"/>
+      <text x="220" y="24" font-size="11" text-anchor="middle" fill="#fff" font-weight="800">Orchestrator ("brain")</text>
+      <text x="220" y="38" font-size="8.5" text-anchor="middle" fill="#e9defc">create · delete · replace · update</text>
+      <g stroke="#6a3fb5" stroke-width="1.3"><line x1="180" y1="46" x2="80" y2="70" marker-end="url(#o1)"/><line x1="220" y1="46" x2="220" y2="70" marker-end="url(#o1)"/><line x1="260" y1="46" x2="360" y2="70" marker-end="url(#o1)"/></g>
+      <rect x="8" y="58" width="424" height="112" rx="8" fill="none" stroke="#8a94a6" stroke-dasharray="5 3"/>
+      <text x="420" y="166" font-size="8.5" text-anchor="end" fill="#5b6578">cluster of servers</text>
+      <!-- server 1 -->
+      <rect x="18" y="72" width="128" height="82" rx="6" fill="#f6f8fb" stroke="#3b4558"/><text x="82" y="86" font-size="9" text-anchor="middle" font-weight="700">Server 1</text>
+      <!-- server 2 -->
+      <rect x="156" y="72" width="128" height="82" rx="6" fill="#f6f8fb" stroke="#3b4558"/><text x="220" y="86" font-size="9" text-anchor="middle" font-weight="700">Server 2</text>
+      <!-- server 3 -->
+      <rect x="294" y="72" width="128" height="82" rx="6" fill="#f6f8fb" stroke="#3b4558"/><text x="358" y="86" font-size="9" text-anchor="middle" font-weight="700">Server 3</text>
+      <g fill="#cfe9db" stroke="#1f8a57">
+        <rect x="26" y="94" width="34" height="22" rx="3"/><rect x="65" y="94" width="34" height="22" rx="3"/><rect x="104" y="94" width="34" height="22" rx="3"/><rect x="26" y="122" width="34" height="22" rx="3"/><rect x="65" y="122" width="34" height="22" rx="3"/>
+        <rect x="164" y="94" width="34" height="22" rx="3"/><rect x="242" y="94" width="34" height="22" rx="3"/><rect x="164" y="122" width="34" height="22" rx="3"/><rect x="203" y="122" width="34" height="22" rx="3"/>
+        <rect x="302" y="94" width="34" height="22" rx="3"/><rect x="341" y="94" width="34" height="22" rx="3"/><rect x="380" y="94" width="34" height="22" rx="3"/><rect x="302" y="122" width="34" height="22" rx="3"/>
+      </g>
+      <rect x="203" y="94" width="34" height="22" rx="3" fill="#fde4e4" stroke="#d64545" stroke-width="1.5"/>
+      <text x="220" y="109" font-size="9" text-anchor="middle" fill="#a11d1d" font-weight="800">✕</text>
+      <rect x="242" y="122" width="34" height="22" rx="3" fill="#fff" stroke="#1f8a57" stroke-dasharray="3 2"/>
+      <text x="259" y="137" font-size="10" text-anchor="middle" fill="#146b45" font-weight="800">+</text>
+      <!-- rolling update row -->
+      <text x="10" y="194" font-size="10.5" font-weight="700" fill="#0f1e3d">ROLLING UPDATE (v1 → v2)</text>
+      <g font-size="8.5" text-anchor="middle" font-weight="700">
+        <rect x="10" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="24" y="217">v1</text>
+        <rect x="42" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="56" y="217">v1</text>
+        <rect x="74" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="88" y="217">v1</text>
+        <text x="118" y="217" fill="#8a94a6">→</text>
+        <rect x="134" y="204" width="28" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/><text x="148" y="217">v2</text>
+        <rect x="166" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="180" y="217">v1</text>
+        <rect x="198" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="212" y="217">v1</text>
+        <text x="242" y="217" fill="#8a94a6">→</text>
+        <rect x="258" y="204" width="28" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/><text x="272" y="217">v2</text>
+        <rect x="290" y="204" width="28" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/><text x="304" y="217">v2</text>
+        <rect x="322" y="204" width="28" height="18" rx="3" fill="#dfe4ec" stroke="#8a94a6"/><text x="336" y="217">v1</text>
+        <text x="366" y="217" fill="#8a94a6">→</text>
+        <rect x="382" y="204" width="16" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/><rect x="401" y="204" width="16" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/><rect x="420" y="204" width="16" height="18" rx="3" fill="#cfe9db" stroke="#1f8a57"/>
+      </g>
+      <text x="220" y="242" font-size="8.5" text-anchor="middle" fill="#5b6578">start a new container, delete an old one, repeat → users never see downtime</text>
+    </svg>
+    <figcaption><b>Fig 11.</b> The orchestrator manages containers across a cluster: replaces a failed one (✕ → +) and rolls out new versions.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 14. BORG → K8s ============ -->
+<h2><span class="num">14</span>From Google Borg to Kubernetes <span class="ts">43:44 – 47:53</span></h2>
+<div class="flow">
+  <div class="st"><b>1 · Borg (in-house)</b>Google built <b>Borg</b>: "a cluster management system developed and used internally by Google to manage massive data-centre infrastructure", a large-scale container management system. It was the brain.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>2 · Not just Google's problem</b>Any organisation that uses containers and scales well will hit it. Google did <b>not</b> open-source Borg.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>3 · Rewrite ("Project X")</b>The <b>team that built Borg</b> was asked to write a <b>new project from scratch</b>, based on Borg's learnings: an orchestrator for every use case: auto-scaling, auto load balancing, create/destroy…</div>
+  <div class="ar">→</div>
+  <div class="st"><b>4 · Open source + donated</b>Project X was <b>open-sourced</b> and <b>donated to the CNCF</b> (Cloud Native Computing Foundation). Google doesn't own it.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>5 · Kubernetes (K8s)</b>That project is <b>Kubernetes</b>: built on the learnings of Borg, originally designed by Google, now maintained by a worldwide community; trademark held by CNCF.</div>
+</div>
+<div class="row top">
+  <div>
+    <div class="def"><b class="term">Kubernetes (K8s)</b> = an open-source <b>container orchestration system</b> that <b>automates the deployment, scaling and management of containerized applications</b>. Its design was <b>inspired by Google's Borg</b> cluster manager (the video reads this from the Kubernetes page, which also mentions "promise theory").</div>
+    <ul>
+      <li>It manages containers inside a <b>cluster of servers</b>: how to roll out updates and how to replace containers so you get <b>zero downtime</b>.</li>
+    </ul>
+  </div>
+  <div class="card" style="flex: 0 0 40%;">
+    <span class="tag t-gray">Covered in his separate Kubernetes video (only named here)</span>
+    <p class="small" style="margin:0;">Control plane · API server · etcd · scheduler · controller manager · cloud controller manager · worker nodes · kubelet · kube-proxy · how pods get created. <span class="added">added</span> Kubernetes was first released in 2014 and 1.0 was donated to the newly formed CNCF in 2015.</p>
+  </div>
+</div>
+
+<!-- ============ 15. MODERN DESIGN ============ -->
+<h2><span class="num">15</span>Modern system design and closing points <span class="ts">47:53 – 50:08</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Modern development uses containers</b>, because they're a very nice <b>balance</b>: scaling for a sudden <b>burst</b> is easy, replacing them is easy, <b>rolling updates</b> and <b>blue-green deployments</b> are easy, and you can do <b>zero-downtime deployments</b>.</li>
+      <li>Kubernetes is <b>open source</b>, so you also have the orchestrator, with <b>no need to build the brain</b> yourself.</li>
+      <li>Kubernetes has its <b>own reverse proxy and load balancer</b>; run it on a cloud or on your own; very strong support for <b>ingress controllers</b>, egress controllers and more.</li>
+      <li>So deployment went from a very simple <b>traditional deployment</b> to <b>Kubernetes</b>: that's how deployments and system design <b>evolved over time</b>.</li>
+    </ul>
+  </div>
+  <div>
+    <ul>
+      <li>Behind a live cricket count running into crores is <b>a lot of engineering, hit-and-trial and crashes</b>.</li>
+      <li>Big companies like <b>Hotstar simulate traffic a day before</b> a match they expect to be interesting: they send <b>fake traffic</b> to see if the system is fault tolerant. This is <b>load testing and stress testing</b>: run servers at full stress to find their limit.</li>
+      <li>Even this YouTube video streaming smoothly in <b>4K</b> relies on <b>CDNs and servers</b>: a lot of system design goes behind it.</li>
+    </ul>
+  </div>
+</div>
+<div class="flow">
+  <div class="st"><b>Plain servers + auto-scaling</b>Policy on averages; slow to add machines; heavy management overhead.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>Serverless (Lambda)</b>No server management, cheap, per-request scale; but cold starts, limits, lock-in, stateless, DB connections.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>Virtual machines</b>Fix "works on my machine"; but full guest OS: heavy, costly, slow to pull.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>Containers</b>Lightweight VM sharing the host kernel: small, isolated, fast to create/destroy.</div>
+  <div class="ar">→</div>
+  <div class="st"><b>Kubernetes</b>Open-source "brain": scaling, replacing, rolling / blue-green updates, zero downtime.</div>
+</div>
+<p class="small" style="text-align:center; color:#5b6578; margin-top:-2pt;"><b>Fig 12.</b> The journey the video walks through, one step solving the previous step's problem.</p>
+
+<!-- ============ 16. COMPARISON TABLE ============ -->
+<h2><span class="num">16</span>Deployment options side by side</h2>
+<table>
+  <tr><th>Aspect</th><th>Serverful machine</th><th>Serverless (Lambda)</th><th>Virtual machine</th><th>Container (+ Kubernetes)</th></tr>
+  <tr><td>Who manages the server</td><td>You: OS, CPU, RAM, IP, LB registration, scaling policy</td><td>The cloud (AWS)</td><td>You, plus a full guest OS image</td><td>You run machines; the orchestrator manages containers</td></tr>
+  <tr><td>Scaling speed</td><td>Slow: boot + install (apt-get, FFmpeg…)</td><td>Automatic, one Lambda per request; cold start ~2 s after idle</td><td>Slow: 4–5 GB image to pull and start</td><td>Fast: ~250 MB, create/destroy at will</td></tr>
+  <tr><td>"Works on my machine"</td><td>Risky: versions and OS differ</td><td>Not discussed for this</td><td>Solved</td><td>Solved (tested locally = works anywhere)</td></tr>
+  <tr><td>Cost model</td><td>Pay per hour even with 0 users</td><td>Pay per use; free tier, then ~$0.20 / 1 M requests</td><td>Higher: two OSes' worth of resources</td><td>Many containers on few machines (16 on 2 in the example)</td></tr>
+  <tr><td>Main catch</td><td>Can't react to bursts in time</td><td>Duration limit, DDoS cost, vendor lock-in, stateless, DB connections</td><td>Heavy</td><td>Needs a "brain" → Kubernetes</td></tr>
+</table>
+
+<!-- ============ 17. QUICK REVISION ============ -->
+<h2><span class="num">17</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Goal of system design = <b>scalable + fault tolerant + cost-optimal</b>; it's a <b>balance</b>, and it <b>evolves</b>.</li>
+      <li>Same product type ≠ same design: it depends on the <b>traffic pattern</b>.</li>
+      <li>Auto-scaling runs on <b>policies</b> (e.g. avg CPU &gt; 70% → +1 server); fine for <b>gradual</b> growth, too slow for <b>bursts</b>.</li>
+      <li><b>Predictable</b> spikes (Netflix launch, Amazon sale, a scheduled match) → <b>pre-scale / pre-warm</b>; Netflix also <b>pre-caches</b> the first ~10 min on CDNs.</li>
+      <li><b>Unpredictable</b> spikes (YouTube) → ML only forecasts trends; keep capacity warm.</li>
+      <li>Hotstar: during a match <b>turn auto-scaling off</b>, bear the cost; and remember the <b>back button</b> sends live viewers to the <b>Movies API</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Serverless = you don't manage the server</b>, not "no server". Lambda: code → URL → one function per request.</li>
+      <li>Lambda pros: <b>cheap</b>, pay per use, no scaling config. Cons: <b>cold start</b>, duration limit, <b>DDoS</b> cost, <b>vendor lock-in</b>, no OS config, <b>stateless</b>, <b>DB connection</b> blow-up (needs a stateful proxy = SPOF).</li>
+      <li>Serverful pain: new machines are <b>heavy</b> to spin up and suffer <b>"works on my machine"</b>.</li>
+      <li><b>VM</b> fixes consistency but carries a full guest OS (4–5 GB). <b>Container</b> = lightweight VM sharing the host kernel (~250 MB).</li>
+      <li><b>Container orchestration</b> automates deploy, manage, scale across a cluster: rolling updates, blue-green.</li>
+      <li><b>Borg</b> (Google, internal) → rewrite → open-sourced and donated to <b>CNCF</b> → <b>Kubernetes</b>.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

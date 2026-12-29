@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WebSockets vs Polling vs Server-Sent Events (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "WebSockets vs Polling vs SSE · Real-time communication · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+  .t-short { background: #fff3d6; color: #8a5a00; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+</style>
+
+</head>
+<body>
+<div class="header">
+  <div class="kicker">System Design Series · Lecture notes</div>
+  <h1>WebSockets vs Polling vs Server-Sent Events</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length ≈ 27 min (Hinglish)</span><span>Made from the full transcript; tag <span class="added">added</span> = my context, not said in the video</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:50</b> Request–response cycle</div>
+    <div><b>02:20</b> Problem of real-time communication</div>
+    <div><b>05:30</b> WebSockets (full duplex)</div>
+    <div><b>12:30</b> Polling: short &amp; long</div>
+    <div><b>23:24</b> SSE</div>
+    <div><b>25:40</b> Outro: how to choose</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> after a normal request–response cycle the server <b>cannot</b> push new data, so clients end up with <b>stale data</b>. Three ways out: <b>WebSockets</b> (an always-open, two-way, <i>stateful</i> connection; powerful but hard to scale), <b>polling</b> (the client keeps asking; <i>short</i> = server answers at once, <i>long</i> = server holds the request until data is ready; stateless and easy to scale behind a load balancer), and <b>SSE</b> (one long-lived HTTP connection on which only the <b>server</b> sends events). Pick by trade-offs, not by hype.</div>
+
+<!-- ============ 1. REQUEST RESPONSE ============ -->
+<h2><span class="num">1</span>The request–response cycle <span class="ts">00:50 – 02:20</span></h2>
+<div class="row">
+  <div style="flex: 0 0 42%;">
+    <ul>
+      <li><b>Server</b>: the machine that holds the app and data. <b>Client</b>: whoever uses it and sends it requests (a user, computer, laptop).</li>
+      <li><b>By design the client initiates</b>: client sends a <b>request</b> → server <b>processes</b> it (a <b>database operation</b>, an <b>external API call</b> or a <b>mathematical computation</b>) → server sends the result back as a <b>response</b>.</li>
+      <li>After the response, the <b>cycle is complete</b> and the connection is closed.</li>
+    </ul>
+    <div class="warn"><b>The catch:</b> once the cycle is complete, the server <b>can no longer send data</b> to that client, because the connection no longer exists.</div>
+  </div>
+  <div class="fw" style=""><figure style="margin:0;">
+    <svg viewBox="0 0 470 160" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="10" y="40" width="90" height="56" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="55" y="64" font-size="12" text-anchor="middle" font-weight="700">Client</text>
+      <text x="55" y="80" font-size="9" text-anchor="middle" fill="#5b6578">user / laptop</text>
+      <rect x="280" y="30" width="180" height="76" rx="7" fill="#eaf7f0" stroke="#1f8a57" stroke-width="1.4"/>
+      <text x="370" y="48" font-size="12" text-anchor="middle" font-weight="700">Server</text>
+      <text x="370" y="64" font-size="9" text-anchor="middle" fill="#146b45">processes the request:</text>
+      <text x="370" y="77" font-size="9" text-anchor="middle" fill="#146b45">DB operation · external API call</text>
+      <text x="370" y="90" font-size="9" text-anchor="middle" fill="#146b45">· math computation</text>
+      <line x1="102" y1="54" x2="276" y2="54" stroke="#3b4558" stroke-width="1.6" marker-end="url(#m1)"/>
+      <text x="190" y="47" font-size="10" text-anchor="middle" font-weight="600">① request (client initiates)</text>
+      <line x1="276" y1="84" x2="102" y2="84" stroke="#3b4558" stroke-width="1.6" marker-end="url(#m1)"/>
+      <text x="190" y="99" font-size="10" text-anchor="middle" font-weight="600">② response (result)</text>
+      <rect x="70" y="120" width="330" height="30" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="235" y="134" font-size="9.5" text-anchor="middle" font-weight="700" fill="#a12d2d">③ cycle complete → connection closed</text>
+      <text x="235" y="146" font-size="9" text-anchor="middle" fill="#a12d2d">server can't reach the client again on its own</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> The request–response cycle: the client always starts it; it ends after one response.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 2. PROBLEM ============ -->
+<h2><span class="num">2</span>The real-time problem: stale data <span class="ts">02:20 – 05:30</span></h2>
+<div class="row">
+  <div class="fw" style="flex: 1.1 1 0;"><figure style="margin:0;">
+    <svg viewBox="0 0 470 180" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="160" y="8" width="150" height="58" rx="7" fill="#eaf7f0" stroke="#1f8a57" stroke-width="1.4"/>
+      <text x="235" y="27" font-size="11" text-anchor="middle" font-weight="700">Stock market server</text>
+      <text x="235" y="42" font-size="9" text-anchor="middle" fill="#146b45">handles ~1M requests</text>
+      <text x="235" y="57" font-size="10" text-anchor="middle" font-weight="700" fill="#1f8a57">price now: ₹105 (changed)</text>
+      <g font-size="10" text-anchor="middle">
+        <rect x="20" y="120" width="110" height="46" rx="6" fill="#fff" stroke="#2f6fdf"/>
+        <text x="75" y="138" font-weight="700">Client A</text><text x="75" y="154" fill="#a12d2d" font-weight="600">has ₹100 (stale)</text>
+        <rect x="180" y="120" width="110" height="46" rx="6" fill="#fff" stroke="#2f6fdf"/>
+        <text x="235" y="138" font-weight="700">Client B</text><text x="235" y="154" fill="#a12d2d" font-weight="600">has ₹100 (stale)</text>
+        <rect x="340" y="120" width="110" height="46" rx="6" fill="#fff" stroke="#2f6fdf"/>
+        <text x="395" y="138" font-weight="700">Client C</text><text x="395" y="154" fill="#1d2433">buys / sells → change</text>
+      </g>
+      <line x1="75" y1="118" x2="190" y2="68" stroke="#b0b8c6" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <line x1="235" y1="118" x2="235" y2="68" stroke="#b0b8c6" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <line x1="390" y1="118" x2="285" y2="68" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m2)"/>
+      <text x="110" y="92" font-size="9" fill="#5b6578" text-anchor="middle">closed ✕</text>
+      <text x="262" y="96" font-size="9" fill="#5b6578" text-anchor="middle">closed ✕</text>
+      <text x="380" y="92" font-size="9" fill="#3b4558" text-anchor="middle">trade</text>
+      <text x="235" y="110" font-size="12" font-weight="800" text-anchor="middle" fill="#d64545">?</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Each client got current data, then its cycle closed. Data changes on the server; A and B now hold <b>stale</b> data. How does the server tell them? (₹ prices are only illustrative.)</figcaption>
+  </figure></div>
+  <div>
+    <ul>
+      <li><b>Example: stock market app.</b> One big server holds all the data; many clients each request "current stock market data", get it, and the cycle closes for all of them.</li>
+      <li>The market keeps moving: someone <b>buys or sells</b>, prices fluctuate, and the data on the backend <b>changes right after</b> the clients got theirs.</li>
+      <li>Clients now have <b>stale data</b>: data that is <b>no longer fresh</b>. That is not good.</li>
+      <li><b>Problem statement:</b> when the server gets an update, how does it send it to clients whose request–response cycle is already over?</li>
+    </ul>
+    <div class="key"><b>Common reflex: "use WebSockets".</b> That works fine and is not wrong, but WebSockets are heavily marketed. The real question is whether there is another, more efficient way. The video covers the alternatives.</div>
+  </div>
+</div>
+
+<!-- ============ 3. WEBSOCKETS ============ -->
+<h2><span class="num">3</span>Solution 1: WebSockets (full-duplex, stateful) <span class="ts">05:30 – 12:30</span></h2>
+<div class="row">
+  <div style="flex: 0 0 45%;">
+    <ul>
+      <li>A WebSocket is a <b>stateful connection</b>. The client asks the server to <b>upgrade</b> its request into a WebSocket (an <b>upgrade request</b>; details in his separate WebSocket video).</li>
+      <li>The server does any <b>authentication / authorization</b>, <b>accepts</b>, and the connection is <b>open</b>.</li>
+      <li>Neither side closes it: it stays <b>open by default</b>. Either side <i>can</i> close it when it wants.</li>
+      <li><b>Full duplex = both-way.</b> <b>Anyone can send data to anyone at any time.</b> Senders don't wait for a response or an acknowledgement ("take data, take data, take data").</li>
+      <li>So when one client sends an update, the server can tell <b>all</b> connected clients "update your data".</li>
+      <li>Contrast: in request–response you send, get a reply, and close. Here you open once and <b>reuse</b> the connection.</li>
+    </ul>
+  </div>
+  <div class="fw" style=""><figure style="margin:0;">
+    <svg viewBox="0 0 420 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="m3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker></defs>
+      <rect x="20" y="6" width="90" height="26" rx="5" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="65" y="23" font-size="11" text-anchor="middle" font-weight="700">Client</text>
+      <rect x="310" y="6" width="90" height="26" rx="5" fill="#eaf7f0" stroke="#1f8a57" stroke-width="1.3"/><text x="355" y="23" font-size="11" text-anchor="middle" font-weight="700">Server</text>
+      <line x1="65" y1="32" x2="65" y2="224" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <line x1="355" y1="32" x2="355" y2="224" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <rect x="62" y="86" width="296" height="114" fill="#eef4ff" opacity="0.7"/>
+      <text x="210" y="97" font-size="8.5" text-anchor="middle" fill="#1c4fb0" font-weight="700">CONNECTION STAYS OPEN (full duplex)</text>
+      <line x1="66" y1="46" x2="352" y2="46" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="210" y="40" font-size="9.5" text-anchor="middle" font-weight="600">① "I want a WebSocket connection" (upgrade request)</text>
+      <line x1="354" y1="72" x2="68" y2="72" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="210" y="66" font-size="9.5" text-anchor="middle" font-weight="600">② auth OK → "connection is open"</text>
+      <line x1="354" y1="114" x2="68" y2="114" stroke="#2f6fdf" stroke-width="1.5" marker-end="url(#m3b)"/>
+      <text x="210" y="110" font-size="9" text-anchor="middle" fill="#1c4fb0">server: "please update your data"</text>
+      <line x1="354" y1="136" x2="68" y2="136" stroke="#2f6fdf" stroke-width="1.5" marker-end="url(#m3b)"/>
+      <text x="210" y="132" font-size="9" text-anchor="middle" fill="#1c4fb0">server: more data (no ack awaited)</text>
+      <line x1="66" y1="158" x2="352" y2="158" stroke="#2f6fdf" stroke-width="1.5" marker-end="url(#m3b)"/>
+      <text x="210" y="154" font-size="9" text-anchor="middle" fill="#1c4fb0">client: sends data any time</text>
+      <line x1="66" y1="180" x2="352" y2="180" stroke="#2f6fdf" stroke-width="1.5" marker-end="url(#m3b)"/>
+      <text x="210" y="176" font-size="9" text-anchor="middle" fill="#1c4fb0">client: sends again</text>
+      <line x1="66" y1="214" x2="352" y2="214" stroke="#8a94a6" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#m3)"/>
+      <text x="210" y="210" font-size="9" text-anchor="middle" fill="#5b6578">either side may close, when it decides to</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> WebSocket sequence diagram: upgrade, accept, then free two-way messaging on one open connection.</figcaption>
+  </figure></div>
+</div>
+
+<h3>Downside: WebSockets are hard to scale (because they are stateful)</h3>
+<div class="row">
+  <div>
+    <ul>
+      <li>Every client <b>keeps a connection</b> to a server, and a server has a <b>limit</b>. Can 1 million clients hold stateful connections to one server? Depends on how big it is.</li>
+      <li><b>Horizontal scaling is very difficult</b>, so you keep <b>upgrading the server</b> (1M → 2M clients means a bigger server). It's stateful, not stateless.</li>
+      <li>In reality you run <b>multiple replicas</b> of the server. Client 1 is connected to server 1, client 2 to server 2, client 3 to server 3. If an update lands on server 1, <b>how do servers 2 and 3 learn about it</b> and tell their clients? You don't even know which server holds which connection.</li>
+      <li>So you must build <b>one more layer</b> through which all servers communicate with each other. (If everyone were on one server, this would be no problem.)</li>
+    </ul>
+  </div>
+  <div class="fw" style="flex: 0 0 47%;"><figure style="margin:0;">
+    <svg viewBox="0 0 400 180" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <g font-size="10" text-anchor="middle" font-weight="700">
+        <rect x="20" y="64" width="100" height="34" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="70" y="78">Server 1</text><text x="70" y="91" font-size="8.5" fill="#1f8a57" font-weight="600">update arrives</text>
+        <rect x="150" y="64" width="100" height="34" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="200" y="85">Server 2</text>
+        <rect x="280" y="64" width="100" height="34" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="330" y="85">Server 3</text>
+        <rect x="30" y="140" width="80" height="28" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="70" y="158">Client 1</text>
+        <rect x="160" y="140" width="80" height="28" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="200" y="158">Client 2</text>
+        <rect x="290" y="140" width="80" height="28" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="330" y="158">Client 3</text>
+      </g>
+      <g stroke="#2f6fdf" stroke-width="2.2"><line x1="70" y1="100" x2="70" y2="138"/><line x1="200" y1="100" x2="200" y2="138"/><line x1="330" y1="100" x2="330" y2="138"/></g>
+      <text x="265" y="116" font-size="8.5" fill="#1c4fb0" text-anchor="middle">pinned WebSocket</text><text x="265" y="127" font-size="8.5" fill="#1c4fb0" text-anchor="middle">connections (stateful)</text>
+      <path d="M120,72 Q135,60 150,72" fill="none" stroke="#d64545" stroke-width="1.4" stroke-dasharray="3 2"/>
+      <text x="135" y="58" font-size="11" font-weight="800" fill="#d64545" text-anchor="middle">?</text>
+      <path d="M250,72 Q265,60 280,72" fill="none" stroke="#d64545" stroke-width="1.4" stroke-dasharray="3 2"/>
+      <text x="265" y="58" font-size="11" font-weight="800" fill="#d64545" text-anchor="middle">?</text>
+      <rect x="20" y="8" width="360" height="30" rx="6" fill="#fff8e6" stroke="#f0a500" stroke-dasharray="4 3"/>
+      <text x="200" y="22" font-size="9.5" text-anchor="middle" font-weight="700" fill="#8a5a00">extra layer so servers can talk to each other</text>
+      <text x="200" y="33" font-size="8" text-anchor="middle" fill="#8a5a00">(often a pub/sub such as Redis; example is my addition)</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> With replicas, an update on server 1 never reaches clients pinned to servers 2 and 3 unless you add a server-to-server layer.</figcaption>
+  </figure></div>
+</div>
+<div class="key"><b>Do we even need full duplex? (11:36)</b> For a stock market app: <b>kind of no.</b> The <b>mutation</b> of data (buying, selling) can go through ordinary <b>REST POST routes</b> such as <code>POST /buy</code> and <code>POST /sell</code>. The client only needs to <b>pull fresh data</b>; it doesn't need to push anything over a live channel. So WebSockets here are a bit of an <b>overkill</b>.</div>
+
+<!-- ============ 4. POLLING ============ -->
+<h2><span class="num">4</span>Solution 2: Polling (the client keeps asking) <span class="ts">12:30 – 17:10</span></h2>
+<div class="row">
+  <div>
+    <ul>
+      <li><b>Polling = ask the server again and again</b>: "any update?" … "no" … "any update?" … "yes, here it is". It is <b>not</b> a duplex connection; each ask is a normal request.</li>
+      <li>Set an <b>interval</b>, e.g. every <b>2 s</b>. Then the <b>maximum stale time = 2 s</b>: your data is never older than 2 seconds.</li>
+      <li><b>The client is responsible</b> for asking again and again for fresh data. Stock market apps usually poll, every <b>1–2 s</b>.</li>
+    </ul>
+    <div class="warn"><b>Common doubt (14:20):</b> "Isn't WebSocket better? Polling bombards the server with requests, while WebSocket opens one connection and reuses it."</div>
+    <div class="tldr" style="margin-top:4pt;"><b>Answer: in reality polling is the better approach.</b>
+      <ul style="margin-top:2pt;">
+        <li>Real systems have <b>many servers behind a load balancer</b>.</li>
+        <li>A WebSocket <b>sits on one server</b>; if that server is <b>destroyed, the connection breaks</b>.</li>
+        <li>Polling <b>opens a new connection every time</b>; the LB spreads requests across servers, so you are <b>not bombarding one server</b>.</li>
+        <li>If a server goes down mid-polling, the next request simply goes to another one: you <b>depend on no single server</b>.</li>
+        <li>Load rising? <b>Add more servers.</b> Servers keep a <b>stateless</b> connection, which is <b>always scalable</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="fw" style="flex: 0 0 44%;"><figure style="margin:0;">
+    <svg viewBox="0 0 360 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="10" y="104" width="76" height="40" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="48" y="122" font-size="10.5" text-anchor="middle" font-weight="700">Client</text>
+      <text x="48" y="135" font-size="8" text-anchor="middle" fill="#5b6578">asks every 2 s</text>
+      <rect x="120" y="96" width="76" height="56" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="158" y="120" font-size="10" text-anchor="middle" font-weight="700">Load</text>
+      <text x="158" y="133" font-size="10" text-anchor="middle" font-weight="700">balancer</text>
+      <line x1="86" y1="124" x2="118" y2="124" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m4)"/>
+      <g font-size="9.5" text-anchor="middle" font-weight="700">
+        <rect x="250" y="12" width="96" height="36" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="298" y="28">Server 1</text><text x="298" y="41" font-size="8" fill="#5b6578" font-weight="400">req 1: no update</text>
+        <rect x="250" y="66" width="96" height="36" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="298" y="82">Server 2</text><text x="298" y="95" font-size="8" fill="#5b6578" font-weight="400">req 2: no update</text>
+        <rect x="250" y="120" width="96" height="36" rx="6" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 3"/><text x="298" y="136" fill="#a12d2d">Server 3 ✕ down</text><text x="298" y="149" font-size="8" fill="#a12d2d" font-weight="400">skipped, no harm</text>
+        <rect x="250" y="174" width="96" height="36" rx="6" fill="#eaf7f0" stroke="#1f8a57"/><text x="298" y="190">Server 4</text><text x="298" y="203" font-size="8" fill="#1f8a57" font-weight="600">req 3: here's an update</text>
+      </g>
+      <line x1="196" y1="112" x2="248" y2="32" stroke="#3b4558" stroke-width="1.3" marker-end="url(#m4)"/>
+      <line x1="196" y1="118" x2="248" y2="84" stroke="#3b4558" stroke-width="1.3" marker-end="url(#m4)"/>
+      <line x1="196" y1="134" x2="248" y2="190" stroke="#3b4558" stroke-width="1.3" marker-end="url(#m4)"/>
+      <rect x="236" y="222" width="122" height="22" rx="6" fill="#fff" stroke="#1f8a57" stroke-dasharray="4 3"/><text x="297" y="237" font-size="8.5" text-anchor="middle" fill="#146b45">+ add servers as load grows</text>
+      <text x="100" y="190" font-size="9" fill="#146b45" font-weight="700">stateless: each poll is</text>
+      <text x="100" y="202" font-size="9" fill="#146b45" font-weight="700">a fresh connection</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> Why polling scales: each poll is a new, stateless request that the load balancer can send to any healthy server.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 5. SHORT VS LONG ============ -->
+<h2><span class="num">5</span>Two kinds of polling: long polling vs short polling <span class="ts">17:02 – 23:24</span></h2>
+<p>The concept is the same (the client keeps asking for updates); the <b>subtle difference</b> is <b>who waits</b>: the <b>server</b> (long polling) or the <b>client</b> (short polling).</p>
+<figure>
+  <svg viewBox="0 0 760 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+    <text x="10" y="44" font-size="10.5" font-weight="800" fill="#146b45">LONG POLLING</text>
+    <text x="10" y="57" font-size="8.5" fill="#5b6578">server holds each request</text>
+    <text x="10" y="146" font-size="10.5" font-weight="800" fill="#8a5a00">SHORT POLLING</text>
+    <text x="10" y="159" font-size="8.5" fill="#5b6578">client waits between asks</text>
+    <text x="150" y="40" font-size="9" text-anchor="end" font-weight="700">Client</text>
+    <text x="150" y="82" font-size="9" text-anchor="end" font-weight="700">Server</text>
+    <line x1="160" y1="37" x2="620" y2="37" stroke="#2f6fdf" stroke-width="1.2"/>
+    <line x1="160" y1="79" x2="620" y2="79" stroke="#1f8a57" stroke-width="1.2"/>
+    <rect x="176" y="72" width="210" height="14" rx="3" fill="#7fd1a7" opacity="0.6"/>
+    <text x="281" y="83" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">held 5 s, collects all changes</text>
+    <rect x="396" y="72" width="210" height="14" rx="3" fill="#7fd1a7" opacity="0.6"/>
+    <text x="501" y="83" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">held 5 s again</text>
+    <line x1="170" y1="39" x2="176" y2="70" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m5)"/>
+    <text x="166" y="58" font-size="8" fill="#3b4558" text-anchor="end">req 1</text>
+    <line x1="386" y1="76" x2="390" y2="41" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#m5)"/>
+    <line x1="392" y1="39" x2="396" y2="70" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m5)"/>
+    <text x="391" y="18" font-size="8" fill="#1f8a57" text-anchor="middle" font-weight="700">5 s of changes at once,</text>
+    <text x="391" y="28" font-size="8" fill="#1f8a57" text-anchor="middle" font-weight="700">client re-asks immediately (req 2)</text>
+    <line x1="606" y1="76" x2="610" y2="41" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#m5)"/>
+    <text x="150" y="140" font-size="9" text-anchor="end" font-weight="700">Client</text>
+    <text x="150" y="176" font-size="9" text-anchor="end" font-weight="700">Server</text>
+    <line x1="160" y1="137" x2="620" y2="137" stroke="#2f6fdf" stroke-width="1.2"/>
+    <line x1="160" y1="173" x2="620" y2="173" stroke="#1f8a57" stroke-width="1.2"/>
+    <g stroke-width="1.4"><line x1="170" y1="139" x2="176" y2="170" stroke="#3b4558" marker-end="url(#m5)"/><line x1="178" y1="171" x2="184" y2="141" stroke="#c88a00" marker-end="url(#m5)"/><line x1="260" y1="139" x2="266" y2="170" stroke="#3b4558" marker-end="url(#m5)"/><line x1="268" y1="171" x2="274" y2="141" stroke="#c88a00" marker-end="url(#m5)"/><line x1="350" y1="139" x2="356" y2="170" stroke="#3b4558" marker-end="url(#m5)"/><line x1="358" y1="171" x2="364" y2="141" stroke="#c88a00" marker-end="url(#m5)"/><line x1="440" y1="139" x2="446" y2="170" stroke="#3b4558" marker-end="url(#m5)"/><line x1="448" y1="171" x2="454" y2="141" stroke="#c88a00" marker-end="url(#m5)"/><line x1="530" y1="139" x2="536" y2="170" stroke="#3b4558" marker-end="url(#m5)"/><line x1="538" y1="171" x2="544" y2="141" stroke="#c88a00" marker-end="url(#m5)"/></g>
+    <g font-size="8" fill="#8a5a00" text-anchor="middle"><text x="222" y="132">wait 2 s</text><text x="312" y="132">wait 2 s</text><text x="402" y="132">wait 2 s</text><text x="492" y="132">wait 2 s</text></g>
+    <text x="390" y="190" font-size="8.5" fill="#8a5a00" text-anchor="middle">server answers each request on the spot, new data or not</text>
+    <rect x="636" y="46" width="118" height="34" rx="5" fill="#e2f5ec" stroke="#7fd1a7"/>
+    <text x="695" y="60" font-size="9" text-anchor="middle" font-weight="800" fill="#146b45">10 s of data</text>
+    <text x="695" y="73" font-size="9" text-anchor="middle" font-weight="800" fill="#146b45">= 2 requests</text>
+    <rect x="636" y="140" width="118" height="34" rx="5" fill="#fff3d6" stroke="#f0c46b"/>
+    <text x="695" y="154" font-size="9" text-anchor="middle" font-weight="800" fill="#8a5a00">10 s of data</text>
+    <text x="695" y="167" font-size="9" text-anchor="middle" font-weight="800" fill="#8a5a00">= 5 requests</text>
+  </svg>
+  <figcaption><b>Fig 6.</b> The video's 10-second comparison: long polling (hold 5 s) needs 2 requests; short polling (every 2 s) needs 5.</figcaption>
+</figure>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-rev">Long polling · server waits</span>
+    <ul>
+      <li>Client sends a request; the server <b>holds</b> it (e.g. <b>5 s</b>, or <b>until new data is available</b>), then sends <b>all changes in one go</b>.</li>
+      <li>On receiving data the client <b>immediately</b> sends the next request → a <b>near-continuous connection</b>.</li>
+      <li><b>Definition:</b> a variation of traditional polling where the server holds the client's request open until new data is available; on new data it responds and closes; the client then immediately sends another request.</li>
+      <li><b>Pros:</b> far <b>fewer requests</b>; reduced latency; server-triggered responses; efficient for real time.</li>
+      <li><b>Problem:</b> a server can keep only so many connections open. <b>10,000 clients</b> with <b>no update for 1 minute</b> = 10,000 connections held open. Not optimal.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-short">Short polling · client waits</span>
+    <ul>
+      <li>Client sends a request; the server <b>responds on the spot</b>. The client then waits (e.g. <b>2 s</b>) and asks again. The <b>waiting is decided by the client</b>.</li>
+      <li><b>Definition:</b> the client sends HTTP requests at regular intervals to check for updates; the server processes each one and returns a response <b>immediately, whether or not new data exists</b>.</li>
+      <li><b>Only downside:</b> the <b>number of requests</b> gets quite high.</li>
+      <li><b>Upside:</b> the server never holds a response, so it is <b>freed immediately</b>.</li>
+      <li><b>Use cases:</b> periodic data updates for fast-changing data, <b>health checks</b>, <b>content feeds</b>.</li>
+    </ul>
+  </div>
+</div>
+<div class="key"><b>When to use which (22:42):</b> use <b>short polling</b> when you know data is <b>constantly changing</b> (stock market: fresh data every 2 or 5 s). In a <b>chat system</b> you don't know when, or if, the other person will reply, so use <b>long polling</b>, or <b>WebSockets</b>.</div>
+
+<!-- ============ 6. SSE ============ -->
+<h2><span class="num">6</span>Solution 3: Server-Sent Events (SSE) <span class="ts">23:24 – 25:40</span></h2>
+<div class="row">
+  <div>
+    <ul>
+      <li><b>SSE = Server-Sent Events</b>: as the name says, the <b>server keeps sending you events</b>.</li>
+      <li>A bit like a WebSocket, but <b>not duplex</b>: it is <b>single-sided / one-way</b> (server → client).</li>
+      <li>The client asks the server to <b>create a connection and keep it open</b>; the server <b>does not close</b> it.</li>
+      <li>Each time there is an update, the server sends data <b>on that same connection, on that same request</b>, again and again.</li>
+      <li>The <b>client cannot send data</b> on it.</li>
+      <li>You can close the connection; then you must <b>open a new one</b> and the server starts sending again.</li>
+    </ul>
+    <div class="key"><b>Definition (read in the video):</b> SSE is a web technology that enables a server to push real-time, <b>unidirectional</b> updates to the client, typically a web browser, over a <b>single long-lived HTTP connection</b>.</div>
+    <p style="font-size:8pt; color:#5b6578;">Browsers expose it as the <code>EventSource</code> API, and responses use <code>Content-Type: text/event-stream</code> <span class="added">added</span></p>
+  </div>
+  <div class="fw" style="flex: 0 0 44%;"><figure style="margin:0;">
+    <svg viewBox="0 0 360 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="m6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker></defs>
+      <rect x="15" y="6" width="80" height="26" rx="5" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="55" y="23" font-size="11" text-anchor="middle" font-weight="700">Client</text>
+      <rect x="265" y="6" width="80" height="26" rx="5" fill="#eaf7f0" stroke="#1f8a57" stroke-width="1.3"/><text x="305" y="23" font-size="11" text-anchor="middle" font-weight="700">Server</text>
+      <line x1="55" y1="32" x2="55" y2="224" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <line x1="305" y1="32" x2="305" y2="224" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <rect x="52" y="64" width="256" height="118" fill="#f1ebfb" opacity="0.8"/>
+      <text x="180" y="76" font-size="8.5" text-anchor="middle" font-weight="700" fill="#6a3fb5">ONE LONG-LIVED HTTP CONNECTION</text>
+      <line x1="56" y1="48" x2="302" y2="48" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m6)"/>
+      <text x="180" y="42" font-size="9.5" text-anchor="middle" font-weight="600">① "make a connection, keep it open"</text>
+      <g font-size="9" fill="#6a3fb5" text-anchor="middle" font-weight="600">
+        <line x1="304" y1="96" x2="58" y2="96" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#m6p)"/><text x="180" y="92">event: update 1</text>
+        <line x1="304" y1="118" x2="58" y2="118" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#m6p)"/><text x="180" y="114">event: update 2</text>
+        <line x1="304" y1="140" x2="58" y2="140" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#m6p)"/><text x="180" y="136">event: update 3 …</text>
+      </g>
+      <line x1="56" y1="166" x2="296" y2="166" stroke="#d64545" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <text x="180" y="162" font-size="9" text-anchor="middle" fill="#a12d2d" font-weight="700">✕ client can't send on this connection</text>
+      <line x1="56" y1="204" x2="302" y2="204" stroke="#8a94a6" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#m6)"/>
+      <text x="180" y="200" font-size="9" text-anchor="middle" fill="#5b6578">closed? open a new connection</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> SSE: one open connection, events flow only from server to client.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 7. HOW TO CHOOSE ============ -->
+<h2><span class="num">7</span>How to choose (outro) <span class="ts">25:40 – 27:23</span></h2>
+<div class="row top">
+  <div class="card">
+    <h3>Each one has its own use case, pros and cons</h3>
+    <p>Know the <b>trade-offs</b> and pick the mechanism that fits <b>what you're building</b>. Questions to ask:</p>
+    <ul>
+      <li>How <b>predictable</b> is the data, and how <b>rapidly</b> does it change?</li>
+      <li>What is your <b>scale</b> and your <b>budget</b>?</li>
+      <li>What kind of application is it, and <b>how much real-timeness</b> does it need?</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>How common each one is (his experience)</h3>
+    <ol class="num-list blue">
+      <li><b>Polling</b>: used the most, very common; he has built it "unlimited times".</li>
+      <li><b>WebSockets</b>: second; he has built many WebSocket servers.</li>
+      <li><b>SSE</b>: third; much less used.</li>
+    </ol>
+    <p style="font-size:8pt; color:#5b6578; margin-top:3pt;">He calls this a diagram-only video and offers to code each one if viewers ask in the comments.</p>
+  </div>
+</div>
+
+<!-- ============ 8. COMPARISON ============ -->
+<h2><span class="num">8</span>Side-by-side comparison</h2>
+<table>
+  <tr><th></th><th>WebSockets</th><th>Short polling</th><th>Long polling</th><th>SSE</th></tr>
+  <tr><td>Direction</td><td>Both ways (full duplex)</td><td>Client asks, server answers</td><td>Client asks, server answers when ready</td><td>Server → client only</td></tr>
+  <tr><td>Connection</td><td>Upgraded, stays open</td><td>New request each interval</td><td>Request held open, then re-sent</td><td>One long-lived HTTP connection</td></tr>
+  <tr><td>State on server</td><td>Stateful</td><td>Stateless</td><td>Holds open requests</td><td>Holds open connections</td></tr>
+  <tr><td>Who waits</td><td>Nobody (push any time)</td><td>Client (e.g. 2 s)</td><td>Server (e.g. 5 s or until data)</td><td>Nobody (server pushes events)</td></tr>
+  <tr><td>Main cost</td><td>Hard to scale horizontally; needs server-to-server layer; dies with its server</td><td>Many requests</td><td>Many open connections if updates are rare</td><td>Client can't send on it</td></tr>
+  <tr><td>Video's examples</td><td>Chat; when both sides must talk</td><td>Stock prices, health checks, content feeds</td><td>Chat (unknown reply time)</td><td>Server pushing live updates</td></tr>
+</table>
+
+<!-- ============ 9. REVISION ============ -->
+<h2><span class="num">9</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ol class="num-list">
+      <li>Request–response: <b>client initiates</b>; after the response the cycle is over and the <b>server can't push</b>.</li>
+      <li><b>Stale data</b> = data the client holds that is no longer fresh because the server's copy changed.</li>
+      <li>WebSocket = <b>upgrade request</b> → <b>stateful, full-duplex</b>, open-by-default connection; no waiting for acks.</li>
+      <li>WebSocket downside: <b>hard to scale</b>; vertical upgrades; replicas need <b>another layer</b> to share updates; connection breaks if its server dies.</li>
+      <li>Ask "<b>do I need duplex?</b>" Writes can go via <b>REST POST</b>; if you only pull data, WebSocket is <b>overkill</b>.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <ol class="num-list" start="6" style="counter-reset: n 5;">
+      <li>Polling: interval = <b>max stale time</b> (2 s → data ≤ 2 s old); <b>stateless</b>, load-balanced, <b>scales</b> by adding servers.</li>
+      <li><b>Long polling</b>: server <b>holds</b> the request until data / timeout; fewer requests; risk: thousands of idle open connections.</li>
+      <li><b>Short polling</b>: server answers <b>immediately</b>; client waits; more requests, server freed at once.</li>
+      <li>Constantly changing data → <b>short polling</b>; unpredictable (chat) → <b>long polling or WebSockets</b>.</li>
+      <li><b>SSE</b>: one long-lived HTTP connection, <b>server → client only</b>. Popularity: <b>polling &gt; WebSockets &gt; SSE</b>.</li>
+    </ol>
+  </div>
+</div>
+<div class="legend">Source: "WebSockets vs Polling vs Server Sent Events", Piyush Garg, YouTube (video id WS352jTTkPU). Diagrams redrawn from the explanations in the video. Rupee prices in Fig 2 and the pub/sub example in Fig 4 are illustrative additions.</div>
+</body>
+</html>

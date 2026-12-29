@@ -1,0 +1,476 @@
+/*
+ * Web styles for the notes in content/notes. The files keep their own class
+ * names (.key, .warn, .card, .row ...), so everything here sits inside .notes.
+ */
+.notes {
+  --n-line: var(--border);
+  --n-blue-bg: #eef4ff;
+  --n-blue: #1c4fb0;
+  --n-red-bg: #fdeeee;
+  --n-red: #a12b2b;
+  --n-green-bg: #e2f5ec;
+  --n-green: #146b45;
+  --n-amber-bg: #fff1d6;
+  --n-amber: #7d5200;
+  --n-violet-bg: #f1ebfb;
+  --n-violet: #5b2fa6;
+  --n-gray-bg: #eceff4;
+  --n-gray: #3b4558;
+
+  container-type: inline-size;
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.dark .notes {
+  --n-blue-bg: #17233f;
+  --n-blue: #a9c4ff;
+  --n-red-bg: #33191d;
+  --n-red: #ffaaa3;
+  --n-green-bg: #14352a;
+  --n-green: #7fddb0;
+  --n-amber-bg: #362c14;
+  --n-amber: #ffcf6b;
+  --n-violet-bg: #2a2143;
+  --n-violet: #cdb8ff;
+  --n-gray-bg: #222c42;
+  --n-gray: #c7d0e0;
+}
+
+/* Headings */
+.notes h2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin: 2.75rem 0 1rem;
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--heading);
+}
+.notes h2 .num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  margin-top: 0.05rem;
+  padding: 0 0.4rem;
+  border-radius: 0.45rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.95rem;
+}
+.notes h2 .title {
+  flex: 1;
+  min-width: 0;
+}
+.notes h2 .ts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--link);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.notes h2 .ts::before {
+  content: "";
+  border-left: 0.5rem solid currentColor;
+  border-block: 0.3rem solid transparent;
+}
+.notes h2 .ts:hover {
+  text-decoration: underline;
+}
+.notes h3 {
+  margin: 1.25rem 0 0.4rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+/* Text */
+.notes p {
+  margin: 0 0 0.75rem;
+}
+.notes ul,
+.notes ol {
+  margin: 0 0 0.9rem;
+  padding-left: 1.25rem;
+}
+.notes ul {
+  list-style: disc;
+}
+.notes ol {
+  list-style: decimal;
+}
+.notes ul ul {
+  margin: 0.3rem 0 0;
+  list-style: circle;
+}
+.notes li {
+  margin-bottom: 0.4rem;
+}
+.notes li::marker {
+  color: var(--muted-foreground);
+}
+.notes b {
+  font-weight: 650;
+  color: var(--heading);
+}
+.notes a {
+  color: var(--link);
+}
+.notes code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.3rem;
+  background: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+.notes .num-list {
+  padding-left: 0;
+  list-style: none;
+  counter-reset: n;
+}
+.notes .num-list > li {
+  position: relative;
+  padding-left: 2rem;
+  counter-increment: n;
+}
+.notes .num-list > li::before {
+  content: counter(n);
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: #146b45;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+}
+.notes .num-list.blue > li::before {
+  background: #1c4fb0;
+}
+.notes .small,
+.notes .mini,
+.notes .legend {
+  font-size: 0.9rem;
+}
+.notes .legend {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--n-line);
+}
+.notes .muted,
+.notes .legend,
+.notes .q {
+  color: var(--muted-foreground);
+}
+.notes .q {
+  font-style: italic;
+}
+.notes .text-red {
+  color: var(--n-red);
+}
+.notes .text-green {
+  color: var(--n-green);
+}
+.notes .text-violet {
+  color: var(--n-violet);
+}
+
+/* Boxes */
+.notes .tldr,
+.notes .key,
+.notes .warn,
+.notes .def,
+.notes .card {
+  margin: 0 0 1rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: 0.8rem;
+}
+.notes .tldr {
+  background: var(--tip);
+}
+.notes .tldr b {
+  color: var(--tip-foreground);
+}
+.notes .key {
+  background: var(--n-blue-bg);
+}
+.notes .warn {
+  background: var(--n-red-bg);
+}
+.notes .def {
+  background: var(--muted);
+}
+.notes .card {
+  border-color: var(--n-line);
+  background: var(--card);
+}
+.notes .card-red {
+  border-color: var(--n-red);
+}
+.notes .card h3 {
+  margin-top: 0;
+}
+.notes :is(.tldr, .key, .warn, .def, .card) > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tags */
+.notes :is(.tag, .added, .src) {
+  display: inline-block;
+  border-radius: 99px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--n-gray-bg);
+  color: var(--n-gray);
+}
+.notes .tag {
+  margin-bottom: 0.5rem;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.8125rem;
+}
+.notes :is(.added, .src) {
+  padding: 0 0.45rem;
+  font-size: 0.72rem;
+  vertical-align: 0.08em;
+}
+.notes .added,
+.notes .t-l7 {
+  background: var(--n-violet-bg);
+  color: var(--n-violet);
+}
+.notes :is(.src, .t-rev, .t-alg, .t-b, .t-ok, .t-pro) {
+  background: var(--n-green-bg);
+  color: var(--n-green);
+}
+.notes :is(.t-fwd, .t-a, .t-hs) {
+  background: var(--n-blue-bg);
+  color: var(--n-blue);
+}
+.notes :is(.t-amb, .t-l4, .t-c, .t-yt, .t-short) {
+  background: var(--n-amber-bg);
+  color: var(--n-amber);
+}
+.notes :is(.t-red, .t-bad, .t-con, .t-nf, .t-d) {
+  background: var(--n-red-bg);
+  color: var(--n-red);
+}
+
+/* Diagrams are drawn for a light page, so they keep one in dark mode. */
+.notes figure {
+  position: relative;
+  margin: 0 0 1.25rem;
+  padding: 1rem 1rem 0.75rem;
+  border: 1px solid var(--n-line);
+  border-radius: 0.8rem;
+  background: #fbfcfe;
+  color: #1d2433;
+}
+.notes figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* The odd small diagram that sits directly in a card. */
+.notes .card > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0.5rem;
+  border-radius: 0.6rem;
+  background: #fbfcfe;
+  color: #1d2433;
+}
+.notes figcaption {
+  margin: 0.6rem 2.5rem 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+  color: #535d70;
+}
+.notes figcaption b {
+  color: #1d2433;
+}
+.notes figure .enlarge {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.6rem;
+  color: #0f1e3d;
+}
+.notes figure .enlarge::before {
+  content: "";
+  position: absolute;
+  inset: 0.7rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.notes figure .enlarge:hover {
+  background: #e9edf5;
+}
+.notes figure .enlarge:focus-visible,
+.notes a:focus-visible {
+  outline: 2px solid #1c4fb0;
+  outline-offset: 2px;
+}
+
+/* Tables */
+.notes .table-scroll {
+  margin: 0 0 1.25rem;
+  overflow-x: auto;
+  border: 1px solid var(--n-line);
+  border-radius: 0.8rem;
+  background: var(--card);
+}
+.notes table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.notes th,
+.notes td {
+  padding: 0.65rem 0.9rem;
+  text-align: left;
+  vertical-align: top;
+}
+.notes th {
+  background: var(--muted);
+  color: var(--heading);
+  font-weight: 650;
+}
+.notes td {
+  border-top: 1px solid var(--n-line);
+}
+.notes td:first-child {
+  font-weight: 600;
+  color: var(--heading);
+}
+
+/* Code */
+.notes pre {
+  margin: 0 0 1rem;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border-radius: 0.8rem;
+  background: #0f1e3d;
+  color: #e3e9f5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.dark .notes pre {
+  border: 1px solid var(--n-line);
+}
+.notes pre b {
+  color: inherit;
+}
+.notes pre.code .c {
+  color: #9db1d6;
+}
+.notes pre.code .k {
+  color: #ffcf6b;
+}
+.notes pre.code .s {
+  color: #9fe3b8;
+}
+.notes pre.code .e {
+  color: #ff9b9b;
+}
+
+/* Side-by-side blocks stack on narrow pages. Diagrams always get full width. */
+.notes .row {
+  display: flex;
+  flex-direction: column;
+}
+.notes .flow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0 0 1.25rem;
+}
+.notes .flow .st {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--n-line);
+  border-radius: 0.7rem;
+  background: var(--card);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.notes .flow .st > b:first-child {
+  display: block;
+}
+.notes .flow .ar {
+  align-self: center;
+  color: var(--muted-foreground);
+  font-weight: 700;
+  rotate: 90deg;
+}
+
+@container (min-width: 40rem) {
+  .notes .row:not(:has(figure, table)) {
+    flex-direction: row;
+    gap: 1rem;
+  }
+  .notes .row:not(:has(figure, table)) > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .notes .flow {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .notes .flow .st {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .notes .flow .ar {
+    rotate: none;
+  }
+  .notes .twocol {
+    column-count: 2;
+    column-gap: 2rem;
+  }
+  .notes .twocol li {
+    break-inside: avoid;
+  }
+}
+
+@container (max-width: 30rem) {
+  .notes h2 {
+    flex-wrap: wrap;
+    font-size: 1.25rem;
+  }
+  .notes h2 .title {
+    flex: 1 1 60%;
+  }
+  .notes h2 .ts {
+    margin-left: 2.45rem;
+  }
+  .notes figure {
+    padding: 0.7rem 0.6rem;
+  }
+}

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proxy Deep Dive: Forward &amp; Reverse Proxy (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Proxy Deep Dive · Forward & Reverse Proxy · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Lecture notes</div>
+  <h1>Proxy Deep Dive: Forward &amp; Reverse Proxy</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 11 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:09</b> What is a proxy? Basic difference</div>
+    <div><b>00:53</b> Forward proxy use cases</div>
+    <div><b>05:34</b> Reverse proxy use cases</div>
+    <div><b>10:10</b> Confusion: LB vs API gateway vs CDN</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a <b>forward proxy</b> stands in front of <b>clients</b> (it acts on behalf of the user and hides the client), while a <b>reverse proxy</b> stands in front of <b>servers</b> (it acts on behalf of the backend and hides the servers). Load balancers, API gateways and CDNs are all reverse proxies with a specialization.</div>
+
+<!-- ============ 1. WHAT IS A PROXY ============ -->
+<h2><span class="num">1</span>What is a proxy? The basic difference is placement <span class="ts">00:09 – 00:53</span></h2>
+<div class="row">
+  <div style="flex: 0 0 34%;">
+    <ul>
+      <li><b>Forward proxy</b> = a machine that sits <b>between the client and the internet</b>.</li>
+      <li><b>Reverse proxy</b> = also a machine, but it sits <b>between the internet and your backend server(s)</b>.</li>
+      <li><b>Difference #1 is placement.</b> To understand the difference in depth, look at the <b>use cases</b> of each (sections 2 and 3).</li>
+      <li>In both cases the proxy <b>receives the request and opens a new connection</b> onward, so the far side only sees the proxy.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 560 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- Row 1: forward -->
+      <text x="6" y="16" font-size="11" font-weight="700" fill="#1c4fb0">FORWARD PROXY</text>
+      <rect x="4" y="24" width="226" height="64" rx="7" fill="#eef4ff" stroke="#9db8ec" stroke-dasharray="4 3"/>
+      <text x="117" y="84" font-size="8.5" fill="#1c4fb0" text-anchor="middle">client side (e.g. college network)</text>
+      <rect x="14" y="34" width="86" height="36" rx="6" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="57" y="56" font-size="11" text-anchor="middle" font-weight="600">Client(s)</text>
+      <rect x="132" y="34" width="88" height="36" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="176" y="51" font-size="10.5" text-anchor="middle" font-weight="700">Forward</text>
+      <text x="176" y="63" font-size="10.5" text-anchor="middle" font-weight="700">Proxy</text>
+      <ellipse cx="320" cy="52" rx="56" ry="22" fill="#eceff4" stroke="#8a94a6"/>
+      <text x="320" y="56" font-size="11" text-anchor="middle" font-weight="600" fill="#3b4558">Internet</text>
+      <rect x="430" y="34" width="120" height="36" rx="6" fill="#ffffff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="490" y="51" font-size="10.5" text-anchor="middle" font-weight="600">Websites /</text>
+      <text x="490" y="63" font-size="10.5" text-anchor="middle" font-weight="600">servers</text>
+      <line x1="100" y1="52" x2="130" y2="52" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+      <line x1="220" y1="52" x2="262" y2="52" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+      <line x1="376" y1="52" x2="428" y2="52" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+      <!-- Row 2: reverse -->
+      <text x="6" y="116" font-size="11" font-weight="700" fill="#146b45">REVERSE PROXY</text>
+      <rect x="290" y="124" width="266" height="64" rx="7" fill="#eaf7f0" stroke="#93d0b0" stroke-dasharray="4 3"/>
+      <text x="423" y="184" font-size="8.5" fill="#146b45" text-anchor="middle">server side (your infrastructure)</text>
+      <rect x="14" y="134" width="86" height="36" rx="6" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="57" y="156" font-size="11" text-anchor="middle" font-weight="600">Client(s)</text>
+      <ellipse cx="190" cy="152" rx="56" ry="22" fill="#eceff4" stroke="#8a94a6"/>
+      <text x="190" y="156" font-size="11" text-anchor="middle" font-weight="600" fill="#3b4558">Internet</text>
+      <rect x="300" y="134" width="88" height="36" rx="6" fill="#7fd1a7" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="344" y="151" font-size="10.5" text-anchor="middle" font-weight="700">Reverse</text>
+      <text x="344" y="163" font-size="10.5" text-anchor="middle" font-weight="700">Proxy</text>
+      <rect x="430" y="134" width="120" height="36" rx="6" fill="#ffffff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="490" y="151" font-size="10.5" text-anchor="middle" font-weight="600">Backend</text>
+      <text x="490" y="163" font-size="10.5" text-anchor="middle" font-weight="600">server(s)</text>
+      <line x1="100" y1="152" x2="132" y2="152" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+      <line x1="246" y1="152" x2="298" y2="152" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+      <line x1="388" y1="152" x2="428" y2="152" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a1)"/>
+    </svg>
+    <figcaption><b>Fig 1.</b> Placement: forward proxy = client ↔ internet; reverse proxy = internet ↔ backend.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 2. FORWARD PROXY ============ -->
+<h2><span class="num">2</span>Forward proxy: 3 use cases <span class="ts">00:53 – 05:34</span></h2>
+<p>A forward proxy is <b>majorly used for three purposes: security, access control and caching</b>. The video explains all three with the classic <b>college and students</b> example: the college has <b>already configured a forward proxy</b>, so when any student connects to the college network and visits a website, the request <b>first goes to the forward proxy</b>, and the proxy <b>initiates a new request</b> to the server on the internet.</p>
+
+<div class="row">
+  <div class="card">
+    <span class="tag t-fwd">Use case 1 · Security (hides the client)</span>
+    <ul>
+      <li>Student on college network opens <code>facebook.com</code> → request goes to the forward proxy.</li>
+      <li>Proxy establishes a <b>new connection</b> to Facebook's server.</li>
+      <li>The server <b>thinks the proxy is the real client</b>; the real client (the student) stays hidden.</li>
+      <li><b>Takeaway:</b> forward proxy <b>hides the details of the client</b>.</li>
+    </ul>
+  </div>
+  <figure style="margin:0; flex: 1.15 1 0;">
+    <svg viewBox="0 0 400 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="4" y="6" width="236" height="124" rx="7" fill="#eef4ff" stroke="#9db8ec" stroke-dasharray="4 3"/>
+      <text x="122" y="124" font-size="8.5" fill="#1c4fb0" text-anchor="middle">College network</text>
+      <rect x="14" y="16" width="70" height="24" rx="5" fill="#fff" stroke="#2f6fdf"/><text x="49" y="32" font-size="9.5" text-anchor="middle">Student 1</text>
+      <rect x="14" y="52" width="70" height="24" rx="5" fill="#fff" stroke="#2f6fdf" stroke-width="2"/><text x="49" y="68" font-size="9.5" text-anchor="middle" font-weight="700">Student 2</text>
+      <rect x="14" y="88" width="70" height="24" rx="5" fill="#fff" stroke="#2f6fdf"/><text x="49" y="104" font-size="9.5" text-anchor="middle">Student 3</text>
+      <rect x="140" y="44" width="90" height="40" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="185" y="61" font-size="10" text-anchor="middle" font-weight="700">Forward</text><text x="185" y="74" font-size="10" text-anchor="middle" font-weight="700">Proxy</text>
+      <rect x="290" y="44" width="104" height="40" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="342" y="61" font-size="10" text-anchor="middle" font-weight="600">facebook.com</text><text x="342" y="74" font-size="9" text-anchor="middle" fill="#5b6578">server</text>
+      <line x1="84" y1="64" x2="138" y2="64" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a2)"/>
+      <text x="110" y="58" font-size="8" text-anchor="middle" fill="#3b4558">① request</text>
+      <line x1="230" y1="64" x2="288" y2="64" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a2)"/>
+      <text x="259" y="58" font-size="8" text-anchor="middle" fill="#3b4558">② new conn.</text>
+      <rect x="250" y="96" width="146" height="34" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="323" y="110" font-size="8.3" text-anchor="middle" fill="#6b4500">Server thinks the client is</text>
+      <text x="323" y="122" font-size="8.3" text-anchor="middle" fill="#6b4500" font-weight="700">the proxy, not Student 2</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Forward proxy hides the real client.</figcaption>
+  </figure>
+</div>
+
+<h3>Use case 2 · Access control (two sides of it)</h3>
+<div class="row">
+  <div class="card">
+    <span class="tag t-fwd">(a) Restriction</span>
+    <p>Colleges configure a forward proxy because they <b>don't want students visiting any random website</b>, only <b>educational</b> ones. If a student tries <code>facebook.com</code>, the request reaches the proxy and, since the college has <b>not whitelisted</b> facebook.com, it is <b>blocked</b>.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-fwd">(b) Bypassing</span>
+    <p>India has <b>banned TikTok</b>, so Indians can't reach it directly. A user first connects to a <b>VPN server outside India</b> (say in the USA). The request goes to the VPN server, which opens a <b>new connection</b> to TikTok's server. Here the <b>VPN server is acting as a forward proxy</b>, allowing access.</p>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+      <marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+    </defs>
+    <!-- Panel A: restriction -->
+    <text x="8" y="14" font-size="10.5" font-weight="700" fill="#1c4fb0">(a) RESTRICTION</text>
+    <rect x="8" y="40" width="78" height="34" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="47" y="61" font-size="10" text-anchor="middle" font-weight="600">Student</text>
+    <rect x="128" y="30" width="112" height="56" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+    <text x="184" y="47" font-size="10" text-anchor="middle" font-weight="700">Forward Proxy</text>
+    <text x="184" y="62" font-size="8.3" text-anchor="middle">whitelist:</text>
+    <text x="184" y="75" font-size="8.3" text-anchor="middle">educational sites ✓</text>
+    <line x1="86" y1="57" x2="126" y2="57" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a3)"/>
+    <rect x="290" y="16" width="86" height="28" rx="6" fill="#fff" stroke="#1f8a57"/>
+    <text x="333" y="34" font-size="9" text-anchor="middle">edu site</text>
+    <line x1="240" y1="44" x2="288" y2="32" stroke="#1f8a57" stroke-width="1.5" marker-end="url(#a3g)"/>
+    <text x="262" y="30" font-size="9" fill="#1f8a57" font-weight="700">✓</text>
+    <rect x="290" y="74" width="86" height="28" rx="6" fill="#fff" stroke="#d64545"/>
+    <text x="333" y="92" font-size="9" text-anchor="middle">facebook.com</text>
+    <line x1="240" y1="70" x2="270" y2="80" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="272" y="88" font-size="14" fill="#d64545" font-weight="800">✕</text>
+    <text x="184" y="120" font-size="8.5" text-anchor="middle" fill="#a12b2b">not whitelisted → request blocked at proxy</text>
+    <line x1="388" y1="8" x2="388" y2="142" stroke="#dfe4ec" stroke-width="1"/>
+    <!-- Panel B: bypassing -->
+    <text x="400" y="14" font-size="10.5" font-weight="700" fill="#1c4fb0">(b) BYPASSING</text>
+    <rect x="400" y="34" width="84" height="34" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="442" y="49" font-size="9.5" text-anchor="middle" font-weight="600">User</text>
+    <text x="442" y="61" font-size="8.3" text-anchor="middle" fill="#5b6578">in India</text>
+    <rect x="540" y="84" width="104" height="42" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+    <text x="592" y="101" font-size="9.5" text-anchor="middle" font-weight="700">VPN server (USA)</text>
+    <text x="592" y="115" font-size="8.3" text-anchor="middle">acts as forward proxy</text>
+    <rect x="664" y="34" width="88" height="34" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.3"/>
+    <text x="708" y="49" font-size="9.5" text-anchor="middle" font-weight="600">TikTok</text>
+    <text x="708" y="61" font-size="8.3" text-anchor="middle" fill="#5b6578">server</text>
+    <line x1="484" y1="51" x2="660" y2="51" stroke="#d64545" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a3r)"/>
+    <rect x="530" y="40" width="96" height="16" rx="3" fill="#fdeeee"/>
+    <text x="578" y="51" font-size="8.3" text-anchor="middle" fill="#a12b2b" font-weight="700">direct: banned in India</text>
+    <path d="M460,68 L548,90" stroke="#1f8a57" stroke-width="1.5" fill="none" marker-end="url(#a3g)"/>
+    <text x="482" y="96" font-size="8.3" fill="#1f8a57">① connect</text>
+    <path d="M630,84 L690,70" stroke="#1f8a57" stroke-width="1.5" fill="none" marker-end="url(#a3g)"/>
+    <text x="662" y="92" font-size="8.3" fill="#1f8a57">② new conn.</text>
+  </svg>
+  <figcaption><b>Fig 3.</b> Access control: the college proxy blocks non-whitelisted sites; a VPN server abroad bypasses a country-level ban.</figcaption>
+</figure>
+
+<div class="row">
+  <div class="card">
+    <span class="tag t-fwd">Use case 3 · Caching (saves bandwidth, cuts latency)</span>
+    <ul>
+      <li>All students are studying <b>Java</b>, so they keep visiting Java's official documentation.</li>
+      <li>The college can <b>cache the Java docs (the HTML) on the forward proxy</b>.</li>
+      <li>Next time a student opens that doc, the request goes to the proxy, which <b>does not open a new connection</b> to Java's server; it <b>returns the cached HTML directly</b>.</li>
+      <li><b>Result:</b> saves <b>bandwidth</b> and reduces <b>latency</b>.</li>
+    </ul>
+  </div>
+  <figure style="margin:0; flex: 1.15 1 0;">
+    <svg viewBox="0 0 400 140" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <rect x="8" y="44" width="80" height="36" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="48" y="60" font-size="9.5" text-anchor="middle" font-weight="600">Students</text>
+      <text x="48" y="72" font-size="8" text-anchor="middle" fill="#5b6578">(learning Java)</text>
+      <rect x="138" y="26" width="120" height="74" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="198" y="42" font-size="10" text-anchor="middle" font-weight="700">Forward Proxy</text>
+      <rect x="150" y="52" width="96" height="38" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="198" y="67" font-size="8.5" text-anchor="middle" font-weight="700">CACHE</text>
+      <text x="198" y="81" font-size="8" text-anchor="middle">Java docs (HTML)</text>
+      <rect x="302" y="44" width="92" height="36" rx="6" fill="#f3f4f6" stroke="#b3bac6" stroke-dasharray="4 3"/>
+      <text x="348" y="60" font-size="9.5" text-anchor="middle" fill="#8a94a6">Java docs</text>
+      <text x="348" y="72" font-size="8" text-anchor="middle" fill="#8a94a6">server</text>
+      <line x1="88" y1="54" x2="136" y2="54" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a4)"/>
+      <text x="112" y="49" font-size="8" text-anchor="middle">request</text>
+      <line x1="136" y1="74" x2="90" y2="74" stroke="#1f8a57" stroke-width="1.8" marker-end="url(#a4g)"/>
+      <text x="112" y="88" font-size="8" text-anchor="middle" fill="#1f8a57" font-weight="700">cached HTML</text>
+      <line x1="258" y1="62" x2="300" y2="62" stroke="#b3bac6" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="270" y="58" font-size="13" fill="#d64545" font-weight="800">✕</text>
+      <text x="200" y="122" font-size="8.5" text-anchor="middle" fill="#3b4558">Cache hit → no new connection to the origin server</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Forward-proxy caching.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 3. REVERSE PROXY ============ -->
+<h2><span class="num">3</span>Reverse proxy: 6 use cases <span class="ts">05:34 – 10:10</span></h2>
+<p>A reverse proxy sits in front of <b>your</b> servers. Every request from clients on the internet lands on it first, so it is the natural place to do the six jobs below.</p>
+
+<figure>
+  <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+    </defs>
+    <!-- clients -->
+    <text x="62" y="16" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">CLIENTS ON THE INTERNET</text>
+    <rect x="16" y="40" width="92" height="28" rx="5" fill="#fff" stroke="#2f6fdf"/><text x="62" y="58" font-size="9.5" text-anchor="middle">Client A</text>
+    <rect x="16" y="104" width="92" height="28" rx="5" fill="#fff" stroke="#2f6fdf"/><text x="62" y="122" font-size="9.5" text-anchor="middle">Client B</text>
+    <rect x="16" y="168" width="92" height="28" rx="5" fill="#fff" stroke="#d64545"/><text x="62" y="186" font-size="9.5" text-anchor="middle">Too many requests</text>
+    <text x="62" y="214" font-size="8" text-anchor="middle" fill="#5b6578">They see only the</text>
+    <text x="62" y="225" font-size="8" text-anchor="middle" fill="#5b6578">reverse proxy</text>
+    <!-- links client -> RP -->
+    <line x1="108" y1="54" x2="226" y2="100" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a5)"/>
+    <line x1="108" y1="118" x2="226" y2="118" stroke="#3b4558" stroke-width="1.5" marker-end="url(#a5)"/>
+    <line x1="108" y1="182" x2="226" y2="150" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a5r)"/>
+    <rect x="128" y="74" width="54" height="16" rx="3" fill="#e3edff"/>
+    <text x="155" y="85" font-size="8.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">HTTPS</text>
+    <!-- RP -->
+    <rect x="228" y="24" width="210" height="200" rx="9" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.6"/>
+    <text x="333" y="43" font-size="12" text-anchor="middle" font-weight="800" fill="#0e5133">REVERSE PROXY</text>
+    <g font-size="8.8">
+      <rect x="240" y="52" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="67"><tspan font-weight="700">① Security:</tspan> hides server IPs</text>
+      <rect x="240" y="79" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="94"><tspan font-weight="700">② Cache:</tspan> static content, API responses</text>
+      <rect x="240" y="106" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="121"><tspan font-weight="700">③ Load balancing</tspan> across servers</text>
+      <rect x="240" y="133" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="148"><tspan font-weight="700">④ Routing</tspan> by host or path</text>
+      <rect x="240" y="160" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="175"><tspan font-weight="700">⑤ Rate limiting</tspan> at the edge</text>
+      <rect x="240" y="187" width="186" height="23" rx="4" fill="#fff" stroke="#93d0b0"/><text x="248" y="202"><tspan font-weight="700">⑥ SSL termination</tspan> (holds the cert)</text>
+    </g>
+    <text x="196" y="160" font-size="14" fill="#d64545" font-weight="800">✕</text>
+    <text x="168" y="174" font-size="7.6" fill="#a12b2b">rejected here</text>
+    <!-- backend -->
+    <rect x="474" y="10" width="280" height="232" rx="8" fill="#f6f8fb" stroke="#c7cfdc" stroke-dasharray="4 3"/>
+    <text x="614" y="26" font-size="9" text-anchor="middle" font-weight="700" fill="#3b4558">BACKEND (hidden: 1 server or 100?)</text>
+    <!-- path routing -->
+    <rect x="610" y="38" width="136" height="30" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="678" y="52" font-size="9" text-anchor="middle" font-weight="700">Payment service</text><text x="678" y="63" font-size="7.8" text-anchor="middle" fill="#5b6578">/checkout</text>
+    <rect x="610" y="76" width="136" height="30" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="678" y="90" font-size="9" text-anchor="middle" font-weight="700">Booking service</text><text x="678" y="101" font-size="7.8" text-anchor="middle" fill="#5b6578">/book</text>
+    <line x1="438" y1="140" x2="606" y2="54" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+    <line x1="438" y1="144" x2="606" y2="92" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+    <text x="520" y="80" font-size="8" fill="#3b4558" transform="rotate(-27 520 80)">path = /checkout</text>
+    <text x="534" y="113" font-size="8" fill="#3b4558" transform="rotate(-17 534 113)">path = /book</text>
+    <!-- LB servers -->
+    <rect x="610" y="128" width="136" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="678" y="144" font-size="9" text-anchor="middle">Server 1</text>
+    <rect x="610" y="160" width="136" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="678" y="176" font-size="9" text-anchor="middle">Server 2</text>
+    <rect x="610" y="192" width="136" height="24" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="678" y="208" font-size="9" text-anchor="middle">Server 3</text>
+    <line x1="438" y1="118" x2="606" y2="140" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+    <line x1="438" y1="120" x2="606" y2="172" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+    <line x1="438" y1="122" x2="606" y2="204" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+    <rect x="482" y="222" width="104" height="16" rx="3" fill="#eceff4"/>
+    <text x="534" y="233" font-size="8.5" text-anchor="middle" font-weight="700" fill="#3b4558">plain HTTP inside</text>
+    <text x="490" y="170" font-size="8" fill="#3b4558" transform="rotate(20 490 170)">distribute (any algo)</text>
+  </svg>
+  <figcaption><b>Fig 5.</b> One reverse proxy doing all six jobs: HTTPS ends at the proxy, the bad client is rate-limited before the backend, <code>/checkout</code> and <code>/book</code> are routed by path, and normal traffic is spread over servers 1–3.</figcaption>
+</figure>
+
+<div class="card twocol">
+    <ol class="num-list">
+      <li><b>Security (for the server).</b> Forward proxy protected the <i>client</i>; the reverse proxy protects the <i>server</i>. Clients on the internet can <b>only see the reverse proxy</b>: they don't know if there is 1 server or 100 behind it, and <b>all server IP addresses stay hidden</b>.</li>
+      <li><b>Caching.</b> Cache <b>static content</b> or <b>API responses</b> in the reverse proxy, so a repeat fetch / repeat API call is answered by the proxy directly → <b>lower latency</b>.
+        <div class="warn" style="margin:3pt 0 0;"><b>Point to note:</b> cache only things that are <b>static or don't change frequently</b>. E.g. <b>products</b> rarely change, so you can cache products for <b>10 minutes</b>.</div></li>
+      <li><b>Load balancing.</b> With 3 servers, the reverse proxy <b>distributes each incoming request to one of them</b>, using <b>any algorithm</b>. <span class="added">added</span> Common ones: round robin, least connections, IP hash.</li>
+
+      <li><b>Routing.</b> Route a request <b>based on the host or the path</b>. Payment service and booking service live on different servers: if the path has <code>/checkout</code> → payment server; if it has <code>/book</code> → booking server.</li>
+      <li><b>Rate limiting.</b> Rate-limit requests <b>at the reverse proxy itself</b>, so excess requests <b>never even reach the backend server</b>.</li>
+      <li><b>SSL termination.</b> Clients only trust (and visit) a site that has <b>HTTPS</b>. Terminating the secure connection needs an <b>SSL certificate</b>.
+        <ul style="margin-top:2pt;">
+          <li><b>Without</b> it at the proxy: install the cert on <b>every</b> server (50 servers → 50 certs) and keep <b>renewing them after they expire</b> → hard to manage.</li>
+          <li><b>With</b> it: keep the cert <b>only on the reverse proxy</b>. <b>Client ↔ proxy = HTTPS</b>, <b>proxy ↔ servers = plain HTTP</b>, because the secure connection is terminated at the proxy.</li>
+        </ul></li>
+    </ol>
+</div>
+
+<!-- ============ 4. CONFUSION ============ -->
+<h2><span class="num">4</span>The confusion: load balancer vs API gateway vs CDN vs reverse proxy <span class="ts">10:08 – 11:13</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 38%;">
+    <div class="key"><b>Load balancer, API gateway and CDN are all basically reverse proxies.</b> Any of them <i>can</i> do the six jobs above; what differs is their <b>specialization</b>.</div>
+    <p><b>Analogy from the video:</b> you are an engineer and I am an engineer, but I'm specialized in one thing and you in another. Same "job title" (reverse proxy), different specialty.</p>
+    <ul>
+      <li><b>Load balancer</b> → <b>traffic distribution</b></li>
+      <li><b>API gateway</b> → <b>API management</b>: routing, rate limiting, authentication, authorization, etc.</li>
+      <li><b>CDN</b> → <b>caching</b></li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg style="height:46mm;" viewBox="0 0 470 190" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <rect x="150" y="8" width="170" height="42" rx="8" fill="#7fd1a7" stroke="#1f8a57" stroke-width="1.5"/>
+      <text x="235" y="27" font-size="12" text-anchor="middle" font-weight="800" fill="#0e5133">REVERSE PROXY</text>
+      <text x="235" y="42" font-size="8.3" text-anchor="middle" fill="#0e5133">general: can do all 6 jobs</text>
+      <path d="M235,50 L235,66 M78,66 L392,66 M78,66 L78,84 M235,66 L235,84 M392,66 L392,84" stroke="#3b4558" stroke-width="1.4" fill="none"/>
+      <text x="300" y="62" font-size="8" fill="#5b6578">"is a" (specialized)</text>
+      <rect x="8" y="84" width="140" height="96" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="78" y="104" font-size="11" text-anchor="middle" font-weight="800" fill="#1c4fb0">Load Balancer</text>
+      <line x1="20" y1="112" x2="136" y2="112" stroke="#dfe4ec"/>
+      <text x="78" y="130" font-size="9" text-anchor="middle" font-weight="700">Traffic</text>
+      <text x="78" y="143" font-size="9" text-anchor="middle" font-weight="700">distribution</text>
+      <text x="78" y="166" font-size="7.6" text-anchor="middle" fill="#6a3fb5">tool e.g. HAProxy, NGINX*</text>
+      <rect x="165" y="84" width="140" height="96" rx="7" fill="#fff" stroke="#c88a00" stroke-width="1.4"/>
+      <text x="235" y="104" font-size="11" text-anchor="middle" font-weight="800" fill="#8a5a00">API Gateway</text>
+      <line x1="177" y1="112" x2="293" y2="112" stroke="#dfe4ec"/>
+      <text x="235" y="128" font-size="9" text-anchor="middle" font-weight="700">API management</text>
+      <text x="235" y="141" font-size="7.8" text-anchor="middle">routing · rate limiting</text>
+      <text x="235" y="152" font-size="7.8" text-anchor="middle">authN · authZ · etc.</text>
+      <text x="235" y="168" font-size="7.6" text-anchor="middle" fill="#6a3fb5">tool e.g. Kong Gateway*</text>
+      <rect x="322" y="84" width="140" height="96" rx="7" fill="#fff" stroke="#1f8a57" stroke-width="1.4"/>
+      <text x="392" y="104" font-size="11" text-anchor="middle" font-weight="800" fill="#146b45">CDN</text>
+      <line x1="334" y1="112" x2="450" y2="112" stroke="#dfe4ec"/>
+      <text x="392" y="130" font-size="9" text-anchor="middle" font-weight="700">Caching</text>
+      <text x="392" y="145" font-size="7.8" text-anchor="middle">(static content</text>
+      <text x="392" y="156" font-size="7.8" text-anchor="middle">close to users)<tspan fill="#6a3fb5">*</tspan></text>
+    </svg>
+    <figcaption><b>Fig 6.</b> Same family, different specialization. <span style="color:#6a3fb5">*</span> Tool names come from the video's description (NGINX, HAProxy, Kong Gateway); "close to users" is an added note.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 5. SUMMARY TABLE ============ -->
+<h2><span class="num">5</span>Forward vs reverse proxy: side by side</h2>
+<table>
+  <tr><th>Aspect</th><th>Forward proxy</th><th>Reverse proxy</th></tr>
+  <tr><td>Placement</td><td>Between the <b>client</b> and the <b>internet</b></td><td>Between the <b>internet</b> and your <b>backend server(s)</b></td></tr>
+  <tr><td>Who it protects / hides</td><td>The <b>client</b>: the server thinks the proxy is the real client</td><td>The <b>server</b>: clients see only the proxy; server IPs and count are hidden</td></tr>
+  <tr><td>Who sets it up (video's examples)</td><td>The client's side, e.g. a <b>college</b> for its students; or a <b>VPN server</b> the user connects to</td><td>The server's side: <b>you</b>, in front of your own services</td></tr>
+  <tr><td>Use cases (from video)</td><td>1 Security (anonymity) · 2 Access control: restriction (whitelist) &amp; bypassing (VPN) · 3 Caching</td><td>1 Security · 2 Caching · 3 Load balancing · 4 Routing (host/path) · 5 Rate limiting · 6 SSL termination</td></tr>
+  <tr><td>Caching benefit</td><td>Save <b>bandwidth</b> + reduce <b>latency</b> (e.g. Java docs cached for all students)</td><td>Reduce <b>latency</b>; cache only static / rarely changing data (e.g. products for 10 min)</td></tr>
+  <tr><td>Real-world examples</td><td>College proxy, VPN server</td><td>Load balancer, API gateway, CDN <span class="src">description</span> NGINX, HAProxy, Kong Gateway</td></tr>
+</table>
+
+<!-- ============ 6. QUICK REVISION ============ -->
+<h2><span class="num">6</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Both proxies <b>receive a request and open a new connection</b> to the other side; that is how they hide one side from the other.</li>
+      <li><b>Forward = on behalf of clients</b> (hides client). <b>Reverse = on behalf of servers</b> (hides servers).</li>
+      <li>Forward proxy's 3 jobs: <b>security, access control, caching</b>. Access control has two faces: <b>restriction</b> and <b>bypassing</b>.</li>
+      <li>A <b>VPN server abroad behaves as a forward proxy</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Reverse proxy's 6 jobs: <b>security, caching, load balancing, routing, rate limiting, SSL termination</b>.</li>
+      <li>Only cache data that is <b>static or changes rarely</b>.</li>
+      <li>SSL termination: <b>one certificate at the proxy</b> instead of one per server; HTTPS outside, HTTP inside.</li>
+      <li><b>LB, API gateway and CDN are reverse proxies</b> specialized in distribution, API management and caching respectively.</li>
+    </ul>
+  </div>
+</div>
+
+
+
+</body>
+</html>

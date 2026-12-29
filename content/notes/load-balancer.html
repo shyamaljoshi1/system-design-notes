@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Load Balancer: L4 vs L7 and Load Balancing Algorithms (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Load Balancer · L4 vs L7 · Algorithms · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+  .t-l4 { background: #fff1d6; color: #8a5a00; }
+  .t-l7 { background: #f1ebfb; color: #5b2fa6; }
+  .t-alg { background: #e2f5ec; color: #146b45; }
+  .pkt { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; }
+  .mini { font-size: 8.2pt; }
+  .qa dt { font-weight: 700; color: #0f1e3d; margin-top: 3pt; }
+  .qa dd { margin: 0 0 2pt 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Lecture notes</div>
+  <h1>Load Balancer: Why, L4 (NAT &amp; Proxy mode) vs L7, and Algorithms</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length 26:42</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:14</b> Why &amp; What</div>
+    <div><b>02:55</b> Prerequisites (3 OSI layers)</div>
+    <div><b>07:00</b> L4 NAT mode</div>
+    <div><b>11:14</b> L4 Proxy mode</div>
+    <div><b>14:45</b> L7</div>
+    <div><b>19:23</b> Algorithms</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a <b>load balancer</b> sits in front of several servers and <b>decides which server gets each request</b>, so users never pick a server themselves. An <b>L4</b> load balancer works on the TCP connection (in <b>NAT mode</b> it only rewrites IPs; in <b>proxy mode</b> it terminates TCP and opens a new connection). An <b>L7</b> load balancer terminates <b>both TCP and TLS</b>, so it can read the decrypted request and route on its content. The algorithms (round robin and its variants, least connections) decide <i>which</i> server.</div>
+
+<!-- ============ 1. WHY & WHAT ============ -->
+<h2><span class="num">1</span>Why do we need a load balancer, and what is it? <span class="ts">00:11 – 02:55</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <ul>
+      <li>Your app runs on <b>one server</b> that can handle <b>50,000 req/s</b>. Traffic is <b>20,000 req/s</b> → the server handles it easily.</li>
+      <li>The app gets popular → traffic grows to <b>70,000 req/s</b>. The extra <b>70k − 50k = 20k req/s are dropped</b> (the user's request simply fails), <b>if the server is configured properly</b>. If it is <b>not</b> configured properly, the server can <b>crash</b>.</li>
+      <li><b>Fix:</b> buy <b>one more server</b> (also 50k req/s). Now 70k is split <b>35k + 35k</b>, and 35k &lt; 50k, so both cope.</li>
+      <li><b>New question:</b> how does a user know whether to call server 1 or server 2? <b>They don't decide.</b> They send every request to the <b>load balancer</b>, which <b>distributes</b> it to a server <b>using an algorithm</b> (section 6).</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 560 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="b1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+      </defs>
+      <!-- Panel A -->
+      <text x="8" y="16" font-size="10.5" font-weight="700" fill="#a12b2b">BEFORE: ONE SERVER</text>
+      <rect x="8" y="60" width="76" height="40" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="46" y="78" font-size="10" text-anchor="middle" font-weight="600">Users</text>
+      <text x="46" y="91" font-size="8.5" text-anchor="middle" fill="#5b6578">70k req/s</text>
+      <rect x="150" y="56" width="96" height="48" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="198" y="76" font-size="10" text-anchor="middle" font-weight="700">Server</text>
+      <text x="198" y="90" font-size="8.5" text-anchor="middle" fill="#5b6578">limit 50k req/s</text>
+      <line x1="84" y1="80" x2="148" y2="80" stroke="#3b4558" stroke-width="1.5" marker-end="url(#b1)"/>
+      <rect x="128" y="128" width="140" height="42" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="198" y="144" font-size="8.6" text-anchor="middle" fill="#a12b2b" font-weight="700">20k req/s dropped</text>
+      <text x="198" y="158" font-size="8.2" text-anchor="middle" fill="#a12b2b">(or crash if misconfigured)</text>
+      <line x1="198" y1="104" x2="198" y2="126" stroke="#d64545" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#b1r)"/>
+      <line x1="276" y1="8" x2="276" y2="202" stroke="#dfe4ec" stroke-width="1"/>
+      <!-- Panel B -->
+      <text x="288" y="16" font-size="10.5" font-weight="700" fill="#146b45">AFTER: ADD A SERVER + LOAD BALANCER</text>
+      <rect x="288" y="80" width="64" height="40" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="320" y="98" font-size="10" text-anchor="middle" font-weight="600">Users</text>
+      <text x="320" y="111" font-size="8.5" text-anchor="middle" fill="#5b6578">70k</text>
+      <rect x="378" y="74" width="72" height="52" rx="6" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="414" y="96" font-size="10" text-anchor="middle" font-weight="700">Load</text>
+      <text x="414" y="109" font-size="10" text-anchor="middle" font-weight="700">Balancer</text>
+      <rect x="478" y="36" width="76" height="40" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="516" y="53" font-size="9.5" text-anchor="middle" font-weight="700">Server 1</text>
+      <text x="516" y="67" font-size="8.3" text-anchor="middle" fill="#146b45">35k ≤ 50k ✓</text>
+      <rect x="478" y="124" width="76" height="40" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.3"/>
+      <text x="516" y="141" font-size="9.5" text-anchor="middle" font-weight="700">Server 2</text>
+      <text x="516" y="155" font-size="8.3" text-anchor="middle" fill="#146b45">35k ≤ 50k ✓</text>
+      <line x1="352" y1="100" x2="376" y2="100" stroke="#3b4558" stroke-width="1.5" marker-end="url(#b1)"/>
+      <line x1="450" y1="92" x2="476" y2="60" stroke="#3b4558" stroke-width="1.5" marker-end="url(#b1)"/>
+      <line x1="450" y1="108" x2="476" y2="140" stroke="#3b4558" stroke-width="1.5" marker-end="url(#b1)"/>
+      <text x="414" y="188" font-size="8.5" text-anchor="middle" fill="#3b4558">users only know the LB; the LB picks</text>
+      <text x="414" y="200" font-size="8.5" text-anchor="middle" fill="#3b4558">the server with an algorithm</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> Why: one server overflows at 70k req/s. What: a load balancer that spreads requests over servers.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 2. PREREQUISITES ============ -->
+<h2><span class="num">2</span>Prerequisites: the 3 OSI layers you need <span class="ts">02:55 – 07:00</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 50%;">
+    <ul>
+      <li>To send <b>any</b> data from client (browser) to server, there must first be a <b>connection</b>: "your data cannot teleport". So step 1 = <b>establish a TCP connection</b>, then send data.</li>
+      <li><b>Normal request–response:</b> e.g. login → browser sends an <b>HTTP request</b> to the login API with <b>email + password</b> → server runs its logic and returns a <b>JWT token</b>, which you add to the <b>headers</b> of later requests so you don't send credentials again.</li>
+      <li><b>Problem:</b> anyone who <b>intercepts</b> this HTTP request in between can read all of the data.</li>
+      <li><b>Fix:</b> establish a <b>second connection, the TLS connection</b>. The 1st (TCP) connection <b>transfers</b> data; the 2nd (TLS) <b>encrypts</b> it before transfer. An interceptor now sees only <b>encrypted data</b>, which <b>only the server can decrypt</b> (HTTPS uses cryptography; not covered in this video).</li>
+      <li><b>Why it matters for LBs:</b> L4 and L7 load balancers <b>terminate one or both</b> of these connections (sections 3–5).</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 240" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- client & server -->
+      <rect x="6" y="26" width="70" height="92" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="41" y="66" font-size="10" text-anchor="middle" font-weight="700">Client</text>
+      <text x="41" y="80" font-size="8.3" text-anchor="middle" fill="#5b6578">(browser)</text>
+      <rect x="394" y="26" width="70" height="92" rx="6" fill="#fff" stroke="#3a9a6b" stroke-width="1.4"/>
+      <text x="429" y="66" font-size="10" text-anchor="middle" font-weight="700">Server</text>
+      <text x="429" y="80" font-size="8.3" text-anchor="middle" fill="#5b6578">(your app)</text>
+      <!-- TCP pipe -->
+      <rect x="76" y="30" width="318" height="84" rx="10" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="235" y="44" font-size="8.8" text-anchor="middle" font-weight="700" fill="#8a5a00">① TCP connection: transfers data (transport layer)</text>
+      <!-- TLS pipe -->
+      <rect x="86" y="50" width="298" height="56" rx="8" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.2"/>
+      <text x="235" y="63" font-size="8.8" text-anchor="middle" font-weight="700" fill="#5b2fa6">② TLS connection: encrypts data (presentation)</text>
+      <!-- HTTP -->
+      <line x1="96" y1="80" x2="372" y2="80" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b2)"/>
+      <text x="235" y="76" font-size="8.3" text-anchor="middle">HTTP POST /login {email, password}</text>
+      <line x1="372" y1="96" x2="98" y2="96" stroke="#1f8a57" stroke-width="1.4" marker-end="url(#b2)"/>
+      <text x="235" y="104" font-size="8.3" text-anchor="middle" fill="#146b45">response: JWT token → used in headers next time</text>
+      <!-- interceptor -->
+      <rect x="168" y="126" width="134" height="30" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="235" y="139" font-size="8.4" text-anchor="middle" fill="#a12b2b" font-weight="700">Interceptor in between</text>
+      <text x="235" y="151" font-size="8" text-anchor="middle" fill="#a12b2b">sees only encrypted bytes</text>
+      <!-- layer stack -->
+      <text x="8" y="176" font-size="9" font-weight="700" fill="#0f1e3d">The 3 layers (who does what)</text>
+      <rect x="8" y="182" width="150" height="50" rx="5" fill="#e3edff" stroke="#9db8ec"/>
+      <text x="83" y="198" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">Application <tspan fill="#6a3fb5">(L7)*</tspan></text>
+      <text x="83" y="212" font-size="8" text-anchor="middle">HTTP, SSH, SMTP …</text>
+      <text x="83" y="224" font-size="8" text-anchor="middle">transfer protocols</text>
+      <rect x="162" y="182" width="146" height="50" rx="5" fill="#f1ebfb" stroke="#c9b5ee"/>
+      <text x="235" y="198" font-size="9" text-anchor="middle" font-weight="700" fill="#5b2fa6">Presentation <tspan fill="#6a3fb5">(L6)*</tspan></text>
+      <text x="235" y="212" font-size="8" text-anchor="middle">encryption before</text>
+      <text x="235" y="224" font-size="8" text-anchor="middle">transfer (TLS)</text>
+      <rect x="312" y="182" width="152" height="50" rx="5" fill="#fff8e6" stroke="#f0c36b"/>
+      <text x="388" y="198" font-size="9" text-anchor="middle" font-weight="700" fill="#8a5a00">Transport <tspan fill="#6a3fb5">(L4)*</tspan></text>
+      <text x="388" y="212" font-size="8" text-anchor="middle">establishes &amp; manages</text>
+      <text x="388" y="224" font-size="8" text-anchor="middle">the TCP connection</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Two connections between client and server, and the three layers behind them. <span style="color:#6a3fb5">*</span> Layer numbers are <span class="added">added</span>: they are where the names "L4" and "L7" load balancer come from.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 3. L4 NAT MODE ============ -->
+<h2><span class="num">3</span>L4 load balancer, mode 1: NAT mode <span class="ts">06:59 – 11:14</span></h2>
+<p>An L4 load balancer has <b>two modes: NAT mode and proxy mode</b>. (The speaker says "net mode"; the chapter title spells it <b>NAT</b>. <span class="added">added</span> NAT = Network Address Translation.)</p>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-l4">Setup</span>
+    <ul>
+      <li>Before sending data, the client must open a <b>TCP connection</b> with a <b>three-way handshake</b>: client "I want to connect" → server "sure, I also want to connect" → client "okay, let's do that". <span class="added">added</span> SYN → SYN-ACK → ACK. The handshake itself is sent as <b>packets</b>.</li>
+      <li>The servers sit in a <b>private network</b>. The load balancer is their <b>default gateway</b>, a <b>gate</b>: a server can only go <b>out</b> to the internet through the LB, and a client can only come <b>in</b> through the LB. Client and server <b>never talk directly</b>.</li>
+      <li>Of the many fields in a packet, focus on four: <b>source IP, source port, destination IP, destination port</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-l4">Packet walk-through (Fig 3)</span>
+    <ol class="num-list" style="margin-bottom:0;">
+      <li>Client sends packet: <code>src = client IP</code>, <code>dst = LB IP</code>.</li>
+      <li>LB <b>overrides the destination IP</b>. It picks a server with a <b>hashing algorithm</b>, e.g. <b>hash(source IP)</b> → server 2, and writes server 2's IP. The packet <b>does not stop</b> at the LB (it was only modified) and keeps moving to server 2.</li>
+      <li>Server 2 replies: <code>src = server 2 IP</code>, <code>dst = client IP</code>. Since every outbound packet must pass the gateway, it goes through the LB.</li>
+      <li>LB <b>updates the source IP to its own IP</b> and the packet moves on to the client.</li>
+    </ol>
+    <div class="key" style="margin-bottom:0;"><b>Why:</b> the client should <b>not know anything about the servers</b>. All servers are <b>hidden behind the LB</b>, which acts like a NAT, hence "NAT mode". Only algorithm available: <b>hashing</b>.</div>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" style="height:55mm;">
+    <defs>
+      <marker id="b3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1c4fb0"/></marker>
+      <marker id="b3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+    </defs>
+    <text x="55" y="20" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">INTERNET</text>
+    <rect x="10" y="98" width="90" height="54" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="55" y="122" font-size="10.5" text-anchor="middle" font-weight="700">Client</text>
+    <text x="55" y="137" font-size="8.3" text-anchor="middle" fill="#5b6578">sees only LB</text>
+    <!-- LB -->
+    <rect x="322" y="78" width="118" height="94" rx="8" fill="#ffd772" stroke="#c88a00" stroke-width="1.5"/>
+    <text x="381" y="98" font-size="10.5" text-anchor="middle" font-weight="800">L4 LB</text>
+    <text x="381" y="111" font-size="8.5" text-anchor="middle" font-weight="700">NAT mode</text>
+    <text x="381" y="126" font-size="8" text-anchor="middle">default gateway</text>
+    <rect x="330" y="134" width="102" height="30" rx="4" fill="#fff" stroke="#c88a00"/>
+    <text x="381" y="147" font-size="8" text-anchor="middle" font-weight="700">hash(src IP)</text>
+    <text x="381" y="158" font-size="8" text-anchor="middle">→ server 2</text>
+    <!-- private network -->
+    <rect x="606" y="10" width="148" height="232" rx="8" fill="#eaf7f0" stroke="#93d0b0" stroke-dasharray="4 3"/>
+    <text x="680" y="26" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">PRIVATE NETWORK</text>
+    <rect x="626" y="38" width="108" height="34" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="680" y="59" font-size="9.5" text-anchor="middle">Server 1</text>
+    <rect x="626" y="104" width="108" height="42" rx="5" fill="#fff" stroke="#1f8a57" stroke-width="2"/><text x="680" y="129" font-size="10" text-anchor="middle" font-weight="700">Server 2</text>
+    <rect x="626" y="178" width="108" height="34" rx="5" fill="#fff" stroke="#3a9a6b"/><text x="680" y="199" font-size="9.5" text-anchor="middle">Server 3</text>
+    <!-- request arrows -->
+    <line x1="100" y1="112" x2="320" y2="112" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#b3)"/>
+    <line x1="440" y1="116" x2="624" y2="116" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#b3)"/>
+    <!-- response arrows -->
+    <line x1="624" y1="136" x2="442" y2="136" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#b3g)"/>
+    <line x1="320" y1="140" x2="102" y2="140" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#b3g)"/>
+    <!-- packet 1 -->
+    <g class="pkt" font-family="DejaVu Sans Mono, monospace">
+      <rect x="112" y="40" width="196" height="54" rx="5" fill="#eef4ff" stroke="#9db8ec"/>
+      <text x="120" y="55" font-size="9" font-weight="700" fill="#1c4fb0" font-family="Inter, sans-serif">① request to LB</text>
+      <text x="120" y="70" font-size="8.5">src: Client IP</text>
+      <text x="120" y="84" font-size="8.5">dst: LB IP</text>
+      <rect x="450" y="40" width="146" height="54" rx="5" fill="#eef4ff" stroke="#9db8ec"/>
+      <text x="458" y="55" font-size="9" font-weight="700" fill="#1c4fb0" font-family="Inter, sans-serif">② forwarded</text>
+      <text x="458" y="70" font-size="8.5">src: Client IP</text>
+      <text x="458" y="84" font-size="8.5">dst: <tspan font-weight="700" fill="#c0392b">S2 IP</tspan> (rewritten)</text>
+      <rect x="450" y="160" width="146" height="54" rx="5" fill="#eaf7f0" stroke="#93d0b0"/>
+      <text x="458" y="175" font-size="9" font-weight="700" fill="#146b45" font-family="Inter, sans-serif">③ response from S2</text>
+      <text x="458" y="190" font-size="8.5">src: S2 IP</text>
+      <text x="458" y="204" font-size="8.5">dst: Client IP</text>
+      <rect x="112" y="160" width="196" height="54" rx="5" fill="#eaf7f0" stroke="#93d0b0"/>
+      <text x="120" y="175" font-size="9" font-weight="700" fill="#146b45" font-family="Inter, sans-serif">④ back to client</text>
+      <text x="120" y="190" font-size="8.5">src: <tspan font-weight="700" fill="#c0392b">LB IP</tspan> (rewritten)</text>
+      <text x="120" y="204" font-size="8.5">dst: Client IP</text>
+    </g>
+    <text x="381" y="238" font-size="8.6" text-anchor="middle" fill="#3b4558">The packet is only <tspan font-weight="700">modified</tspan> at the LB, not stopped: no second TCP connection is created.</text>
+  </svg>
+  <figcaption><b>Fig 3.</b> L4 NAT mode: the LB rewrites the destination IP on the way in and the source IP on the way out, hiding the servers.</figcaption>
+</figure>
+
+<!-- ============ 4. L4 PROXY MODE ============ -->
+<h2><span class="num">4</span>L4 load balancer, mode 2: proxy mode <span class="ts">11:14 – 14:45</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 56%;">
+    <ul>
+      <li>The LB <b>terminates the TCP connection</b>: the <b>second end</b> of the client's TCP connection is the <b>load balancer</b>, not a server.</li>
+      <li><b>Terminating ≠ closing.</b> Closing happens only when the client gets its response. Terminating just decides <b>who is the other end</b> of the TCP connection.</li>
+      <li><b>Connection 1:</b> client ↔ LB. <b>Connection 2:</b> LB ↔ one server, which the LB picks with an algorithm.</li>
+      <li>Client's packet (<code>src = client IP</code>, <code>dst = LB IP</code>) reaches the LB. Because the LB has its own new connection, it <b>creates a new packet</b>, <b>copies all the content</b> of the old one into it, and sends it to the chosen server.</li>
+      <li><b>Why bother?</b> Owning connection 2 gives access to <b>more advanced algorithms</b>: <b>least connections</b>, <b>round robin</b>, <b>weighted round robin</b>, etc.
+        <ul>
+          <li><b>Least connections:</b> LB knows S1 has 3, S2 has 1, S3 has 3 connections → new request opens a connection to <b>S2</b>.</li>
+          <li><b>Round robin:</b> LB remembers "1st connection went to S1, 2nd to S2" → next goes to <b>S3</b>.</li>
+        </ul></li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 430 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="6" y="88" width="64" height="44" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+      <text x="38" y="114" font-size="10" text-anchor="middle" font-weight="700">Client</text>
+      <rect x="150" y="70" width="104" height="80" rx="8" fill="#ffd772" stroke="#c88a00" stroke-width="1.5"/>
+      <text x="202" y="88" font-size="10" text-anchor="middle" font-weight="800">L4 LB</text>
+      <text x="202" y="100" font-size="8.3" text-anchor="middle" font-weight="700">proxy mode</text>
+      <rect x="160" y="108" width="84" height="34" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="202" y="121" font-size="7.8" text-anchor="middle">new packet,</text>
+      <text x="202" y="133" font-size="7.8" text-anchor="middle">content copied</text>
+      <!-- connection 1 -->
+      <rect x="70" y="98" width="80" height="24" rx="11" fill="#fff8e6" stroke="#c88a00"/>
+      <text x="110" y="114" font-size="8.2" text-anchor="middle" font-weight="700" fill="#8a5a00">TCP conn 1</text>
+      <text x="110" y="92" font-size="7.6" text-anchor="middle" fill="#8a5a00">terminated at LB</text>
+      <!-- servers -->
+      <rect x="320" y="20" width="104" height="40" rx="6" fill="#fff" stroke="#3a9a6b"/>
+      <text x="372" y="37" font-size="9.5" text-anchor="middle" font-weight="600">Server 1</text>
+      <text x="372" y="51" font-size="8" text-anchor="middle" fill="#5b6578">3 connections</text>
+      <rect x="320" y="90" width="104" height="40" rx="6" fill="#e2f5ec" stroke="#1f8a57" stroke-width="2"/>
+      <text x="372" y="107" font-size="9.5" text-anchor="middle" font-weight="700">Server 2</text>
+      <text x="372" y="121" font-size="8" text-anchor="middle" fill="#146b45" font-weight="700">1 connection ← pick</text>
+      <rect x="320" y="160" width="104" height="40" rx="6" fill="#fff" stroke="#3a9a6b"/>
+      <text x="372" y="177" font-size="9.5" text-anchor="middle" font-weight="600">Server 3</text>
+      <text x="372" y="191" font-size="8" text-anchor="middle" fill="#5b6578">3 connections</text>
+      <line x1="254" y1="96" x2="318" y2="44" stroke="#b3bac6" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <line x1="254" y1="124" x2="318" y2="176" stroke="#b3bac6" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <rect x="258" y="98" width="62" height="24" rx="11" fill="#fff8e6" stroke="#c88a00"/>
+      <text x="289" y="114" font-size="8.2" text-anchor="middle" font-weight="700" fill="#8a5a00">TCP conn 2</text>
+      <text x="215" y="222" font-size="8.6" text-anchor="middle" fill="#3b4558">LB knows each server's connection count → least connections</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Proxy mode: two separate TCP connections. TLS is <b>not</b> terminated, so the data is still encrypted at the LB.</figcaption>
+  </figure>
+</div>
+
+<table>
+  <tr><th>L4 mode</th><th>What the LB does</th><th>Algorithms</th><th>Speed</th></tr>
+  <tr><td>NAT mode</td><td>Only <b>modifies</b> the packet (dst IP in, src IP out); one TCP connection end to end</td><td>Only <b>hashing</b> (e.g. hash of source IP)</td><td><b>Faster</b>: no new TCP connection</td></tr>
+  <tr><td>Proxy mode</td><td><b>Terminates TCP</b>; opens a new TCP connection to a server; copies content into a new packet</td><td><b>More advanced</b>: least connections, round robin, weighted round robin, etc.</td><td><b>Slower</b>: the new TCP connection is extra overhead</td></tr>
+</table>
+
+<!-- ============ 5. L7 ============ -->
+<h2><span class="num">5</span>L7 load balancer: terminates TCP <i>and</i> TLS <span class="ts">14:45 – 19:23</span></h2>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-l7">How a request reaches the L7 LB</span>
+    <ul>
+      <li>Like proxy mode, the client's <b>TCP connection is terminated at the LB</b> (one end = client, other end = LB), and the LB opens another TCP connection to one server based on the <b>routing algorithm</b>.</li>
+      <li>Each packet carries <b>src IP, src port, dst IP, dst port</b> and <b>encrypted, chunked data</b>.
+        <ul>
+          <li><b>Encrypted</b> because you visit websites over <b>HTTPS</b>.</li>
+          <li><b>Chunked</b> because a packet has a size limit: 5 MB can't fit in one packet, so packet 1 carries the first 1,000 bytes, packet 2 the next 1,000, and so on.</li>
+        </ul></li>
+      <li>The <b>TCP protocol reassembles</b> all chunks at the LB, but the data is <b>still encrypted</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-l7">Difference 1 · content-based routing</span>
+    <p>L4 proxy mode terminated only TCP. The L7 LB <b>also terminates the TLS connection</b>, i.e. it <b>decrypts the data</b>, and then can <b>route the request based on the decrypted content</b>.</p>
+    <p><b>Example:</b> the decrypted request has a <b>cookie in the HTTP header</b>. The LB <b>authenticates and authorizes</b> the user and checks if they are a <b>premium user</b>. If yes → it sends them to a <b>high-end server dedicated to premium users</b>.</p>
+    <div class="key" style="margin-bottom:0;">L7 can route on <b>what is inside the request header</b>; L4 can't, because it never sees decrypted data.</div>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="b5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b2fa6"/></marker>
+    </defs>
+    <rect x="8" y="74" width="76" height="50" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.4"/>
+    <text x="46" y="97" font-size="10" text-anchor="middle" font-weight="700">Client</text>
+    <text x="46" y="111" font-size="8" text-anchor="middle" fill="#5b6578">5 MB, HTTPS</text>
+    <!-- chunks -->
+    <g font-size="7.8" text-anchor="middle">
+      <rect x="98" y="62" width="44" height="18" rx="3" fill="#f1ebfb" stroke="#c9b5ee"/><text x="120" y="75">P1 1KB</text>
+      <rect x="98" y="88" width="44" height="18" rx="3" fill="#f1ebfb" stroke="#c9b5ee"/><text x="120" y="101">P2 1KB</text>
+      <rect x="98" y="114" width="44" height="18" rx="3" fill="#f1ebfb" stroke="#c9b5ee"/><text x="120" y="127">P3 …</text>
+    </g>
+    <text x="120" y="52" font-size="7.8" text-anchor="middle" fill="#5b2fa6" font-weight="700">encrypted chunks</text>
+    <line x1="146" y1="99" x2="182" y2="99" stroke="#3b4558" stroke-width="1.5" marker-end="url(#b5)"/>
+    <!-- LB -->
+    <rect x="184" y="18" width="300" height="164" rx="9" fill="#f6f1fd" stroke="#6a3fb5" stroke-width="1.6"/>
+    <text x="334" y="36" font-size="11" text-anchor="middle" font-weight="800" fill="#4a2490">L7 LOAD BALANCER (holds the SSL certificate)</text>
+    <g font-size="8.6">
+      <rect x="196" y="46" width="276" height="24" rx="4" fill="#fff" stroke="#c9b5ee"/><text x="204" y="62"><tspan font-weight="700">1 · Terminate TCP:</tspan> TCP reassembles chunks (still encrypted)</text>
+      <rect x="196" y="76" width="276" height="24" rx="4" fill="#fff" stroke="#c9b5ee"/><text x="204" y="92"><tspan font-weight="700">2 · Terminate TLS:</tspan> decrypt the data</text>
+      <rect x="196" y="106" width="276" height="24" rx="4" fill="#fff" stroke="#c9b5ee"/><text x="204" y="122"><tspan font-weight="700">3 · Read HTTP header:</tspan> cookie → authN + authZ</text>
+      <rect x="196" y="136" width="276" height="34" rx="4" fill="#fff8e6" stroke="#f0a500"/><text x="204" y="151"><tspan font-weight="700">4 · Route on content:</tspan> premium user?</text><text x="204" y="164" font-size="8.2">yes → premium server · no → regular servers</text>
+    </g>
+    <!-- servers -->
+    <rect x="600" y="14" width="154" height="172" rx="8" fill="#eaf7f0" stroke="#93d0b0" stroke-dasharray="4 3"/>
+    <text x="677" y="29" font-size="8.6" text-anchor="middle" font-weight="700" fill="#146b45">PRIVATE NETWORK</text>
+    <rect x="614" y="38" width="128" height="40" rx="6" fill="#fff8e6" stroke="#c88a00" stroke-width="1.8"/>
+    <text x="678" y="55" font-size="9.5" text-anchor="middle" font-weight="700">High-end server</text>
+    <text x="678" y="69" font-size="8" text-anchor="middle" fill="#8a5a00">premium users only</text>
+    <rect x="614" y="100" width="128" height="30" rx="6" fill="#fff" stroke="#3a9a6b"/><text x="678" y="119" font-size="9.5" text-anchor="middle">Server A</text>
+    <rect x="614" y="140" width="128" height="30" rx="6" fill="#fff" stroke="#3a9a6b"/><text x="678" y="159" font-size="9.5" text-anchor="middle">Server B</text>
+    <line x1="484" y1="148" x2="612" y2="60" stroke="#c88a00" stroke-width="1.6" marker-end="url(#b5)"/>
+    <text x="548" y="92" font-size="8.2" fill="#8a5a00" font-weight="700" transform="rotate(-34 548 92)">premium</text>
+    <line x1="484" y1="156" x2="612" y2="118" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b5)"/>
+    <line x1="484" y1="160" x2="612" y2="154" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b5)"/>
+    <text x="548" y="178" font-size="8" text-anchor="middle" fill="#3b4558">plain HTTP inside</text>
+  </svg>
+  <figcaption><b>Fig 5.</b> L7 load balancer: after terminating TCP and TLS it can read the request and route premium users to a dedicated high-end server.</figcaption>
+</figure>
+
+<div class="row top">
+  <div class="card" style="flex: 0 0 40%;">
+    <span class="tag t-l7">Difference 2 · SSL certificates</span>
+    <ul>
+      <li><b>L4 proxy mode</b> does not terminate TLS, so data at the LB is still encrypted and the <b>end server must decrypt it</b>. Every server then needs an <b>SSL certificate</b>: <b>100 servers → 100 certificates</b> to manage and <b>renew before they expire</b>. A headache.</li>
+      <li><b>L7</b> terminates TLS at the LB, so the certificate is needed <b>only on the load balancer</b>.</li>
+      <li><b>Client ↔ LB = HTTPS</b> (the client is on the internet). <b>LB ↔ servers = plain HTTP</b>, because the servers are in a <b>private network</b> that no one can reach directly. HTTPS inside is also allowed; "that's up to you", but the speaker sees no need for it.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 236" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" style="height:56mm;">
+      <!-- column heads -->
+      <text x="40" y="14" font-size="8.6" text-anchor="middle" font-weight="700" fill="#1c4fb0">CLIENT</text>
+      <text x="236" y="14" font-size="8.6" text-anchor="middle" font-weight="700" fill="#8a5a00">LOAD BALANCER</text>
+      <text x="430" y="14" font-size="8.6" text-anchor="middle" font-weight="700" fill="#146b45">SERVERS</text>
+      <line x1="70" y1="52" x2="400" y2="52" stroke="#c88a00" stroke-width="3" opacity="0.55"/>
+      <line x1="70" y1="62" x2="400" y2="62" stroke="#6a3fb5" stroke-width="3" opacity="0.55"/>
+      <line x1="70" y1="124" x2="196" y2="124" stroke="#c88a00" stroke-width="3" opacity="0.55"/>
+      <line x1="276" y1="124" x2="400" y2="124" stroke="#c88a00" stroke-width="3" opacity="0.55"/>
+      <line x1="70" y1="136" x2="400" y2="136" stroke="#6a3fb5" stroke-width="3" opacity="0.55"/>
+      <line x1="70" y1="196" x2="196" y2="196" stroke="#c88a00" stroke-width="3" opacity="0.55"/>
+      <line x1="70" y1="206" x2="196" y2="206" stroke="#6a3fb5" stroke-width="3" opacity="0.55"/>
+      <line x1="276" y1="200" x2="400" y2="200" stroke="#c88a00" stroke-width="3" opacity="0.55"/>
+      <!-- row 1 NAT -->
+      <text x="4" y="36" font-size="9.5" font-weight="800" fill="#0f1e3d">L4 · NAT mode</text>
+      <rect x="10" y="44" width="60" height="26" rx="4" fill="#fff" stroke="#2f6fdf"/>
+      <rect x="196" y="42" width="80" height="30" rx="4" fill="#ffd772" fill-opacity="0.6" stroke="#c88a00"/><text x="236" y="61" font-size="8" text-anchor="middle">rewrites IPs</text>
+      <rect x="400" y="44" width="60" height="26" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="430" y="61" font-size="8.4" text-anchor="middle" font-weight="700" fill="#5b2fa6">cert</text>
+      <text x="132" y="84" font-size="7.8" fill="#3b4558">one TCP + TLS end to end (nothing terminated)</text>
+      <!-- row 2 proxy -->
+      <text x="4" y="108" font-size="9.5" font-weight="800" fill="#0f1e3d">L4 · proxy mode</text>
+      <rect x="10" y="116" width="60" height="26" rx="4" fill="#fff" stroke="#2f6fdf"/>
+      <rect x="196" y="114" width="80" height="30" rx="4" fill="#ffd772" fill-opacity="0.6" stroke="#c88a00"/><text x="236" y="133" font-size="8" text-anchor="middle">ends TCP</text>
+      <rect x="400" y="116" width="60" height="26" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="430" y="133" font-size="8.4" text-anchor="middle" font-weight="700" fill="#5b2fa6">cert ×100</text>
+      <text x="96" y="156" font-size="7.8" fill="#3b4558">2 TCP conns; TLS still end to end → cert on every server</text>
+      <!-- row 3 L7 -->
+      <text x="4" y="180" font-size="9.5" font-weight="800" fill="#0f1e3d">L7</text>
+      <rect x="10" y="188" width="60" height="26" rx="4" fill="#fff" stroke="#2f6fdf"/>
+      <rect x="196" y="186" width="80" height="30" rx="4" fill="#d9c9f5" stroke="#6a3fb5"/><text x="236" y="200" font-size="8" text-anchor="middle">ends TCP + TLS</text><text x="236" y="211" font-size="8" text-anchor="middle" font-weight="700" fill="#5b2fa6">cert only here</text>
+      <rect x="400" y="188" width="60" height="26" rx="4" fill="#fff" stroke="#3a9a6b"/>
+      <text x="80" y="228" font-size="7.8" fill="#3b4558">HTTPS outside</text>
+      <text x="290" y="228" font-size="7.8" fill="#3b4558">plain HTTP inside</text>
+      <!-- legend -->
+      <line x1="318" y1="30" x2="338" y2="30" stroke="#c88a00" stroke-width="3" opacity="0.55"/><text x="342" y="33" font-size="7.6">TCP</text>
+      <line x1="368" y1="30" x2="388" y2="30" stroke="#6a3fb5" stroke-width="3" opacity="0.55"/><text x="392" y="33" font-size="7.6">TLS</text>
+      
+    </svg>
+    <figcaption><b>Fig 6.</b> Which connections each type ends, and where the SSL certificate lives. The NAT-mode row is <span class="added">added</span>: the video only says NAT mode modifies the packet without a new TCP connection.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 6. ALGORITHMS ============ -->
+<div style="break-inside: avoid;">
+<h2><span class="num">6</span>Load balancing algorithms <span class="ts">19:23 – 26:42</span></h2>
+<p>The speaker walks through the algorithms from a reference article <span class="src">description</span> samwho.dev/load-balancing. Each one fixes the problem of the one before it.</p>
+<figure>
+  <svg viewBox="0 0 760 236" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="b7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+    </defs>
+    <!-- Panel 1 RR -->
+    <rect x="4" y="4" width="180" height="228" rx="7" fill="#fbfcfe" stroke="#dfe4ec"/>
+    <text x="94" y="20" font-size="10" text-anchor="middle" font-weight="800" fill="#146b45">① Round robin</text>
+    <rect x="64" y="30" width="60" height="24" rx="5" fill="#ffd772" stroke="#c88a00"/><text x="94" y="46" font-size="9" text-anchor="middle" font-weight="700">LB</text>
+    <g font-size="8.5" text-anchor="middle">
+      <rect x="10" y="96" width="36" height="28" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.5"/><text x="28" y="114">S1</text>
+      <rect x="54" y="96" width="36" height="28" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="72" y="114">S2</text>
+      <rect x="98" y="96" width="36" height="28" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="116" y="114">S3</text>
+      <rect x="142" y="96" width="36" height="28" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="160" y="114">S4</text>
+    </g>
+    <line x1="80" y1="54" x2="30" y2="94" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <line x1="88" y1="54" x2="72" y2="94" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <line x1="100" y1="54" x2="116" y2="94" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <line x1="108" y1="54" x2="158" y2="94" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <g font-size="8" font-weight="700" fill="#146b45"><text x="44" y="70">1</text><text x="74" y="74">2</text><text x="110" y="74">3</text><text x="140" y="70">4</text></g>
+    <text x="94" y="140" font-size="8" text-anchor="middle">turn by turn: 1→2→3→4→1 …</text>
+    <rect x="10" y="150" width="168" height="76" rx="5" fill="#fdeeee" stroke="#f3b9b9"/>
+    <text x="16" y="164" font-size="8" font-weight="700" fill="#a12b2b">Problem</text>
+    <text x="16" y="177" font-size="7.8" fill="#5a1f1f">S1 keeps getting heavy requests.</text>
+    <text x="16" y="189" font-size="7.8" fill="#5a1f1f">LB comes back while S1 is still</text>
+    <text x="16" y="201" font-size="7.8" fill="#5a1f1f">busy; a server handles 1 request</text>
+    <text x="16" y="213" font-size="7.8" fill="#5a1f1f">at a time → <tspan font-weight="700">new one dropped</tspan></text>
+    <!-- Panel 2 RR + queue -->
+    <rect x="192" y="4" width="180" height="228" rx="7" fill="#fbfcfe" stroke="#dfe4ec"/>
+    <text x="282" y="20" font-size="10" text-anchor="middle" font-weight="800" fill="#146b45">② Round robin + queue</text>
+    <rect x="252" y="30" width="60" height="24" rx="5" fill="#ffd772" stroke="#c88a00"/><text x="282" y="46" font-size="9" text-anchor="middle" font-weight="700">LB</text>
+    <!-- high-end -->
+    <g font-size="8">
+      <rect x="204" y="70" width="70" height="14" rx="2" fill="#fff" stroke="#9db8ec"/>
+      <rect x="206" y="72" width="12" height="10" fill="#9db8ec"/><rect x="220" y="72" width="12" height="10" fill="#9db8ec"/>
+      <text x="239" y="96" text-anchor="middle" font-size="7.6" fill="#5b6578">queue</text>
+      <rect x="204" y="102" width="70" height="26" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="239" y="119" text-anchor="middle">High-end</text>
+      <rect x="290" y="70" width="70" height="14" rx="2" fill="#fff" stroke="#d64545"/>
+      <rect x="292" y="72" width="12" height="10" fill="#d64545"/><rect x="306" y="72" width="12" height="10" fill="#d64545"/><rect x="320" y="72" width="12" height="10" fill="#d64545"/><rect x="334" y="72" width="12" height="10" fill="#d64545"/><rect x="346" y="72" width="12" height="10" fill="#d64545"/>
+      <text x="325" y="96" text-anchor="middle" font-size="7.6" fill="#a12b2b" font-weight="700">queue FULL</text>
+      <rect x="290" y="102" width="70" height="26" rx="4" fill="#fdeeee" stroke="#d64545"/><text x="325" y="119" text-anchor="middle">Low-end</text>
+    </g>
+    <line x1="272" y1="54" x2="240" y2="68" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <line x1="292" y1="54" x2="322" y2="68" stroke="#3b4558" stroke-width="1.1" marker-end="url(#b7)"/>
+    <text x="282" y="140" font-size="8" text-anchor="middle">server picks 1 request at a time</text>
+    <rect x="198" y="150" width="168" height="76" rx="5" fill="#fdeeee" stroke="#f3b9b9"/>
+    <text x="204" y="164" font-size="8" font-weight="700" fill="#a12b2b">Problem</text>
+    <text x="204" y="177" font-size="7.8" fill="#5a1f1f">Unlucky: heavy requests keep</text>
+    <text x="204" y="189" font-size="7.8" fill="#5a1f1f">landing on the low-end server →</text>
+    <text x="204" y="201" font-size="7.8" fill="#5a1f1f">its queue fills up → requests</text>
+    <text x="204" y="213" font-size="7.8" fill="#5a1f1f"><tspan font-weight="700">still dropped</tspan>, just later</text>
+    <!-- Panel 3 WRR -->
+    <rect x="380" y="4" width="180" height="228" rx="7" fill="#fbfcfe" stroke="#dfe4ec"/>
+    <text x="470" y="20" font-size="10" text-anchor="middle" font-weight="800" fill="#146b45">③ Weighted round robin</text>
+    <rect x="440" y="30" width="60" height="24" rx="5" fill="#ffd772" stroke="#c88a00"/><text x="470" y="46" font-size="9" text-anchor="middle" font-weight="700">LB</text>
+    <rect x="392" y="96" width="74" height="32" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.5"/><text x="429" y="110" font-size="8" text-anchor="middle">High-end</text><text x="429" y="122" font-size="8" text-anchor="middle" font-weight="700">weight high</text>
+    <rect x="476" y="96" width="74" height="32" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="513" y="110" font-size="8" text-anchor="middle">Low-end</text><text x="513" y="122" font-size="8" text-anchor="middle" font-weight="700">weight low</text>
+    <line x1="458" y1="54" x2="430" y2="94" stroke="#1f8a57" stroke-width="2.2" marker-end="url(#b7)"/>
+    <line x1="482" y1="54" x2="510" y2="94" stroke="#3b4558" stroke-width="1" marker-end="url(#b7)"/>
+    <text x="470" y="140" font-size="8" text-anchor="middle">more requests → high-end → fewer drops</text>
+    <rect x="386" y="150" width="168" height="76" rx="5" fill="#fdeeee" stroke="#f3b9b9"/>
+    <text x="392" y="164" font-size="8" font-weight="700" fill="#a12b2b">Problem</text>
+    <text x="392" y="177" font-size="7.8" fill="#5a1f1f">Needs <tspan font-weight="700">human intervention</tspan>:</text>
+    <text x="392" y="189" font-size="7.8" fill="#5a1f1f">someone has to assign a weight</text>
+    <text x="392" y="201" font-size="7.8" fill="#5a1f1f">to every server by hand.</text>
+    <text x="392" y="213" font-size="7.8" fill="#5a1f1f">Can we automate it?</text>
+    <!-- Panel 4 dynamic -->
+    <rect x="568" y="4" width="188" height="228" rx="7" fill="#fbfcfe" stroke="#dfe4ec"/>
+    <text x="662" y="20" font-size="10" text-anchor="middle" font-weight="800" fill="#146b45">④ Dynamic weighted RR</text>
+    <rect x="632" y="30" width="60" height="24" rx="5" fill="#ffd772" stroke="#c88a00"/><text x="662" y="46" font-size="9" text-anchor="middle" font-weight="700">LB</text>
+    <rect x="580" y="96" width="76" height="32" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.5"/><text x="618" y="110" font-size="8" text-anchor="middle">latency 0.6</text><text x="618" y="122" font-size="8" text-anchor="middle" font-weight="700">low → more</text>
+    <rect x="668" y="96" width="76" height="32" rx="4" fill="#fdeeee" stroke="#d64545"/><text x="706" y="110" font-size="8" text-anchor="middle">latency ↑</text><text x="706" y="122" font-size="8" text-anchor="middle" font-weight="700">high → fewer</text>
+    <line x1="650" y1="54" x2="620" y2="94" stroke="#1f8a57" stroke-width="2.2" marker-end="url(#b7)"/>
+    <line x1="674" y1="54" x2="704" y2="94" stroke="#d64545" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#b7r)"/>
+    <text x="662" y="140" font-size="8" text-anchor="middle">weight = latency, measured at runtime</text>
+    <rect x="574" y="150" width="176" height="76" rx="5" fill="#e6f6ef" stroke="#a8dcc5"/>
+    <text x="580" y="164" font-size="8" font-weight="700" fill="#146b45">Fix</text>
+    <text x="580" y="177" font-size="7.8" fill="#0e3d27">No human weights. When a fast</text>
+    <text x="580" y="189" font-size="7.8" fill="#0e3d27">server gets many heavy requests,</text>
+    <text x="580" y="201" font-size="7.8" fill="#0e3d27">its latency rises and the LB shifts</text>
+    <text x="580" y="213" font-size="7.8" fill="#0e3d27">new requests to other servers.</text>
+  </svg>
+  <figcaption><b>Fig 7.</b> The round-robin family: each step fixes the previous problem (drops → queue → weights → runtime weights).</figcaption>
+</figure>
+</div>
+
+<div class="row top">
+  <div class="card">
+    <span class="tag t-alg">⑤ Least connections</span>
+    <p>"By the name itself": send the new request to the server with the <b>fewest open connections</b>. E.g. every server has <b>10 connections</b> except one with <b>5</b> → the new request goes to the one with 5. (This needs the LB to own the connections, which is why L4 <b>proxy mode</b> and L7 can do it, but NAT mode can't.)</p>
+    <svg viewBox="0 0 330 92" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" style="width:100%; height:27mm; display:block;">
+      <defs><marker id="b8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker></defs>
+      <rect x="4" y="30" width="62" height="30" rx="5" fill="#ffd772" stroke="#c88a00"/><text x="35" y="44" font-size="8.6" text-anchor="middle" font-weight="700">LB</text><text x="35" y="55" font-size="7.4" text-anchor="middle">new req</text>
+      <g font-size="8.4" text-anchor="middle">
+        <rect x="120" y="4" width="62" height="24" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="151" y="20">S1 · 10</text>
+        <rect x="190" y="4" width="62" height="24" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="221" y="20">S2 · 10</text>
+        <rect x="260" y="4" width="62" height="24" rx="4" fill="#fff" stroke="#3a9a6b"/><text x="291" y="20">S3 · 10</text>
+        <rect x="190" y="60" width="62" height="26" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="2"/><text x="221" y="77" font-weight="700">S4 · 5 ✓</text>
+      </g>
+      <line x1="66" y1="50" x2="188" y2="72" stroke="#1f8a57" stroke-width="2" marker-end="url(#b8)"/>
+    </svg>
+  </div>
+  <div class="card">
+    <span class="tag t-alg">Simulation results (graphs in the reference article)</span>
+    <ul>
+      <li><b>Goal = lowest latency</b> → <b>weighted round robin</b>, "probably the dynamic one": it had the lowest latency.</li>
+      <li><b>Goal = survive overload</b> (many req/s, fewest dropped requests) → <b>least connections</b>: it dropped only <b>12 requests</b> while all the others dropped more.</li>
+      <li>So it's a <b>trade-off</b>: low latency → weighted RR; overloaded environment → least connections.</li>
+      <li class="mini">These graphs are for <b>learning</b>; <b>always benchmark your own workloads</b>.</li>
+      <li class="mini">The article also covers <b>PEWMA</b> (peak exponentially weighted moving average). The speaker didn't cover it; read it there if you want.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 7. SUMMARY TABLE ============ -->
+<h2><span class="num">7</span>L4 NAT vs L4 proxy vs L7: side by side</h2>
+<table>
+  <tr><th>Aspect</th><th>L4 · NAT mode</th><th>L4 · proxy mode</th><th>L7</th></tr>
+  <tr><td>TCP connection</td><td>Not terminated: packet is only <b>modified</b></td><td><b>Terminated</b> at LB; new TCP conn to server</td><td><b>Terminated</b> at LB; new TCP conn to server</td></tr>
+  <tr><td>TLS connection</td><td>Not terminated <span class="added">added</span></td><td>Not terminated: data stays encrypted at LB</td><td><b>Terminated</b>: LB decrypts the data</td></tr>
+  <tr><td>What the LB changes / sees</td><td>Rewrites dst IP (in) and src IP (out); acts as default gateway</td><td>Copies content into a new packet</td><td>Reads decrypted request, e.g. cookie in HTTP header</td></tr>
+  <tr><td>Routing decision</td><td><b>Hashing only</b> (e.g. hash of source IP)</td><td>Least connections, round robin, weighted RR, etc.</td><td>Algorithms <b>plus content-based</b> routing (e.g. premium users → high-end server)</td></tr>
+  <tr><td>SSL certificates</td><td>On the servers <span class="added">added</span></td><td>On <b>every</b> server (100 servers → 100 certs to renew)</td><td><b>Only on the LB</b>; HTTPS outside, plain HTTP inside</td></tr>
+  <tr><td>Speed</td><td><b>Fastest</b> (no extra connection)</td><td>Slower than NAT (new TCP connection = overhead)</td><td><span class="added">added</span> More work per request (TLS decrypt + parsing)</td></tr>
+</table>
+
+<!-- ============ 8. QUICK REVISION ============ -->
+<h2><span class="num">8</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Why:</b> one server (50k req/s) can't take 70k req/s → requests dropped or crash. Add servers; a <b>load balancer</b> decides which server gets each request, using an <b>algorithm</b>.</li>
+      <li>Two connections: <b>TCP</b> (transport layer, moves data) and <b>TLS</b> (presentation layer, encrypts). HTTP/SSH/SMTP live in the <b>application layer</b>.</li>
+      <li><b>L4 NAT mode:</b> LB is the servers' <b>default gateway</b>; rewrites <b>dst IP</b> on the way in (hash of src IP picks the server) and <b>src IP</b> on the way out. Hides servers. <b>Fast, hashing only.</b></li>
+      <li><b>L4 proxy mode:</b> LB <b>terminates TCP</b> (terminate ≠ close), opens a <b>second TCP connection</b>, copies content into a new packet. <b>Slower</b> but unlocks <b>least connections / RR / weighted RR</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>L7:</b> terminates <b>TCP + TLS</b> → decrypts → routes on <b>request content</b> (cookie → authN/authZ → premium server).</li>
+      <li><b>Certificates:</b> L4 proxy → one per server; L7 → <b>only on the LB</b>; HTTPS outside, HTTP inside the private network.</li>
+      <li><b>Algorithms:</b> RR → drops on busy server → <b>RR + queue</b> → low-end queue fills → <b>weighted RR</b> → manual weights → <b>dynamic weighted RR</b> (latency = weight). Plus <b>least connections</b>.</li>
+      <li><b>Pick:</b> lowest latency → <b>(dynamic) weighted RR</b>; overloaded → <b>least connections</b> (only 12 dropped in the simulation). Always <b>benchmark your own workload</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="legend"><b>Source:</b> "Load Balancer in System Design Interviews | L4 vs L7 Explained + Load Balancing Algorithms", Shubh Patel, YouTube (26:42). Algorithm section follows the reference article named in the description (samwho.dev/load-balancing). Anything tagged <span class="added">added</span> is my context and was not said in the video.</div>
+
+</body>
+</html>

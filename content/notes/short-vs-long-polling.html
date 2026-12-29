@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Short Polling vs Long Polling (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Short Polling vs Long Polling · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Lecture notes</div>
+  <h1>Short Polling vs Long Polling (HTTP Polling)</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 10 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:12</b> Short polling (fixed interval &amp; sequential)</div>
+    <div><b>03:07</b> Example: LeetCode code run</div>
+    <div><b>04:54</b> Long polling</div>
+    <div><b>07:16</b> Examples: Dropbox, Telegram Bot API</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> polling lets the client get <b>real-time updates</b> from the server over plain HTTP. In <b>short polling</b> the client keeps asking "any update?" every short interval (best done <b>sequentially</b>: wait for the reply, then wait 500 ms, then ask again). In <b>long polling</b> the client asks once with a <b>timeout</b> (e.g. 30 s) and the server <b>holds the request</b> until an update arrives or the timeout ends, which removes the unnecessary load of constant asking.</div>
+
+<!-- ============ 1. WHY POLLING ============ -->
+<h2><span class="num">1</span>Why do we need polling at all? <span class="ts">00:24 – 00:58</span></h2>
+<div class="row">
+  <div style="flex:1.05">
+    <ul>
+      <li>The <b>client wants updates from the server in real time</b>.</li>
+      <li>We <b>do not want users to click the refresh button</b>; we want their <b>UI to update by itself</b>.</li>
+      <li>That is the reason we use polling, <b>whether it is short or long</b>.</li>
+    </ul>
+    <h3>The family tree covered in the video</h3>
+    <ul>
+      <li><b>Short polling</b>
+        <ul style="list-style: circle;">
+          <li>Type 1: <b>Fixed interval</b> short polling</li>
+          <li>Type 2: <b>Sequential</b> short polling</li>
+        </ul></li>
+      <li><b>Long polling</b> (client sends a timeout, server holds the request)</li>
+    </ul>
+  </div>
+  <figure style="flex:1.25">
+    <svg viewBox="0 0 470 198" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0f1e3d"/></marker></defs>
+      <!-- tree -->
+      <rect x="160" y="8" width="150" height="30" rx="6" fill="#0f1e3d"/>
+      <text x="235" y="28" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">HTTP Polling</text>
+      <path d="M235 38 V52 H110 V64 M235 52 H360 V64" stroke="#0f1e3d" stroke-width="1.4" fill="none"/>
+      <rect x="40" y="64" width="140" height="28" rx="6" fill="#e3edff" stroke="#1c4fb0"/>
+      <text x="110" y="83" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1c4fb0">Short polling</text>
+      <rect x="290" y="64" width="140" height="28" rx="6" fill="#e2f5ec" stroke="#146b45"/>
+      <text x="360" y="83" text-anchor="middle" font-size="12.5" font-weight="700" fill="#146b45">Long polling</text>
+      <path d="M110 92 V104 H55 V114 M110 104 H170 V114" stroke="#1c4fb0" stroke-width="1.2" fill="none"/>
+      <rect x="4" y="114" width="104" height="38" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="56" y="130" text-anchor="middle" font-size="10.5" font-weight="700" fill="#a12d2d">Fixed interval</text>
+      <text x="56" y="144" text-anchor="middle" font-size="9" fill="#a12d2d">ask every 500 ms</text>
+      <rect x="118" y="114" width="104" height="38" rx="5" fill="#eef4ff" stroke="#1c4fb0"/>
+      <text x="170" y="130" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1c4fb0">Sequential</text>
+      <text x="170" y="144" text-anchor="middle" font-size="9" fill="#1c4fb0">reply → wait → ask</text>
+      <rect x="290" y="114" width="140" height="38" rx="5" fill="#f3fbf7" stroke="#146b45"/>
+      <text x="360" y="130" text-anchor="middle" font-size="10.5" font-weight="700" fill="#146b45">ask with timeout</text>
+      <text x="360" y="144" text-anchor="middle" font-size="9" fill="#146b45">server holds request</text>
+      <text x="170" y="172" text-anchor="middle" font-size="9.5" fill="#5b6578">used in real apps (LeetCode)</text>
+      <text x="56" y="172" text-anchor="middle" font-size="9.5" fill="#a12d2d">has a drawback</text>
+      <text x="360" y="172" text-anchor="middle" font-size="9.5" fill="#5b6578">Dropbox, Telegram bots</text>
+      <text x="235" y="192" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f1e3d">Goal of all three: update the UI in real time, no refresh button</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> Types of HTTP polling covered in the video.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 2. SHORT POLLING ============ -->
+<h2><span class="num">2</span>Short polling: fixed interval vs sequential <span class="ts">00:12 – 03:07</span></h2>
+<h3>Type 1 · Fixed interval short polling</h3>
+<ul>
+  <li>The client <b>keeps asking the server for the update at a fixed interval</b>, e.g. <b>every 500 ms</b>, the same question again and again.</li>
+  <li>The server answers each time: <b>"No"</b> if there is no update, <b>"Yes"</b> if there is.</li>
+  <li><b>The problem:</b> the timer does not care whether the last answer came back. Request 1 was answered within 500 ms, but request 2 was <b>not</b>, so <b>request 3 was fired before the server answered request 2</b>.</li>
+</ul>
+<figure>
+  <svg viewBox="0 0 760 175" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="rq" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c4fb0"/></marker>
+      <marker id="rs" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#146b45"/></marker>
+    </defs>
+    <text x="8" y="44" font-size="12" font-weight="700" fill="#0f1e3d">Client</text>
+    <text x="8" y="129" font-size="12" font-weight="700" fill="#0f1e3d">Server</text>
+    <line x1="62" y1="40" x2="748" y2="40" stroke="#0f1e3d" stroke-width="2"/>
+    <line x1="62" y1="125" x2="748" y2="125" stroke="#0f1e3d" stroke-width="2"/>
+    <!-- overlap zone -->
+    <rect x="400" y="30" width="72" height="105" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 3"/>
+    <!-- interval ticks -->
+    <g font-size="9.5" fill="#5b6578" text-anchor="middle">
+      <line x1="80" y1="18" x2="80" y2="40" stroke="#9aa4b6" stroke-dasharray="2 2"/><text x="80" y="14">0 ms</text>
+      <line x1="240" y1="18" x2="240" y2="40" stroke="#9aa4b6" stroke-dasharray="2 2"/><text x="240" y="14">500 ms</text>
+      <line x1="400" y1="18" x2="400" y2="40" stroke="#9aa4b6" stroke-dasharray="2 2"/><text x="400" y="14">1000 ms</text>
+      <line x1="560" y1="18" x2="560" y2="40" stroke="#9aa4b6" stroke-dasharray="2 2"/><text x="560" y="14">1500 ms</text>
+      <line x1="720" y1="18" x2="720" y2="40" stroke="#9aa4b6" stroke-dasharray="2 2"/><text x="720" y="14">2000 ms</text>
+    </g>
+    <!-- req1 / res1 -->
+    <line x1="80" y1="42" x2="112" y2="122" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq)"/>
+    <line x1="130" y1="123" x2="162" y2="44" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs)"/>
+    <text x="70" y="84" font-size="9.5" fill="#1c4fb0" font-weight="700">Q1</text>
+    <text x="152" y="84" font-size="9.5" fill="#146b45" font-weight="700">No</text>
+    <!-- req2 / slow res2 -->
+    <line x1="240" y1="42" x2="272" y2="122" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq)"/>
+    <text x="228" y="84" font-size="9.5" fill="#1c4fb0" font-weight="700">Q2</text>
+    <rect x="276" y="119" width="164" height="12" rx="3" fill="#fff4d6" stroke="#f0a500"/>
+    <text x="358" y="149" text-anchor="middle" font-size="9.5" fill="#8a5a00">server still working on Q2…</text>
+    <line x1="440" y1="123" x2="470" y2="44" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs)"/>
+    <text x="476" y="62" font-size="9.5" fill="#146b45" font-weight="700">No (Q2)</text>
+    <!-- req3 fired early -->
+    <line x1="400" y1="42" x2="432" y2="116" stroke="#d64545" stroke-width="1.8" marker-end="url(#rq)"/>
+    <text x="376" y="66" font-size="9.5" fill="#d64545" font-weight="700">Q3</text>
+    <line x1="500" y1="123" x2="530" y2="44" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs)"/>
+    <text x="524" y="96" font-size="9.5" fill="#146b45" font-weight="700">No</text>
+    <!-- req4 -->
+    <line x1="560" y1="42" x2="592" y2="122" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq)"/>
+    <text x="548" y="84" font-size="9.5" fill="#1c4fb0" font-weight="700">Q4</text>
+    <line x1="612" y1="123" x2="644" y2="44" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs)"/>
+    <text x="634" y="84" font-size="9.5" fill="#146b45" font-weight="700">Yes</text>
+    <line x1="720" y1="42" x2="740" y2="92" stroke="#1c4fb0" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#rq)"/>
+    <text x="436" y="166" text-anchor="middle" font-size="10" font-weight="700" fill="#d64545">Q3 is fired before Q2 is answered → same question asked while the first is still being answered</text>
+  </svg>
+  <figcaption><b>Fig 2.</b> Fixed interval short polling: a request goes out every 500 ms no matter what. Blue = "any update?", green = server reply.</figcaption>
+</figure>
+<div class="warn"><b>Drawback (speaker's analogy):</b> if I ask you a question, and while you are still answering I ask you the <b>same question again</b>, that is obviously not good. Fixed interval polling does exactly this when the server is slow.</div>
+
+<h3>Type 2 · Sequential short polling (the fix)</h3>
+<ul>
+  <li>The client <b>waits for the server's answer first</b>. <b>Only after the answer arrives does it start the timer</b> (e.g. 500 ms).</li>
+  <li>After waiting 500 ms it asks the same question again; once the server answers, it waits 500 ms again, and so on.</li>
+  <li>So there is <b>never more than one question in flight</b>. That is the <b>subtle difference</b> between fixed interval and sequential short polling.</li>
+</ul>
+<figure>
+  <svg viewBox="0 0 760 160" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="rq2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c4fb0"/></marker>
+      <marker id="rs2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#146b45"/></marker>
+    </defs>
+    <text x="8" y="34" font-size="12" font-weight="700" fill="#0f1e3d">Client</text>
+    <text x="8" y="119" font-size="12" font-weight="700" fill="#0f1e3d">Server</text>
+    <line x1="62" y1="30" x2="748" y2="30" stroke="#0f1e3d" stroke-width="2"/>
+    <line x1="62" y1="115" x2="748" y2="115" stroke="#0f1e3d" stroke-width="2"/>
+    <!-- Q1 -->
+    <line x1="80" y1="32" x2="110" y2="112" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq2)"/>
+    <text x="68" y="76" font-size="9.5" fill="#1c4fb0" font-weight="700">Q1</text>
+    <line x1="126" y1="113" x2="156" y2="34" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs2)"/>
+    <text x="146" y="76" font-size="9.5" fill="#146b45" font-weight="700">No</text>
+    <rect x="160" y="10" width="150" height="14" rx="3" fill="#fff4d6" stroke="#f0a500"/>
+    <text x="235" y="21" text-anchor="middle" font-size="9" fill="#8a5a00" font-weight="700">wait 500 ms</text>
+    <!-- Q2 slow -->
+    <line x1="312" y1="32" x2="342" y2="112" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq2)"/>
+    <text x="300" y="76" font-size="9.5" fill="#1c4fb0" font-weight="700">Q2</text>
+    <rect x="346" y="109" width="100" height="12" rx="3" fill="#eef1f6" stroke="#9aa4b6"/>
+    <text x="396" y="138" text-anchor="middle" font-size="9" fill="#5b6578">slow answer? client just waits</text>
+    <line x1="448" y1="113" x2="478" y2="34" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs2)"/>
+    <text x="468" y="76" font-size="9.5" fill="#146b45" font-weight="700">No</text>
+    <rect x="482" y="10" width="150" height="14" rx="3" fill="#fff4d6" stroke="#f0a500"/>
+    <text x="557" y="21" text-anchor="middle" font-size="9" fill="#8a5a00" font-weight="700">wait 500 ms</text>
+    <!-- Q3 -->
+    <line x1="634" y1="32" x2="664" y2="112" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#rq2)"/>
+    <text x="622" y="76" font-size="9.5" fill="#1c4fb0" font-weight="700">Q3</text>
+    <line x1="680" y1="113" x2="710" y2="34" stroke="#146b45" stroke-width="1.6" marker-end="url(#rs2)"/>
+    <text x="700" y="76" font-size="9.5" fill="#146b45" font-weight="700">Yes</text>
+    <text x="400" y="155" text-anchor="middle" font-size="10" font-weight="700" fill="#146b45">The 500 ms timer starts only after the reply arrives → one question in flight at a time</text>
+  </svg>
+  <figcaption><b>Fig 3.</b> Sequential short polling: reply → wait → ask again.</figcaption>
+</figure>
+<div class="key"><b>Point to note:</b> in whichever application you see short polling, it is <b>sequential short polling</b>, because of the drawback of the fixed interval kind.</div>
+
+<!-- ============ 3. LEETCODE ============ -->
+<h2><span class="num">3</span>Real example of sequential short polling: LeetCode "Run" <span class="ts">03:07 – 04:54</span></h2>
+<div class="row top">
+  <div style="flex:0.95">
+    <ol class="num-list blue">
+      <li><b>Click Run.</b> Several APIs get triggered (visible in the browser's network tab).</li>
+      <li><b>First API = send the code.</b> It sends your <b>code</b> plus metadata: <b>sample test cases, language, question ID</b> to the backend where the code will be executed.</li>
+      <li><b>Backend returns a submission ID right away.</b> It first <b>creates a submission ID and returns it directly</b>. Point to note: it has <b>not yet started running the code</b>.</li>
+      <li><b>Client starts polling with that ID.</b> Why? Because the result UI <b>must update in real time</b>. It is <b>sequential short polling</b>.</li>
+      <li><b>Call the check API, wait for its response.</b> If the response is not the desired one (<b>not yet accepted or rejected</b>), <b>call the check API again</b>.</li>
+      <li><b>Repeat until the final result</b> (e.g. <b>Accepted</b>), then stop and show it.</li>
+    </ol>
+    <div class="key" style="margin-top:4pt;"><b>Why short polling fits here:</b> the result is <b>sure to come within a few seconds</b> (2 s, 3 s, 5 s…), so asking often costs little.</div>
+  </div>
+  <figure style="flex:1.05; margin-top:0;">
+    <svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c4fb0"/></marker>
+        <marker id="m4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#146b45"/></marker>
+      </defs>
+      <rect x="20" y="6" width="110" height="28" rx="5" fill="#0f1e3d"/>
+      <text x="75" y="25" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">Browser (client)</text>
+      <rect x="270" y="6" width="110" height="28" rx="5" fill="#0f1e3d"/>
+      <text x="325" y="25" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">LeetCode backend</text>
+      <line x1="75" y1="34" x2="75" y2="296" stroke="#9aa4b6" stroke-dasharray="4 3"/>
+      <line x1="325" y1="34" x2="325" y2="296" stroke="#9aa4b6" stroke-dasharray="4 3"/>
+      <!-- 1 send code -->
+      <line x1="75" y1="56" x2="323" y2="56" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#m3)"/>
+      <text x="200" y="51" text-anchor="middle" font-size="9" fill="#1c4fb0" font-weight="700">① code + test cases + language + Q-ID</text>
+      <rect x="330" y="58" width="66" height="22" rx="3" fill="#fff4d6" stroke="#f0a500"/>
+      <text x="363" y="73" text-anchor="middle" font-size="8.5" fill="#8a5a00">create ID</text>
+      <line x1="325" y1="90" x2="77" y2="90" stroke="#146b45" stroke-width="1.6" marker-end="url(#m4)"/>
+      <text x="200" y="85" text-anchor="middle" font-size="9.5" fill="#146b45" font-weight="700">② submission ID (code not run yet)</text>
+      <!-- polling -->
+      <rect x="40" y="100" width="320" height="150" rx="6" fill="none" stroke="#1c4fb0" stroke-dasharray="5 3"/>
+      <text x="48" y="245" font-size="9" fill="#1c4fb0" font-weight="700">loop: sequential short polling</text>
+      <line x1="75" y1="128" x2="323" y2="128" stroke="#1c4fb0" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="200" y="123" text-anchor="middle" font-size="9.5" fill="#1c4fb0">③ check API (submission ID)</text>
+      <line x1="325" y1="150" x2="77" y2="150" stroke="#146b45" stroke-width="1.5" marker-end="url(#m4)"/>
+      <text x="200" y="145" text-anchor="middle" font-size="9.5" fill="#146b45">not yet accepted/rejected (pending)</text>
+      <text x="82" y="166" font-size="8.5" fill="#8a5a00">…short wait…</text>
+      <line x1="75" y1="182" x2="323" y2="182" stroke="#1c4fb0" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="200" y="177" text-anchor="middle" font-size="9.5" fill="#1c4fb0">③ check API again</text>
+      <line x1="325" y1="204" x2="77" y2="204" stroke="#146b45" stroke-width="1.5" marker-end="url(#m4)"/>
+      <text x="200" y="199" text-anchor="middle" font-size="9.5" fill="#146b45">still pending</text>
+      <line x1="75" y1="226" x2="323" y2="226" stroke="#1c4fb0" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="200" y="221" text-anchor="middle" font-size="9.5" fill="#1c4fb0">③ check API again</text>
+      <line x1="325" y1="268" x2="77" y2="268" stroke="#146b45" stroke-width="2.2" marker-end="url(#m4)"/>
+      <text x="200" y="263" text-anchor="middle" font-size="10" fill="#146b45" font-weight="800">④ Accepted → stop polling, update UI</text>
+      <text x="200" y="290" text-anchor="middle" font-size="8.5" fill="#5b6578">(the backend runs the code in the meantime)</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> LeetCode code run as sequential short polling.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 4. LONG POLLING ============ -->
+<h2><span class="num">4</span>Long polling: why we need it and how it works <span class="ts">04:54 – 07:16</span></h2>
+<h3>The question: if short polling already gives real-time updates, why learn long polling?</h3>
+<div class="row top">
+  <div>
+    <ul>
+      <li>In short polling we ask <b>every 500 ms</b> (a short duration).</li>
+      <li>Suppose the server <b>won't get any update for the next 120 seconds</b>. Then we are just <b>disturbing the server</b> with the same question every 500 ms.</li>
+      <li>This creates <b>unnecessary load on the server</b>. That is the drawback, and <b>long polling solves it</b>.</li>
+    </ul>
+    <div class="card" style="margin-top:3pt;">
+      <b>When to use which</b>
+      <ul style="margin:2pt 0 0;">
+        <li><span class="tag t-fwd">Short</span> when you are <b>sure the desired response comes after 2, 3, 5 s</b> etc. (<b>LeetCode</b>).</li>
+        <li><span class="tag t-rev">Long</span> when the update may take long / is unpredictable (<b>Dropbox</b> file changes): short polling is "definitely not good" there.</li>
+      </ul>
+    </div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 400 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="200" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#0f1e3d">120 s with no update, short polling every 500 ms</text>
+      <line x1="20" y1="60" x2="380" y2="60" stroke="#0f1e3d" stroke-width="1.6"/>
+      <g stroke="#1c4fb0" stroke-width="1.2">
+        <line x1="24" y1="30" x2="24" y2="58"/><line x1="36" y1="30" x2="36" y2="58"/><line x1="48" y1="30" x2="48" y2="58"/><line x1="60" y1="30" x2="60" y2="58"/><line x1="72" y1="30" x2="72" y2="58"/><line x1="84" y1="30" x2="84" y2="58"/><line x1="96" y1="30" x2="96" y2="58"/><line x1="108" y1="30" x2="108" y2="58"/><line x1="120" y1="30" x2="120" y2="58"/><line x1="132" y1="30" x2="132" y2="58"/><line x1="144" y1="30" x2="144" y2="58"/><line x1="156" y1="30" x2="156" y2="58"/><line x1="168" y1="30" x2="168" y2="58"/><line x1="180" y1="30" x2="180" y2="58"/><line x1="192" y1="30" x2="192" y2="58"/><line x1="204" y1="30" x2="204" y2="58"/><line x1="216" y1="30" x2="216" y2="58"/><line x1="228" y1="30" x2="228" y2="58"/><line x1="240" y1="30" x2="240" y2="58"/><line x1="252" y1="30" x2="252" y2="58"/><line x1="264" y1="30" x2="264" y2="58"/><line x1="276" y1="30" x2="276" y2="58"/><line x1="288" y1="30" x2="288" y2="58"/><line x1="300" y1="30" x2="300" y2="58"/><line x1="312" y1="30" x2="312" y2="58"/><line x1="324" y1="30" x2="324" y2="58"/><line x1="336" y1="30" x2="336" y2="58"/><line x1="348" y1="30" x2="348" y2="58"/><line x1="360" y1="30" x2="360" y2="58"/>
+      </g>
+      <text x="200" y="76" text-anchor="middle" font-size="9.5" fill="#d64545" font-weight="700">"No" "No" "No" "No" … ≈ 240 useless requests <tspan fill="#6a3fb5" font-size="8">(ADDED: 120 s ÷ 0.5 s)</tspan></text>
+      <line x1="20" y1="122" x2="380" y2="122" stroke="#0f1e3d" stroke-width="1.6"/>
+      <line x1="24" y1="96" x2="24" y2="120" stroke="#146b45" stroke-width="1.6"/>
+      <line x1="204" y1="96" x2="204" y2="120" stroke="#146b45" stroke-width="1.6"/>
+      <line x1="384" y1="96" x2="384" y2="120" stroke="#146b45" stroke-width="1.6"/>
+      <rect x="26" y="101" width="176" height="10" fill="#e2f5ec"/><rect x="206" y="101" width="174" height="10" fill="#e2f5ec"/>
+      <text x="114" y="109" text-anchor="middle" font-size="8.5" fill="#146b45">held 30 s…</text>
+      <text x="293" y="109" text-anchor="middle" font-size="8.5" fill="#146b45">held 30 s…</text>
+      <text x="200" y="140" text-anchor="middle" font-size="9.5" fill="#146b45" font-weight="700">Long polling, 30 s timeout: only a few requests <tspan fill="#6a3fb5" font-size="8">(ADDED)</tspan></text>
+    </svg>
+    <figcaption><b>Fig 5.</b> The load problem: constant asking vs one held request per timeout window.</figcaption>
+  </figure>
+</div>
+
+<h3>How long polling works</h3>
+<ul>
+  <li>The client asks the same question, <b>but this time it also sends a timeout</b>. In effect: <i>"Hey, I don't want to increase the load on you. I'll give you <b>30 seconds</b>. If you get any update within 30 s, tell me <b>directly</b>. If not, at the end of 30 s just tell me you got no update."</i></li>
+  <li><b>Request 1:</b> the server waits, but gets no update. At the <b>end of the 30th second</b> it responds <b>"No"</b>.</li>
+  <li>Once the client gets that response, it <b>immediately fires another request</b> with the same question (no waiting).</li>
+  <li><b>Request 2:</b> the server gets the update at the <b>20th second</b>, so it <b>immediately</b> sends it to the client, and the client updates the UI.</li>
+</ul>
+<figure>
+  <svg viewBox="0 0 760 175" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="lq" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c4fb0"/></marker>
+      <marker id="ls" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#146b45"/></marker>
+    </defs>
+    <text x="8" y="44" font-size="12" font-weight="700" fill="#0f1e3d">Client</text>
+    <text x="8" y="129" font-size="12" font-weight="700" fill="#0f1e3d">Server</text>
+    <line x1="62" y1="40" x2="748" y2="40" stroke="#0f1e3d" stroke-width="2"/>
+    <line x1="62" y1="125" x2="748" y2="125" stroke="#0f1e3d" stroke-width="2"/>
+    <g font-size="9.5" fill="#5b6578" text-anchor="middle">
+      <text x="80" y="14">0 s</text><text x="410" y="14">30 s</text><text x="630" y="14">50 s</text>
+    </g>
+    <!-- req1 -->
+    <line x1="80" y1="42" x2="104" y2="122" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#lq)"/>
+    <text x="114" y="62" font-size="9.5" fill="#1c4fb0" font-weight="700">Q1 + timeout 30 s</text>
+    <rect x="106" y="119" width="290" height="12" rx="3" fill="#e2f5ec" stroke="#146b45"/>
+    <text x="251" y="150" text-anchor="middle" font-size="9.5" fill="#146b45">server holds the request, waiting for an update… none comes</text>
+    <line x1="396" y1="123" x2="410" y2="44" stroke="#146b45" stroke-width="1.6" marker-end="url(#ls)"/>
+    <text x="388" y="96" text-anchor="end" font-size="9.5" fill="#146b45" font-weight="700">"No" at 30 s</text>
+    <!-- req2 -->
+    <line x1="414" y1="42" x2="436" y2="122" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#lq)"/>
+    <text x="428" y="66" font-size="9.5" fill="#1c4fb0" font-weight="700">Q2 immediately</text>
+    <rect x="438" y="119" width="180" height="12" rx="3" fill="#e2f5ec" stroke="#146b45"/>
+    <circle cx="618" cy="125" r="6" fill="#f0a500"/>
+    <text x="618" y="150" text-anchor="middle" font-size="9.5" fill="#8a5a00" font-weight="700">update arrives at 20 s</text>
+    <line x1="620" y1="121" x2="634" y2="44" stroke="#146b45" stroke-width="2.2" marker-end="url(#ls)"/>
+    <text x="642" y="76" font-size="9.5" fill="#146b45" font-weight="800">"Yes" + update</text>
+    <text x="642" y="88" font-size="9.5" fill="#146b45" font-weight="800">→ UI updates</text>
+    <line x1="728" y1="42" x2="744" y2="110" stroke="#1c4fb0" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#lq)"/>
+    <text x="400" y="170" text-anchor="middle" font-size="10" font-weight="700" fill="#0f1e3d">Reply comes as soon as there is an update, or at the timeout; then the client asks again at once</text>
+  </svg>
+  <figcaption><b>Fig 6.</b> Long polling with a 30 s timeout: two cycles from the video.</figcaption>
+</figure>
+
+<!-- ============ 5. EXAMPLES ============ -->
+<h2><span class="num">5</span>Real examples of long polling: Dropbox &amp; Telegram Bot API <span class="ts">07:16 – 09:44</span></h2>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-fwd">Example 1</span>
+    <h3>Dropbox: monitor an account for file changes</h3>
+    <ul>
+      <li>Dropbox's developer site offers an API to <b>monitor an account for file changes</b>.</li>
+      <li>Their docs define long polling: <b>the connection is kept open until the server responds with an update or the timeout occurs</b>.</li>
+      <li>You call the API and <b>pass the timeout</b>; in the demo, <b>30 s</b>.</li>
+      <li>The server looks for an update for 30 s. If it finds one, it responds with a <b>flag set to true</b>; if not, after the timeout the flag is <b>false</b>. The client acts based on it.</li>
+    </ul>
+    <pre style="font: 7.6pt 'DejaVu Sans Mono', monospace; background:#eef1f6; border-radius:3pt; padding:4pt 5pt; margin:3pt 0 0; white-space:pre-wrap;">POST /2/files/list_folder/longpoll
+{ "cursor": "…", "timeout": 30 }
+// reply: { "changes": true }  (or false)</pre>
+    <div style="font-size:7pt; color:#6a3fb5; margin-top:2pt;"><span class="added">added</span> endpoint and field names from Dropbox's public API docs, for reference; the video itself only says "pass the timeout" and "this flag".</div>
+  </div>
+  <div class="card">
+    <span class="tag t-rev">Example 2</span>
+    <h3>Telegram Bot API: <code>getUpdates</code></h3>
+    <ul>
+      <li>You build bots using functions Telegram provides; one is <b><code>getUpdates</code></b>.</li>
+      <li><code>getUpdates</code> <b>uses long polling under the hood</b>, so you pass a <b><code>timeout</code></b> parameter, in <b>seconds</b>.</li>
+      <li><b>Timeout = 0 → you are opting for short polling</b>, to be precise <b>sequential</b> short polling.</li>
+      <li><b>Why sequential?</b> With timeout 0 you just ask and tell the server to reply right away. That is sequential short polling where the <b>delay between response and next request is 0 s</b>.</li>
+    </ul>
+    <div class="key" style="margin:3pt 0 0;"><b>Key insight:</b> <b>long polling with timeout 0 = sequential short polling</b> (with 0 s delay).</div>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><linearGradient id="gr" x1="0" x2="1"><stop offset="0" stop-color="#1c4fb0"/><stop offset="1" stop-color="#146b45"/></linearGradient></defs>
+    <text x="380" y="14" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f1e3d">The timeout parameter is a dial between short and long polling</text>
+    <rect x="60" y="30" width="320" height="12" fill="#1c4fb0"/><rect x="380" y="30" width="320" height="12" fill="#146b45"/>
+    <circle cx="66" cy="36" r="9" fill="#fff" stroke="#1c4fb0" stroke-width="2.5"/>
+    <circle cx="694" cy="36" r="9" fill="#fff" stroke="#146b45" stroke-width="2.5"/>
+    <text x="66" y="62" text-anchor="middle" font-size="10.5" font-weight="800" fill="#1c4fb0">timeout = 0</text>
+    <text x="66" y="77" text-anchor="start" font-size="9.5" fill="#1c4fb0" dx="-40">server replies at once → sequential short polling (0 s delay)</text>
+    <text x="694" y="62" text-anchor="middle" font-size="10.5" font-weight="800" fill="#146b45">timeout = 30 s</text>
+    <text x="720" y="77" text-anchor="end" font-size="9.5" fill="#146b45">server holds up to 30 s → long polling</text>
+  </svg>
+  <figcaption><b>Fig 7.</b> One parameter, two behaviours (Telegram <code>getUpdates</code>).</figcaption>
+</figure>
+
+<!-- ============ 6. COMPARISON ============ -->
+<h2><span class="num">6</span>Side by side: the three kinds of polling</h2>
+<table>
+  <tr><th>Aspect</th><th>Fixed interval short polling</th><th>Sequential short polling</th><th>Long polling</th></tr>
+  <tr><td>Client asks…</td><td>every 500 ms, on a fixed timer</td><td>reply → wait 500 ms → ask</td><td>once, with a timeout (e.g. 30 s)</td></tr>
+  <tr><td>Next request fires</td><td>on the timer, even if the last one isn't answered</td><td>only after the reply + the wait</td><td>immediately after the reply</td></tr>
+  <tr><td>Server behaviour</td><td>answers Yes/No right away</td><td>answers Yes/No right away</td><td>holds the request until an update or the timeout</td></tr>
+  <tr><td>Problem</td><td>asks again while the previous question is still being answered</td><td>unnecessary load when updates are rare (e.g. none for 120 s)</td><td>fixes that load; <span class="added">added</span> the server has to keep requests open while it waits</td></tr>
+  <tr><td>Use when</td><td>practically never in real apps</td><td>the result is sure to come in a few seconds</td><td>updates are rare or unpredictable</td></tr>
+  <tr><td>Example</td><td>(none, shown as the flawed version)</td><td>LeetCode run/submit status</td><td>Dropbox file-change API, Telegram <code>getUpdates</code></td></tr>
+</table>
+
+<!-- ============ 7. REVISION ============ -->
+<h2><span class="num">7</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ol class="num-list blue" style="margin:0;">
+      <li><b>Why polling:</b> the client needs real-time updates from the server without the user pressing refresh.</li>
+      <li><b>Short polling</b> has 2 types: <b>fixed interval</b> and <b>sequential</b>.</li>
+      <li><b>Fixed interval:</b> ask every 500 ms no matter what; a slow reply means a new question is fired while the old one is still being answered.</li>
+      <li><b>Sequential:</b> start the 500 ms timer <b>only after the reply</b>. Real apps use this one.</li>
+      <li><b>LeetCode:</b> Run → backend returns a <b>submission ID before running the code</b> → client polls the check API until Accepted/Rejected.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <ol class="num-list" style="margin:0; counter-reset: n 5;">
+      <li><b>Short polling's cost:</b> when no update comes for a long time (e.g. 120 s), constant asking puts unnecessary load on the server.</li>
+      <li><b>Long polling:</b> client sends a <b>timeout</b>; the server replies <b>as soon as an update arrives</b> or "No" at the timeout; the client then <b>asks again immediately</b>.</li>
+      <li><b>Pick short</b> when the answer is sure in a few seconds; <b>pick long</b> when updates are rare (Dropbox).</li>
+      <li><b>Dropbox:</b> file-change API, timeout 30 s, returns a true/false flag.</li>
+      <li><b>Telegram <code>getUpdates</code>:</b> long polling with a <code>timeout</code> in seconds; <b>timeout 0 = sequential short polling</b> with 0 s delay.</li>
+    </ol>
+  </div>
+</div>
+<div class="legend"><b>Interview one-liner:</b> "Short polling asks repeatedly on a timer and the server answers right away; long polling asks once with a timeout and the server holds the request until there's news. Use short when the answer is seconds away, long when updates are rare." · Notes faithful to the transcript; anything tagged <span class="added">added</span> is my addition. Source video: "Short Polling vs Long Polling Explained (with Real Examples!) | System Design", Shubh Patel.</div>
+</body>
+</html>
