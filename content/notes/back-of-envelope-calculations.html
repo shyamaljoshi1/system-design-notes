@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Back of the Envelope Calculations (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Back of the envelope calculations · Piyush Garg System Design, video 5 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+  .t-mem { background: #e2f5ec; color: #146b45; }
+  .t-disk { background: #fdeeee; color: #a12b2b; }
+  .bignum { font-family: "Inter Display", Inter, sans-serif; font-size: 15pt; font-weight: 800; color: #0f1e3d; line-height: 1.1; }
+  .small { font-size: 7.6pt; color: #5b6578; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Video 5 · Lecture notes</div>
+  <h1>Back of the Envelope Calculations: Estimating QPS, Storage and Servers</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 16:39</span><span>Made from the full transcript (Hinglish) · <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:52</b> Physical requirements</div>
+    <div><b>01:50</b> The DevOps questions</div>
+    <div><b>03:18</b> Why "back of the envelope"</div>
+    <div><b>03:56</b> Seconds in a day</div>
+    <div><b>04:43</b> Data units</div>
+    <div><b>05:35</b> Latency numbers</div>
+    <div><b>07:22</b> Twitter QPS</div>
+    <div><b>10:43</b> Twitter storage</div>
+    <div><b>11:40</b> Tips</div>
+    <div><b>13:17</b> Experience &amp; real sizing</div>
+    <div><b>15:50</b> References</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a <b>back of the envelope calculation</b> is a rough, rounded estimate (users → requests per second → storage → machines) that you do <b>before</b> designing or deploying a system, so you neither waste money on oversized machines nor crash on undersized ones; you need three basics (≈ <b>100,000 seconds in a day</b>, the <b>KB → PB ×1000 ladder</b>, and <b>latency numbers</b>), and the video's Twitter example gives ≈ <b>3,500 tweets/s</b>, ≈ <b>7,000 peak QPS</b> and ≈ <b>55 PB</b> of media in 5 years.</div>
+
+<!-- ============ 1 ============ -->
+<h2><span class="num">1</span>Why estimate before you design <span class="ts">00:00 – 01:41</span></h2>
+<ul>
+  <li>Back of the envelope estimates are a <b>very important but overlooked</b> part of system design. For anyone at a <b>senior level</b> whose job is to design and architect systems they are critical; many freshers skip them. Do them <b>before designing</b> the system.</li>
+  <li>Every system has <b>physical requirements</b>. The bare minimum to get it running: a <b>server</b> (compute), a <b>database</b> (to store data) and <b>storage</b> (to store media).</li>
+  <li>The problem: we <b>don't know how much</b> of each. How much storage? What size of database, and how strong? How many servers? That is exactly where the back of the envelope calculation comes in.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 178" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs><rect x="10" y="62" width="104" height="52" rx="7" fill="#0f1e3d"/><text x="62" y="84" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Your new</text><text x="62" y="99" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">system</text><line x1="114" y1="88" x2="150" y2="36" stroke="#5b6578" stroke-width="1.3" marker-end="url(#a1)"/><rect x="152" y="14" width="168" height="44" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="164" y="32" font-size="10.5" font-weight="800" fill="#0f1e3d">Server (compute)</text><text x="164" y="47" font-size="9.5" fill="#1c4fb0">How many? CPU? RAM?</text><line x1="114" y1="88" x2="150" y2="88" stroke="#5b6578" stroke-width="1.3" marker-end="url(#a1)"/><rect x="152" y="66" width="168" height="44" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="164" y="84" font-size="10.5" font-weight="800" fill="#0f1e3d">Database</text><text x="164" y="99" font-size="9.5" fill="#1c4fb0">Size? How strong?</text><line x1="114" y1="88" x2="150" y2="140" stroke="#5b6578" stroke-width="1.3" marker-end="url(#a1)"/><rect x="152" y="118" width="168" height="44" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="164" y="136" font-size="10.5" font-weight="800" fill="#0f1e3d">Storage (media)</text><text x="164" y="151" font-size="9.5" fill="#1c4fb0">How many GB / TB?</text><text x="512" y="14" font-size="10" font-weight="800" fill="#0f1e3d" text-anchor="middle">Guessing gives one of two bad outcomes</text><rect x="344" y="24" width="160" height="64" rx="6" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.45"/><text x="354" y="41" font-size="10.5" font-weight="800" fill="#8a5a00">Over-provision</text><text x="354" y="56" font-size="9.3" fill="#1d2433">8 CPU for a small load</text><text x="354" y="69" font-size="9.3" fill="#5b6578">Machine mostly idle,</text><text x="354" y="81" font-size="9.3" fill="#5b6578">paying per hour for nothing</text><rect x="344" y="98" width="160" height="64" rx="6" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.45"/><text x="354" y="115" font-size="10.5" font-weight="800" fill="#a12b2b">Under-provision</text><text x="354" y="130" font-size="9.3" fill="#1d2433">2 CPU to cut cost</text><text x="354" y="143" font-size="9.3" fill="#5b6578">Real load exceeds it,</text><text x="354" y="155" font-size="9.3" fill="#5b6578">the machine crashes</text><rect x="522" y="48" width="170" height="90" rx="6" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="534" y="67" font-size="10.5" font-weight="800" fill="#146b45">Back of the envelope</text><text x="534" y="84" font-size="9.3" fill="#1d2433">Rough, rounded estimate</text><text x="534" y="97" font-size="9.3" fill="#1d2433">from written assumptions</text><text x="534" y="110" font-size="9.3" fill="#1d2433">(users, actions, sizes)</text><text x="534" y="123" font-size="9.3" fill="#1d2433">→ a defensible starting size</text><line x1="504" y1="56" x2="520" y2="80" stroke="#5b6578" stroke-width="1.2" marker-end="url(#a1)"/><line x1="504" y1="130" x2="520" y2="108" stroke="#5b6578" stroke-width="1.2" marker-end="url(#a1)"/></svg>
+<figcaption><b>Figure 1.</b> Every new system needs compute, a database and storage, and someone has to put numbers on them. A random guess either wastes money or crashes; a rough written estimate gives a defensible start.</figcaption>
+</figure>
+
+<!-- ============ 2 ============ -->
+<h2><span class="num">2</span>A real deployment: the DevOps team's questions <span class="ts">01:41 – 03:18</span></h2>
+<ul>
+  <li>The idea is linked to <b>Jeff Dean</b> (Google), whose presentation popularised it. <span class="added">added</span> His slide "<b>Numbers Everyone Should Know</b>" (talks around 2009) is the source of the latency table in section 6. Rough estimation itself is much older (engineers and physicists call it a <b>Fermi estimate</b>).</li>
+  <li>The real story: when Piyush's team deployed a project, the <b>DevOps team asked</b>:
+    <ol>
+      <li>How many <b>servers</b>, and each with how many <b>CPUs</b> and how much <b>memory (RAM)</b>?</li>
+      <li>For a <b>managed database service</b>: how much CPU and RAM for the database?</li>
+      <li>How much <b>storage / disk space</b>: how many GB of SSD?</li>
+    </ol></li>
+  <li>A fresher gets <b>overwhelmed</b> by these numbers because they don't know how the system performs, what the scale is, how many users there are, or how the load falls. So they make a <b>random guess</b>:</li>
+</ul>
+<div class="row">
+  <div class="card"><span class="tag t-write">Guess too high</span><p>"Give me an <b>8-CPU</b> machine." Maybe you don't have that many users or that much load. The per-hour cost is real but the machine is <b>never fully used</b>: wasted resources. Maybe <b>2 CPUs</b> would have done the job.</p></div>
+  <div class="card"><span class="tag t-bad">Guess too low</span><p>To cut cost you say "a <b>2-CPU</b> machine is enough". The real load is bigger and the machine <b>crashes</b>.</p></div>
+</div>
+<div class="key">The question back of the envelope calculations answer: <b>how do I come up with the number of resources I actually need?</b></div>
+
+<!-- ============ 3 ============ -->
+<h2><span class="num">3</span>Why it is called "back of the envelope" <span class="ts">03:18 – 03:56</span></h2>
+<ul>
+  <li>You write a letter, put it in an envelope and post it. Scribbling numbers on the <b>back of that envelope</b> is a <b>rough calculation</b>: nothing structured, nothing exact.</li>
+  <li>The reasoning goes: "if there are this many users, they'll store this much data, there will be this many daily active users, so if I get even <i>this</i> big a machine my work will get done".</li>
+  <li><b>Everything runs on rough estimates.</b> The goal is the right <b>order of magnitude</b> <span class="added">added</span>, not the exact figure.</li>
+</ul>
+
+<!-- ============ 4 ============ -->
+<h2><span class="num">4</span>Must-know 1: seconds in a day, and "approximate everything" <span class="ts">03:56 – 04:43</span></h2>
+<div class="row top">
+  <div>
+    <p>24 hours × 60 minutes × 60 seconds = <b>86,400 seconds</b> in a day.</p>
+    <p><b>Rule number one</b> of back of the envelope calculation: <b>approximate everything, round everything off</b>, because we only want an estimate. So 86,400 becomes <b>≈ 1 lakh = 100,000 = 10<sup>5</sup> seconds per day</b>.</p>
+    <p>Rounding "reduces the number down" to something you can divide in your head.</p>
+  </div>
+  <div class="card">
+    <h3>Handy conversions <span class="added">added</span></h3>
+    <ul>
+      <li><b>1 day</b> ≈ 10<sup>5</sup> s (86,400)</li>
+      <li><b>1 month</b> ≈ 2.5 × 10<sup>6</sup> s (30 days = 2.6 M)</li>
+      <li><b>1 year</b> ≈ 3 × 10<sup>7</sup> s (31.5 M)</li>
+      <li><b>X per day</b> ÷ 10<sup>5</sup> ≈ X per second: 1 M/day ≈ 10/s, 1 B/day ≈ 10,000/s</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 5 ============ -->
+<h2><span class="num">5</span>Must-know 2: data units, bytes to petabytes <span class="ts">04:43 – 05:27</span></h2>
+<p>Know how many bits are in a byte, bytes in a KB, KB in an MB, and how GB, TB and PB relate. Each step up the ladder <b>multiplies by 1,000</b>: kilobyte = thousand, megabyte = <b>million</b>, gigabyte = <b>billion</b>, terabyte = <b>trillion</b>, petabyte = <b>quadrillion</b> bytes.</p>
+<figure>
+<svg viewBox="0 0 700 92" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker></defs><rect x="5" y="10" width="94" height="72" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="52.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 B</text><text x="52.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Byte</text><text x="52.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">= 8 bits</text><line x1="101" y1="46" x2="119" y2="46" stroke="#8a5a00" stroke-width="1.6" marker-end="url(#a2)"/><text x="110.0" y="40" font-size="7.6" font-weight="800" fill="#8a5a00" text-anchor="middle">×1000</text><rect x="121" y="10" width="94" height="72" rx="6" fill="#e3edff" stroke="#9db8e8"/><text x="168.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 KB</text><text x="168.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Kilobyte</text><text x="168.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">10³ bytes</text><text x="168.0" y="72" font-size="9" fill="#5b6578" text-anchor="middle">thousand</text><line x1="217" y1="46" x2="235" y2="46" stroke="#8a5a00" stroke-width="1.6" marker-end="url(#a2)"/><text x="226.0" y="40" font-size="7.6" font-weight="800" fill="#8a5a00" text-anchor="middle">×1000</text><rect x="237" y="10" width="94" height="72" rx="6" fill="#d6e4ff" stroke="#9db8e8"/><text x="284.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 MB</text><text x="284.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Megabyte</text><text x="284.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">10⁶ bytes</text><text x="284.0" y="72" font-size="9" fill="#5b6578" text-anchor="middle">million</text><line x1="333" y1="46" x2="351" y2="46" stroke="#8a5a00" stroke-width="1.6" marker-end="url(#a2)"/><text x="342.0" y="40" font-size="7.6" font-weight="800" fill="#8a5a00" text-anchor="middle">×1000</text><rect x="353" y="10" width="94" height="72" rx="6" fill="#c8daff" stroke="#9db8e8"/><text x="400.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 GB</text><text x="400.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Gigabyte</text><text x="400.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">10⁹ bytes</text><text x="400.0" y="72" font-size="9" fill="#5b6578" text-anchor="middle">billion</text><line x1="449" y1="46" x2="467" y2="46" stroke="#8a5a00" stroke-width="1.6" marker-end="url(#a2)"/><text x="458.0" y="40" font-size="7.6" font-weight="800" fill="#8a5a00" text-anchor="middle">×1000</text><rect x="469" y="10" width="94" height="72" rx="6" fill="#b9cffb" stroke="#9db8e8"/><text x="516.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 TB</text><text x="516.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Terabyte</text><text x="516.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">10¹² bytes</text><text x="516.0" y="72" font-size="9" fill="#5b6578" text-anchor="middle">trillion</text><line x1="565" y1="46" x2="583" y2="46" stroke="#8a5a00" stroke-width="1.6" marker-end="url(#a2)"/><text x="574.0" y="40" font-size="7.6" font-weight="800" fill="#8a5a00" text-anchor="middle">×1000</text><rect x="585" y="10" width="94" height="72" rx="6" fill="#a9c3f5" stroke="#9db8e8"/><text x="632.0" y="29" font-size="12" font-weight="800" fill="#0f1e3d" text-anchor="middle">1 PB</text><text x="632.0" y="43" font-size="9.2" fill="#1c4fb0" text-anchor="middle">Petabyte</text><text x="632.0" y="58" font-size="9.2" font-weight="700" fill="#1d2433" text-anchor="middle">10¹⁵ bytes</text><text x="632.0" y="72" font-size="9" fill="#5b6578" text-anchor="middle">quadrillion</text></svg>
+<figcaption><b>Figure 2.</b> The unit ladder used for estimates: each step is ×1,000 (10³). Once you know this and the seconds in a day, you are ready to estimate.</figcaption>
+</figure>
+<div class="warn"><b>Correction / precision</b> <span class="added">added</span>: the video says the byte row is "to the power 10" while listing KB = 1,000. Two systems exist: <b>decimal (SI)</b> 1 KB = 1,000 bytes, and <b>binary</b> 1 KiB = 2<sup>10</sup> = <b>1,024</b> bytes (MiB = 2<sup>20</sup>, GiB = 2<sup>30</sup>, TiB = 2<sup>40</sup>, PiB = 2<sup>50</sup>). The "power 10" in many estimation tables means <b>2<sup>10</sup> ≈ 1 thousand</b>. For estimates treat them as equal: the gap is 2.4% at KB, ~10% at TB and ~13% at PB, well inside the error of the assumptions.</div>
+
+<!-- ============ 6 ============ -->
+<h2><span class="num">6</span>Must-know 3: latency numbers <span class="ts">05:27 – 07:13</span></h2>
+<p>The video shows the <b>latency numbers</b> table from a <b>ByteByteGo</b> article (originally Jeff Dean's list). It tells you how long one operation takes, so you can judge where time goes.</p>
+<figure>
+<svg viewBox="0 0 700 303" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><rect x="248.0" y="28" width="132.0" height="253" fill="#e2f5ec"/><text x="314.0" y="23" font-size="8.4" font-weight="700" fill="#146b45" text-anchor="middle">caches &amp; RAM: ns</text><rect x="380.0" y="28" width="99.0" height="253" fill="#fff7e3"/><text x="429.5" y="23" font-size="8.4" font-weight="700" fill="#8a5a00" text-anchor="middle">in-DC network: µs</text><rect x="479.0" y="28" width="99.0" height="253" fill="#fdeeee"/><text x="528.5" y="23" font-size="8.4" font-weight="700" fill="#a12b2b" text-anchor="middle">disk, far away: ms</text><line x1="248.0" y1="28" x2="248.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="248.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">0.1 ns</text><line x1="281.0" y1="28" x2="281.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="281.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">1 ns</text><line x1="314.0" y1="28" x2="314.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="314.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">10 ns</text><line x1="347.0" y1="28" x2="347.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="347.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">100 ns</text><line x1="380.0" y1="28" x2="380.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="380.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">1 µs</text><line x1="413.0" y1="28" x2="413.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="413.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">10 µs</text><line x1="446.0" y1="28" x2="446.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="446.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">100 µs</text><line x1="479.0" y1="28" x2="479.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="479.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">1 ms</text><line x1="512.0" y1="28" x2="512.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="512.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">10 ms</text><line x1="545.0" y1="28" x2="545.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="545.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">100 ms</text><line x1="578.0" y1="28" x2="578.0" y2="281" stroke="#c9d2e0" stroke-width="0.6"/><text x="578.0" y="293" font-size="8" fill="#5b6578" text-anchor="middle">1 s</text><text x="240" y="46" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">L1 cache reference</text><rect x="248" y="37" width="23.1" height="11" rx="2" fill="#1c4fb0"/><text x="276.1" y="46" font-size="8.8" font-weight="700" fill="#0f1e3d">0.5 ns</text><text x="240" y="65" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Branch mispredict</text><rect x="248" y="56" width="56.1" height="11" rx="2" fill="#9aa6bb"/><text x="309.1" y="65" font-size="8.8" font-weight="700" fill="#7b8496">5 ns</text><text x="240" y="84" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">L2 cache reference</text><rect x="248" y="75" width="60.9" height="11" rx="2" fill="#1c4fb0"/><text x="313.9" y="84" font-size="8.8" font-weight="700" fill="#0f1e3d">7 ns</text><text x="240" y="103" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Mutex lock / unlock</text><rect x="248" y="94" width="99.0" height="11" rx="2" fill="#9aa6bb"/><text x="352.0" y="103" font-size="8.8" font-weight="700" fill="#7b8496">100 ns</text><text x="240" y="122" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">Main memory (RAM) reference</text><rect x="248" y="113" width="99.0" height="11" rx="2" fill="#1c4fb0"/><text x="352.0" y="122" font-size="8.8" font-weight="700" fill="#0f1e3d">100 ns</text><text x="240" y="141" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">Compress 1 KB with Zippy (Snappy)</text><rect x="248" y="132" width="165.0" height="11" rx="2" fill="#1c4fb0"/><text x="418.0" y="141" font-size="8.8" font-weight="700" fill="#0f1e3d">10 µs</text><text x="240" y="160" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Send 2 KB over a 1 Gbps network</text><rect x="248" y="151" width="174.9" height="11" rx="2" fill="#9aa6bb"/><text x="427.9" y="160" font-size="8.8" font-weight="700" fill="#7b8496">20 µs</text><text x="240" y="179" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Read 1 MB sequentially from memory</text><rect x="248" y="170" width="211.1" height="11" rx="2" fill="#9aa6bb"/><text x="464.1" y="179" font-size="8.8" font-weight="700" fill="#7b8496">250 µs</text><text x="240" y="198" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Round trip inside one data center</text><rect x="248" y="189" width="221.1" height="11" rx="2" fill="#9aa6bb"/><text x="474.1" y="198" font-size="8.8" font-weight="700" fill="#7b8496">500 µs</text><text x="240" y="217" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">Disk seek (spinning HDD)</text><rect x="248" y="208" width="264.0" height="11" rx="2" fill="#1c4fb0"/><text x="517.0" y="217" font-size="8.8" font-weight="700" fill="#0f1e3d">10 ms</text><text x="240" y="236" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Read 1 MB sequentially from network</text><rect x="248" y="227" width="264.0" height="11" rx="2" fill="#9aa6bb"/><text x="517.0" y="236" font-size="8.8" font-weight="700" fill="#7b8496">10 ms</text><text x="240" y="255" font-size="9.2" font-weight="400" fill="#7b8496" text-anchor="end">Read 1 MB sequentially from disk</text><rect x="248" y="246" width="279.7" height="11" rx="2" fill="#9aa6bb"/><text x="532.7" y="255" font-size="8.8" font-weight="700" fill="#7b8496">30 ms</text><text x="240" y="274" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="end">Packet California → Netherlands → California</text><rect x="248" y="265" width="302.8" height="11" rx="2" fill="#1c4fb0"/><text x="555.8" y="274" font-size="8.8" font-weight="700" fill="#0f1e3d">150 ms</text><rect x="6" y="6" width="10" height="9" rx="2" fill="#1c4fb0"/><text x="20" y="14" font-size="8.6" fill="#0f1e3d" font-weight="700">shown in the video</text><rect x="120" y="6" width="10" height="9" rx="2" fill="#9aa6bb"/><text x="134" y="14" font-size="8.6" fill="#5b6578">rest of the same table (added)</text></svg>
+<figcaption><b>Figure 3.</b> Latency numbers on a log scale (each grid line = 10× slower). Bold rows are the ones read out in the video: L1 0.5 ns, L2 7 ns, main memory 100 ns, compression, disk seek 10 ms, cross-region. The grey rows complete the same well-known table.</figcaption>
+</figure>
+<div class="warn"><b>Dated numbers</b> <span class="added">added</span>: the table is from around 2009–2012. The <b>10 ms disk seek</b> is a spinning hard disk; a modern <b>NVMe SSD</b> random read is roughly <b>10–100 µs</b>, and networks are faster too. The <b>ratios</b> (cache ≪ RAM ≪ network in a DC ≪ disk ≪ cross-continent) are what still matter.</div>
+<h3>The crux: what to take away from the table</h3>
+<figure>
+<svg viewBox="0 0 700 98" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs><rect x="6" y="8" width="334" height="62" rx="7" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.45"/><text x="18" y="28" font-size="10.8" font-weight="800" fill="#146b45">Memory (RAM) — e.g. Redis</text><text x="18" y="45" font-size="9.3" fill="#1d2433">~100 ns per access: fast</text><text x="18" y="59" font-size="9.3" fill="#1d2433">Volatile: lost on restart / crash</text><rect x="360" y="8" width="334" height="62" rx="7" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.45"/><text x="372" y="28" font-size="10.8" font-weight="800" fill="#a12b2b">Disk — e.g. a database's data files</text><text x="372" y="45" font-size="9.3" fill="#1d2433">~10 ms per HDD seek: ~100,000× slower</text><text x="372" y="59" font-size="9.3" fill="#1d2433">Durable: keeps data forever</text><text x="350" y="88" font-size="9.2" font-weight="700" fill="#0f1e3d" text-anchor="middle">Trade-off: speed (memory) vs durability (disk). Avoid disk seeks on the hot path; cache hot data in memory.</text></svg>
+<figcaption><b>Figure 4.</b> Memory vs disk: why a Redis lookup is faster than a database query, and why we still need the database.</figcaption>
+</figure>
+<ul>
+  <li><b>Memory is fast, disk is slow.</b> That's why querying a database takes time while querying <b>Redis</b> (in memory) is faster. But memory is <b>volatile</b>; the disk <b>retains its data forever</b>. That is the trade-off.</li>
+  <li><b>Avoid disk seeks</b> if possible: they raise latency.</li>
+  <li><b>Simple compression algorithms are fast</b>: the simpler the algorithm, the faster; more complex compression takes more time (and usually compresses more <span class="added">added</span>).</li>
+  <li><b>Compress data before sending it over the internet</b> if possible.</li>
+  <li><b>Data centers are in different regions</b> and sending data between them takes time: a user in <b>India</b> talking to a Google server in the <b>US</b> sees higher latency. <span class="added">added</span> That's why CDNs and multi-region deployments put data close to users.</li>
+</ul>
+
+<!-- ============ 7 ============ -->
+<h2><span class="num">7</span>Worked example: Twitter QPS and peak QPS <span class="ts">07:13 – 10:43</span></h2>
+<p><b>Task:</b> "We're building Twitter. Estimate its <b>QPS</b> (queries per second) and <b>storage</b> requirements." First write down <b>assumptions</b> (each one is a rounded average; 50% could be 40% or 60%, 2 tweets could be 0 or 4):</p>
+<table>
+  <tr><th>Assumption</th><th>Value</th><th>Why</th></tr>
+  <tr><td>Monthly active users (MAU)</td><td><b>300 million</b></td><td>given / assumed scale</td></tr>
+  <tr><td>Daily users</td><td><b>50%</b> of MAU</td><td>not every monthly user opens it every day</td></tr>
+  <tr><td>Tweets per daily user</td><td><b>2 per day</b> on average</td><td>some post 0, some 4</td></tr>
+  <tr><td>Tweets with media</td><td><b>10%</b></td><td>photos or videos</td></tr>
+  <tr><td>Retention</td><td><b>at least 5 years</b></td><td>how long data must be stored</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 700 96" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker></defs><rect x="6.0" y="24" width="112" height="54" rx="7" fill="#0f1e3d" stroke="none"/><text x="62.0" y="47" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">300 M</text><text x="62.0" y="64" font-size="8.8" fill="#c9d4ea" text-anchor="middle">monthly active users</text><line x1="120.0" y1="51" x2="148.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a4)"/><text x="134.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 50% daily</text><rect x="150.0" y="24" width="112" height="54" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="206.0" y="47" font-size="13" font-weight="800" fill="#0f1e3d" text-anchor="middle">150 M</text><text x="206.0" y="64" font-size="8.8" fill="#5b6578" text-anchor="middle">daily active users</text><line x1="264.0" y1="51" x2="292.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a4)"/><text x="278.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 2 tweets</text><rect x="294.0" y="24" width="112" height="54" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="350.0" y="47" font-size="13" font-weight="800" fill="#0f1e3d" text-anchor="middle">300 M</text><text x="350.0" y="64" font-size="8.8" fill="#5b6578" text-anchor="middle">tweets per day</text><line x1="408.0" y1="51" x2="436.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a4)"/><text x="422.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">÷ 86,400 s</text><rect x="438.0" y="24" width="112" height="54" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="494.0" y="47" font-size="13" font-weight="800" fill="#0f1e3d" text-anchor="middle">≈ 3,500</text><text x="494.0" y="64" font-size="8.8" fill="#5b6578" text-anchor="middle">tweets (writes) / sec</text><line x1="552.0" y1="51" x2="580.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a4)"/><text x="566.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 2 for spikes</text><rect x="582.0" y="24" width="112" height="54" rx="7" fill="#e2f5ec" stroke="none"/><text x="638.0" y="47" font-size="13" font-weight="800" fill="#146b45" text-anchor="middle">≈ 7,000</text><text x="638.0" y="64" font-size="8.8" fill="#146b45" text-anchor="middle">peak QPS</text><text x="350" y="90" font-size="8.6" fill="#5b6578" text-anchor="middle">300 M ÷ 86,400 = 3,472 → ≈ 3,500.  With the 'one lakh seconds' rounding: 300 M ÷ 100,000 = 3,000 (same order of magnitude).</text></svg>
+<figcaption><b>Figure 5.</b> From users to queries per second. Every arrow is one written assumption; change an assumption and you redo one step.</figcaption>
+</figure>
+<ul>
+  <li><b>DAU</b> = 300 M × 50% = <b>150 million</b>.</li>
+  <li><b>Tweet QPS</b> = 150 M × 2 tweets ÷ seconds in a day ≈ <b>3,500 tweets per second</b>. So the <b>database must handle ~3,500 inserts every second</b>. These are only <b>writes</b>; reads are a separate calculation.</li>
+  <li><b>Peak QPS</b>: traffic is not flat. A sudden event (the video's example: <b>Donald Trump announces something</b>, or any global event) makes people tweet much more. Assume the QPS <b>doubles</b>: <b>peak ≈ 7,000 QPS</b>. The system must be able to handle 7,000 queries per second when it hits that peak.</li>
+</ul>
+<div class="warn"><b>Notes</b> <span class="added">added</span>:
+<ul>
+  <li>The video says the system "should be <b>highly available</b> enough" to handle 7,000 QPS. Strictly, handling peak load is about <b>capacity / scalability</b>; <b>availability</b> means the share of time the system is up (see section 12). Both matter, but they are different properties.</li>
+  <li><b>2× is a rule of thumb.</b> Real spikes can be far bigger: Twitter reported a record of about <b>143,000 tweets/s</b> in August 2013 (a TV broadcast in Japan) against a typical ~5,700/s, about 25×. Pick the multiplier from the product's real traffic pattern.</li>
+  <li><b>Reads dominate</b> on Twitter-like products: every tweet is read many times in timelines, so read QPS is usually 10–100× the write QPS. Estimate it separately (e.g. DAU × timeline loads per day ÷ 10<sup>5</sup>).</li>
+</ul></div>
+
+<!-- ============ 8 ============ -->
+<h2><span class="num">8</span>Worked example: Twitter storage <span class="ts">10:43 – 11:40</span></h2>
+<p>What does one tweet store? (averages)</p>
+<div class="row">
+  <div class="card"><div class="bignum">64 B</div><span class="small">tweet <b>id</b> ("a UUID kind of thing")</span></div>
+  <div class="card"><div class="bignum">140 B</div><span class="small">tweet <b>text</b></span></div>
+  <div class="card"><div class="bignum">1 MB</div><span class="small"><b>media</b> per media tweet</span></div>
+</div>
+<figure>
+<svg viewBox="0 0 700 96" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a00"/></marker></defs><rect x="6.0" y="24" width="112" height="54" rx="7" fill="#0f1e3d" stroke="none"/><text x="62.0" y="47" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">300 M</text><text x="62.0" y="64" font-size="8.8" fill="#c9d4ea" text-anchor="middle">tweets per day</text><line x1="120.0" y1="51" x2="196.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a5)"/><text x="158.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 10% have media</text><rect x="198.0" y="24" width="112" height="54" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="254.0" y="47" font-size="13" font-weight="800" fill="#0f1e3d" text-anchor="middle">30 M</text><text x="254.0" y="64" font-size="8.8" fill="#5b6578" text-anchor="middle">tweets with media</text><line x1="312.0" y1="51" x2="388.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a5)"/><text x="350.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 1 MB each</text><rect x="390.0" y="24" width="112" height="54" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="446.0" y="47" font-size="13" font-weight="800" fill="#0f1e3d" text-anchor="middle">30 TB</text><text x="446.0" y="64" font-size="8.8" fill="#5b6578" text-anchor="middle">new media per day</text><line x1="504.0" y1="51" x2="580.0" y2="51" stroke="#8a5a00" stroke-width="1.8" marker-end="url(#a5)"/><text x="542.0" y="18" font-size="9" font-weight="800" fill="#8a5a00" text-anchor="middle">× 365 × 5 years</text><rect x="582.0" y="24" width="112" height="54" rx="7" fill="#e2f5ec" stroke="none"/><text x="638.0" y="47" font-size="13" font-weight="800" fill="#146b45" text-anchor="middle">≈ 55 PB</text><text x="638.0" y="64" font-size="8.8" fill="#146b45" text-anchor="middle">media in 5 years</text><text x="350" y="90" font-size="8.6" fill="#5b6578" text-anchor="middle">30 TB × 1,825 days = 54,750 TB ≈ 55 PB.  Text + id per tweet (140 + 64 B) adds only ≈ 61 GB/day ≈ 110 TB in 5 years (added).</text></svg>
+<figcaption><b>Figure 6.</b> Media storage: 150 M DAU × 2 tweets × 10% with media × 1 MB = 30 TB per day, ≈ 55 PB over five years. This is the amount of storage to buy.</figcaption>
+</figure>
+<ul>
+  <li><b>Media per day</b> = 150 M × 2 × 10% × 1 MB = 30 million MB = <b>30 TB/day</b>.</li>
+  <li><b>5 years</b> = 30 TB × 365 × 5 ≈ <b>55 PB</b>: the approximate storage you'll need to buy over the next five years.</li>
+  <li><span class="added">added</span> Media dominates completely: text + id is ~204 B × 300 M tweets ≈ 61 GB/day, about 0.2% of the media. Real systems also store <b>replicas</b> (often ×3), thumbnails/resized copies and metadata, so add headroom on top of 55 PB.</li>
+</ul>
+<div class="warn"><b>Correction</b> <span class="added">added</span>: a <b>UUID</b> is <b>16 bytes</b> (128 bits), and Twitter's own <b>Snowflake</b> ids are <b>64 bits = 8 bytes</b>. The "64 bytes" figure (from the ByteByteGo example) is a generous allowance, likely a bits/bytes mix-up. It changes nothing here because media is ~5,000× bigger.</div>
+
+<!-- ============ 9 ============ -->
+<h2><span class="num">9</span>Tips, and what is usually asked <span class="ts">11:40 – 13:06</span></h2>
+<ol class="num-list">
+  <li><b>Rounding and approximation.</b> Never chase the real number; round to the nearest power of ten. Example: <code>99,987 / 9.1</code> → <code>100,000 / 10</code> = <b>10,000</b> (exact ≈ 10,988, close enough). Nothing here is a real number.</li>
+  <li><b>Write down your assumptions.</b> Clearly note what you assume: how many daily and monthly users, that 50% tweet daily, that 10% have media. Anyone can then check or change one assumption.</li>
+  <li><b>Always label your units.</b> "5" means nothing; is it 5 MB or 5 TB? Write millions, hours, seconds, MB, TB next to every number.</li>
+  <li><b>Commonly asked estimations</b>: <b>QPS</b>, <b>peak QPS</b> and <b>storage</b>. <span class="added">added</span> Interviewers also often ask for <b>bandwidth</b> and <b>number of servers</b> (section 12).</li>
+</ol>
+<p>There is <b>no fixed formula</b>: you get better with experience.</p>
+
+<!-- ============ 10 ============ -->
+<h2><span class="num">10</span>Experience is the best teacher: how he sizes real systems <span class="ts">13:06 – 15:43</span></h2>
+<ul>
+  <li>You estimate, implement, and then find that reality used <b>more</b> resources than you calculated. Next time you estimate better. All the numbers are approximations, so the skill comes from <b>experience</b>. (Piyush says he did this for years before learning it has a standard name.)</li>
+  <li>DevOps teams always ask: <b>how many servers</b>, the <b>configuration</b> of each server, <b>how much storage</b>, and the configuration of the (usually <b>managed</b>) <b>database</b>.</li>
+  <li><b>When no data is available, start with the bare minimum.</b> Two reasons: (1) <b>cost</b>; (2) to see how the code and logic <b>perform with fewer resources</b>.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 132" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1c4fb0"/></marker><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker></defs><rect x="6" y="10" width="120" height="66" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="16" y="29" font-size="10.5" font-weight="800" fill="#0f1e3d">1  Start small</text><text x="16" y="46" font-size="9" fill="#1d2433">2 CPU · 4 GB RAM</text><text x="16" y="59" font-size="9" fill="#1d2433">256 GB disk (dev env)</text><line x1="128" y1="43" x2="149" y2="43" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#a6)"/><rect x="151" y="10" width="120" height="66" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="161" y="29" font-size="10.5" font-weight="800" fill="#0f1e3d">2  Real users</text><text x="161" y="46" font-size="9" fill="#1d2433">8–10 users in dev</text><text x="161" y="59" font-size="9" fill="#1d2433">use the system</text><line x1="273" y1="43" x2="294" y2="43" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#a6)"/><rect x="296" y="10" width="120" height="66" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="306" y="29" font-size="10.5" font-weight="800" fill="#0f1e3d">3  Monitor</text><text x="306" y="46" font-size="9" fill="#1d2433">avg CPU, memory,</text><text x="306" y="59" font-size="9" fill="#1d2433">QPS, network in/out</text><line x1="418" y1="43" x2="439" y2="43" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#a6)"/><rect x="441" y="10" width="120" height="66" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="451" y="29" font-size="10.5" font-weight="800" fill="#0f1e3d">4  Extrapolate</text><text x="451" y="46" font-size="9" fill="#1d2433">100 sign-ups × 30%</text><text x="451" y="59" font-size="9" fill="#1d2433">= 30 DAU ≈ 3× load</text><line x1="563" y1="43" x2="584" y2="43" stroke="#1c4fb0" stroke-width="1.6" marker-end="url(#a6)"/><rect x="586" y="10" width="120" height="66" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="596" y="29" font-size="10.5" font-weight="800" fill="#0f1e3d">5  Size prod</text><text x="596" y="46" font-size="9" fill="#1d2433">upgrade by that</text><text x="596" y="59" font-size="9" fill="#1d2433">ratio, deploy</text><path d="M 652 76 L 652 104 L 66 104 L 66 80" fill="none" stroke="#146b45" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a7)"/><text x="360" y="122" font-size="9.2" font-weight="700" fill="#146b45" text-anchor="middle">6  Compare real usage with the estimate → next estimate is better ("experience is the best teacher")</text></svg>
+<figcaption><b>Figure 7.</b> His practical loop: start small in a dev environment, measure with real users, extrapolate from assumptions, size production, then compare and refine.</figcaption>
+</figure>
+<ul>
+  <li><b>Starting point</b> (again an estimate): a <b>2-CPU</b> machine, <b>4 GB RAM</b>, decent storage like <b>256 GB</b>, enough for a <b>dev environment</b>; run the whole system on it.</li>
+  <li>A dev environment has <b>8–10 users</b>. After deploying, <b>monitor</b>: average <b>CPU utilisation</b>, average <b>memory</b>, <b>queries per second</b>, <b>network in</b> and <b>network out</b>.</li>
+  <li>If it fills up with 8–10 users, you now have a real number for ~10 users.</li>
+  <li><b>Extrapolate to production</b>: assume <b>100 users sign up</b> and only <b>30% return</b> daily → <b>30 DAU</b>. If 10 users needed X, provision roughly 3X ("upgrade it a bit more accordingly"). That is a back of the envelope calculation too.</li>
+</ul>
+<div class="key"><span class="added">added</span> Scaling is rarely perfectly linear: memory has a fixed base (runtime, caches) and CPU can jump with contention. Treat the 3× as a first guess, then <b>load-test</b> before launch and keep <b>autoscaling</b> and alerts so the estimate can be wrong safely.</div>
+
+<!-- ============ 11 ============ -->
+<h2><span class="num">11</span>References from the video <span class="ts">15:43 – 16:39</span></h2>
+<ul>
+  <li><b>Jeff Dean (Google)</b>: using back of the envelope calculations to choose the best design.</li>
+  <li><b>"Latency Numbers Every Programmer Should Know"</b>, from the <b>System Design Primer</b>.</li>
+  <li>The <b>ByteByteGo</b> back of the envelope estimation article used on screen.</li>
+  <li><span class="src">description</span> The description lists his System Design audio course and the topic names "Back of the Envelope Calculations / Estimations"; it has no chapter list.</li>
+</ul>
+
+<!-- ============ 12 ============ -->
+<h2><span class="num">12</span>More numbers worth knowing <span class="added">added</span></h2>
+<div class="row top">
+  <div>
+    <h3>Availability: the "nines"</h3>
+    <table>
+      <tr><th>Availability</th><th>Downtime per year</th><th>Per day</th></tr>
+      <tr><td>99% (two nines)</td><td>3.65 days</td><td>14.4 min</td></tr>
+      <tr><td>99.9%</td><td>8.77 hours</td><td>1.44 min</td></tr>
+      <tr><td>99.99%</td><td>52.6 minutes</td><td>8.6 s</td></tr>
+      <tr><td>99.999%</td><td>5.26 minutes</td><td>0.86 s</td></tr>
+    </table>
+  </div>
+  <div>
+    <h3>Two more estimates for the Twitter example</h3>
+    <ul>
+      <li><b>Write bandwidth</b> for media: 30 TB/day ÷ 10<sup>5</sup> s ≈ <b>300 MB/s</b> (≈ 2.4 Gbps) on average, ~2× at peak.</li>
+      <li><b>Servers</b>: divide peak QPS by what <i>one</i> server handles, measured as in section 10. If one app server sustains ~1,000 writes/s (an <i>assumption</i> to replace with a measurement), 7,000 peak QPS needs ~7 servers, ~10 with headroom and one spare per zone.</li>
+      <li><b>Cache size</b> (common follow-up): keep the hottest ~20% of a day's data in memory (80/20 rule).</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 13 ============ -->
+<h2><span class="num">13</span>Revision sheet</h2>
+<div class="row top">
+  <div class="card">
+    <h3>Recipe (say it in an interview)</h3>
+    <ol>
+      <li>State the <b>scale</b>: MAU, % daily, actions per user.</li>
+      <li><b>Write assumptions</b> with <b>units</b>.</li>
+      <li>DAU → actions/day → <b>÷ 10<sup>5</sup></b> = average QPS.</li>
+      <li>× spike factor = <b>peak QPS</b>; reads separately.</li>
+      <li>Size per item × items/day × days kept = <b>storage</b> (+ replicas).</li>
+      <li>Storage/day ÷ 10<sup>5</sup> = <b>bandwidth</b>; peak QPS ÷ per-server QPS = <b>servers</b>.</li>
+      <li><b>Round</b> at every step; aim for the right order of magnitude.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>Numbers to remember</h3>
+    <ul>
+      <li>1 day ≈ <b>10<sup>5</sup> s</b>; 1 byte = 8 bits; KB→MB→GB→TB→PB = <b>×1,000</b> each.</li>
+      <li>L1 <b>0.5 ns</b> · L2 <b>7 ns</b> · RAM <b>100 ns</b> · DC round trip <b>0.5 ms</b> · HDD seek <b>10 ms</b> · cross-continent <b>150 ms</b>.</li>
+      <li>Memory fast but volatile; disk slow but durable.</li>
+      <li>Twitter: 300 M MAU → 150 M DAU → <b>3,500</b> QPS → <b>7,000</b> peak → <b>30 TB/day</b> media → <b>55 PB</b> / 5 yrs.</li>
+      <li>Real sizing: start with <b>2 CPU / 4 GB / 256 GB</b>, measure, extrapolate, refine.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bloom Filters: fast membership checks at scale (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Bloom filters · Piyush Garg System Design playlist, video 10 · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-nf { background: #fde4e4; color: #a11d1d; }
+  .t-yt { background: #ffe9d6; color: #a64b00; }
+  .t-hs { background: #e3edff; color: #1c4fb0; }
+  .t-pro { background: #e2f5ec; color: #146b45; }
+  .t-con { background: #fde4e4; color: #a11d1d; }
+  .t-gray { background: #eceff4; color: #3b4558; }
+  .small { font-size: 8.2pt; }
+  .def { background: #f3f6fb; border: 0.7pt solid #cfd8e6; border-radius: 4pt; padding: 5pt 8pt; margin: 4pt 0 5pt; }
+  .def b.term { color: #0f1e3d; }
+  .q { font-style: italic; color: #3b4558; }
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 4pt 0 6pt; break-inside: avoid; }
+  .flow .st { flex: 1 1 0; border: 0.8pt solid #cfd8e6; border-radius: 5pt; padding: 4pt 5pt; background: #fff; font-size: 7.8pt; line-height: 1.3; }
+  .flow .st > b:first-child { display: block; color: #0f1e3d; font-size: 8.4pt; margin-bottom: 1pt; }
+  .flow .ar { flex: 0 0 11pt; align-self: center; text-align: center; color: #8a94a6; font-weight: 800; font-size: 11pt; }
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+  table.even td:first-child { font-weight: 400; color: #1d2433; width: 50%; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Piyush Garg · Video 10 · Lecture notes</div>
+  <h1>Bloom Filters: fast "is this taken?" checks at scale</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 20:42 · Hindi/Hinglish</span><span>Made from the full transcript; <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:22</b> Username problem</div>
+    <div><b>02:35</b> 20M users</div>
+    <div><b>04:13</b> Hash map fix</div>
+    <div><b>06:01</b> Space vs time</div>
+    <div><b>06:37</b> False positives</div>
+    <div><b>10:41</b> Hash + buckets</div>
+    <div><b>12:14</b> Insert &amp; check</div>
+    <div><b>14:16</b> "lemon"</div>
+    <div><b>14:54</b> "apple" (false +)</div>
+    <div><b>16:27</b> Bucket size</div>
+    <div><b>17:54</b> Definition</div>
+    <div><b>18:58</b> Sub-filters &amp; uses</div>
+    <div><b>20:01</b> When to use</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> A <b>Bloom filter</b> is a <b>space-efficient probabilistic data structure</b> (a <b>bit array</b> plus <b>k hash functions</b>) that answers "is this item in the set?" with either <b>"definitely not"</b> or <b>"maybe yes"</b>: it never misses an item that was added (<b>no false negatives</b>) but can wrongly say an unseen item is present (<b>false positives</b>), and in return it uses a few bits per item instead of storing the items, so systems like Twitter-scale sign-up can check usernames without hammering the database.</div>
+
+<!-- ============ 1 ============ -->
+<h2><span class="num">1</span>The problem: "is this username taken?" at scale <span class="ts">00:22 – 04:13</span></h2>
+<p>Example: you are asked to <b>design Twitter</b> (or Gmail, LinkedIn: platforms with a huge number of users). The first screen is <b>sign-up</b>, and on Twitter you must <b>choose a username</b> before you press <b>Continue</b>. That username field is <b>the biggest bottleneck</b> of the flow.</p>
+<ul>
+  <li>User types <code>piyush</code> → the client makes an <b>API call</b> to the backend → the backend asks the database: <code>SELECT * FROM users WHERE username = 'piyush' LIMIT 1</code>. A row back = taken; no row = available. Works for small apps.</li>
+  <li>Now say the platform has <b>20 million users</b>. Each check searches 20M records; the speaker says "even if you put indexes, the scale is still too much".</li>
+  <li>The first try is almost always taken (<code>piyush</code>), so the user tries <code>piyushgarg</code>, then <code>piyushgarg_1</code> … On average a user tries <b>2-3 usernames</b>, so <b>2-3 searches of 20M rows per sign-up</b>. With many people signing up at once, the <b>database gets a very heavy, costly load</b>.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 520 165" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<defs><marker id="f1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="f1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a12b2b"/></marker></defs>
+<rect x="8" y="22" width="120" height="104" rx="8" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+<text x="68" y="40" text-anchor="middle" font-weight="800">Sign up</text>
+<rect x="20" y="50" width="96" height="18" rx="3" fill="#f6f8fb" stroke="#cfd8e6"/>
+<text x="26" y="62.5" font-size="8.5">username: piyush</text>
+<rect x="44" y="78" width="48" height="16" rx="8" fill="#2f6fdf"/>
+<text x="68" y="89.5" text-anchor="middle" fill="#fff" font-size="8" font-weight="700">Continue</text>
+<text x="68" y="114" text-anchor="middle" font-size="7.6" fill="#8a94a6">tries: piyush, piyushgarg,</text>
+<text x="68" y="123" text-anchor="middle" font-size="7.6" fill="#8a94a6">piyushgarg_1 …</text>
+<line x1="130" y1="74" x2="196" y2="74" stroke="#2f6fdf" stroke-width="1.3" marker-end="url(#f1a)"/>
+<text x="163" y="68" text-anchor="middle" font-size="7.6" fill="#1c4fb0">API call</text>
+<rect x="198" y="48" width="86" height="52" rx="7" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="241" y="70" text-anchor="middle" font-weight="800">Backend</text>
+<text x="241" y="84" text-anchor="middle" font-size="7.6">/check-username</text>
+<line x1="286" y1="74" x2="346" y2="74" stroke="#a12b2b" stroke-width="1.3" marker-end="url(#f1r)"/>
+<text x="316" y="66" text-anchor="middle" font-size="7.6" fill="#a12b2b">2-3 queries</text>
+<text x="316" y="90" text-anchor="middle" font-size="7.6" fill="#a12b2b">per sign-up</text>
+<path d="M350,40 v68 a52,10 0 0 0 104,0 v-68" fill="#fdeeee" stroke="#d64545"/>
+<ellipse cx="402" cy="40" rx="52" ry="10" fill="#fff" stroke="#d64545"/>
+<text x="402" y="68" text-anchor="middle" font-weight="800" fill="#a12b2b">users table</text>
+<text x="402" y="82" text-anchor="middle" font-size="8">20 million rows</text>
+<text x="402" y="96" text-anchor="middle" font-size="7.6">(Postgres, any DB)</text>
+<text x="470" y="56" font-size="7.4" fill="#3b4558">SELECT *</text>
+<text x="470" y="66" font-size="7.4" fill="#3b4558">FROM users</text>
+<text x="470" y="76" font-size="7.4" fill="#3b4558">WHERE</text>
+<text x="470" y="86" font-size="7.4" fill="#3b4558">username=</text>
+<text x="470" y="96" font-size="7.4" fill="#3b4558">'piyush'</text>
+<text x="470" y="106" font-size="7.4" fill="#3b4558">LIMIT 1</text>
+<rect x="150" y="128" width="304" height="28" rx="5" fill="#fdeeee" stroke="#d64545"/>
+<text x="302" y="140" text-anchor="middle" font-size="8.2" font-weight="700" fill="#a12b2b">many users × 2-3 tries × a search over 20M rows</text>
+<text x="302" y="151" text-anchor="middle" font-size="8" fill="#a12b2b">= heavy, costly load on the main database at sign-up</text>
+</svg>
+<figcaption><b>Fig 1.</b> The naive flow: every username a user tries becomes one more query against the 20-million-row users table.</figcaption>
+</figure>
+<div class="warn"><b>Correction</b> <span class="added">added</span> With a normal <b>unique B-tree index</b> on <code>username</code> (which you need anyway to stop duplicates), the lookup is <b>O(log n)</b>: a handful of page reads, not a scan of 20M rows. The video's "O(N) because you're doing a scan" (06:22) is only true <b>without</b> an index. The real cost at Twitter scale is the <b>sheer number of round trips</b> to the primary database (every check, from every user, often on every keystroke), not one slow query. A Bloom filter helps because most checks never reach the DB at all.</div>
+
+<!-- ============ 2 ============ -->
+<h2><span class="num">2</span>First fix: a hash map in memory <span class="ts">04:13 – 06:01</span></h2>
+<p>Simplest idea: keep a <b>hash map</b>. Whenever a username is registered, store <code>"piyush" → true</code>. A check is then a map lookup: <b>O(1), constant time</b>, no database scan. Very fast, very simple.</p>
+<p>The catch: <b>space</b>. With 20 million users and growing (even just 1000 new users a day adds 1000 entries a day), the map keeps growing and consumes <b>a lot of memory</b>. It is <b>not space efficient</b>: you solved lookup time by trading off space.</p>
+<div class="key"><span class="added">added</span> Rough size: the map must store every <b>full username string</b> plus per-entry overhead (pointers, hash buckets, object headers). In a typical runtime that is tens of bytes per entry, so 20M names come to roughly <b>1-2 GB</b> of RAM, held on every server that does the check. A Bloom filter for the same 20M names at a 1% error rate is about <b>24 MB</b> (section 9).</div>
+
+<!-- ============ 3 ============ -->
+<h2><span class="num">3</span>We need a balance between space and lookup time <span class="ts">06:01 – 06:37</span></h2>
+<p>Database: lookup time grows with the data (the video says O(N) for a scan). Hash map: O(1) lookup but large space. We want a data structure that <b>balances space and lookup time</b>, and that is where the <b>Bloom filter</b> comes in.</p>
+<figure>
+<svg viewBox="0 0 520 142" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<rect x="6" y="8" width="160" height="128" rx="7" fill="#fdeeee" stroke="#a12b2b"/>
+<text x="86" y="26" text-anchor="middle" font-weight="800" fill="#a12b2b">1. Query the DB</text>
+<text x="86" y="40" text-anchor="middle" font-size="7.8">scan / index lookup</text>
+<text x="86" y="51" text-anchor="middle" font-size="7.8">on every keystroke-check</text>
+<text x="18" y="70" font-size="7.6" fill="#3b4558">lookup cost</text>
+<rect x="18" y="74" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="18" y="74" width="120" height="8" rx="4" fill="#d64545"/>
+<text x="18" y="96" font-size="7.6" fill="#3b4558">memory</text>
+<rect x="18" y="100" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="18" y="100" width="8" height="8" rx="4" fill="#c88a00"/>
+<text x="86" y="128" text-anchor="middle" font-size="8" font-weight="700" fill="#a12b2b">slow + loads the DB · exact</text>
+<rect x="180" y="8" width="160" height="128" rx="7" fill="#fff1d6" stroke="#c88a00"/>
+<text x="260" y="26" text-anchor="middle" font-weight="800" fill="#c88a00">2. Hash map</text>
+<text x="260" y="40" text-anchor="middle" font-size="7.8">username → true</text>
+<text x="260" y="51" text-anchor="middle" font-size="7.8">kept in memory</text>
+<text x="192" y="70" font-size="7.6" fill="#3b4558">lookup cost</text>
+<rect x="192" y="74" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="192" y="74" width="8" height="8" rx="4" fill="#d64545"/>
+<text x="192" y="96" font-size="7.6" fill="#3b4558">memory</text>
+<rect x="192" y="100" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="192" y="100" width="118" height="8" rx="4" fill="#c88a00"/>
+<text x="260" y="128" text-anchor="middle" font-size="8" font-weight="700" fill="#8a5a00">O(1) · exact · huge RAM</text>
+<rect x="354" y="8" width="160" height="128" rx="7" fill="#e2f5ec" stroke="#146b45"/>
+<text x="434" y="26" text-anchor="middle" font-weight="800" fill="#146b45">3. Bloom filter</text>
+<text x="434" y="40" text-anchor="middle" font-size="7.8">bit array + k hashes</text>
+<text x="434" y="51" text-anchor="middle" font-size="7.8">≈10 bits per username</text>
+<text x="366" y="70" font-size="7.6" fill="#3b4558">lookup cost</text>
+<rect x="366" y="74" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="366" y="74" width="10" height="8" rx="4" fill="#d64545"/>
+<text x="366" y="96" font-size="7.6" fill="#3b4558">memory</text>
+<rect x="366" y="100" width="136" height="8" rx="4" fill="#fff" stroke="#cfd8e6"/>
+<rect x="366" y="100" width="14" height="8" rx="4" fill="#c88a00"/>
+<text x="434" y="128" text-anchor="middle" font-size="8" font-weight="700" fill="#146b45">O(k) · tiny · small error</text></svg>
+<figcaption><b>Fig 2.</b> The three options the video compares. The Bloom filter gives up exactness (small error) to get both fast lookups and tiny memory.</figcaption>
+</figure>
+<table>
+  <tr><th>Approach</th><th>Lookup</th><th>Memory</th><th>Answer</th></tr>
+  <tr><td>DB query (no index)</td><td>O(n) scan</td><td>none extra</td><td>exact</td></tr>
+  <tr><td>DB query (unique index) <span class="added">added</span></td><td>O(log n), but a network + disk round trip</td><td>index on disk</td><td>exact</td></tr>
+  <tr><td>Hash map / set</td><td>O(1)</td><td>stores every key: GBs at 20M</td><td>exact</td></tr>
+  <tr><td>Bloom filter</td><td>O(k), k ≈ 7 bit checks, no I/O</td><td>~10 bits per key, keys not stored</td><td>"definitely not" or "maybe"</td></tr>
+</table>
+
+<!-- ============ 4 ============ -->
+<h2><span class="num">4</span>The trade-off: false positives <span class="ts">06:37 – 10:41</span></h2>
+<p>Bloom filters "work on <b>false positives</b>". This is the trade-off you must accept: <b>only implement one if your system can bear it</b>. Everything in system design has pros, cons and trade-offs.</p>
+<ul>
+  <li>A <b>database</b> or <b>hash map</b> gives a clear <b>yes or no</b>.</li>
+  <li>A Bloom filter does not. If a username <b>is taken</b>, it will <b>always</b> say "taken" (with confidence). If a username is <b>not taken</b>, it may still say "taken". That wrong "taken" is a <b>false positive</b>.</li>
+  <li>The opposite error, saying "not taken" for a name that exists, <b>never happens</b>. That would be the dangerous one: two users could get the same username and "crash my system".</li>
+  <li>A false positive is tolerable here: if the filter wrongly says <code>piyush1</code> is taken, the user just tries <code>piyushG1</code>, which the filter reports as free. The cost: that one username is <b>wasted</b>; nobody can ever register it, because the filter will always call it taken.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 520 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<text x="200" y="14" text-anchor="middle" font-size="8.4" font-weight="700" fill="#3b4558">Bloom filter says …</text>
+<text x="14" y="95" text-anchor="middle" font-size="8.4" font-weight="700" fill="#3b4558" transform="rotate(-90 14 95)">Reality</text>
+<text x="146" y="30" text-anchor="middle" font-weight="800">"not present"</text>
+<text x="146" y="40" text-anchor="middle" font-size="7.4" fill="#8a94a6">(some bit is 0)</text>
+<text x="290" y="30" text-anchor="middle" font-weight="800">"maybe present"</text>
+<text x="290" y="40" text-anchor="middle" font-size="7.4" fill="#8a94a6">(all k bits are 1)</text>
+<text x="66" y="72" text-anchor="end" font-weight="700" font-size="8">username</text>
+<text x="66" y="82" text-anchor="end" font-weight="700" font-size="8">taken</text>
+<text x="66" y="122" text-anchor="end" font-weight="700" font-size="8">username</text>
+<text x="66" y="132" text-anchor="end" font-weight="700" font-size="8">free</text>
+<rect x="76" y="48" width="140" height="44" rx="5" fill="#eceff4" stroke="#b8c0ce"/>
+<text x="146" y="66" text-anchor="middle" font-weight="800" fill="#3b4558">never happens</text>
+<text x="146" y="80" text-anchor="middle" font-size="7.6" fill="#3b4558">no false negatives</text>
+<rect x="220" y="48" width="140" height="44" rx="5" fill="#e2f5ec" stroke="#146b45"/>
+<text x="290" y="66" text-anchor="middle" font-weight="800" fill="#146b45">true positive</text>
+<text x="290" y="80" text-anchor="middle" font-size="7.6" fill="#146b45">"taken" is correct</text>
+<rect x="76" y="98" width="140" height="44" rx="5" fill="#e2f5ec" stroke="#146b45"/>
+<text x="146" y="116" text-anchor="middle" font-weight="800" fill="#146b45">true negative</text>
+<text x="146" y="130" text-anchor="middle" font-size="7.6" fill="#146b45">"definitely free": 100% sure</text>
+<rect x="220" y="98" width="140" height="44" rx="5" fill="#fdeeee" stroke="#d64545"/>
+<text x="290" y="116" text-anchor="middle" font-weight="800" fill="#a12b2b">FALSE POSITIVE</text>
+<text x="290" y="130" text-anchor="middle" font-size="7.6" fill="#a12b2b">says "taken", but it is free</text>
+<rect x="374" y="48" width="140" height="94" rx="6" fill="#fff" stroke="#cfd8e6"/>
+<text x="444" y="64" text-anchor="middle" font-weight="800" fill="#0f1e3d">Read it as</text>
+<text x="384" y="82" font-size="7.8"><tspan font-weight="700" fill="#146b45">No</tspan> → definitely not</text>
+<text x="384" y="93" font-size="7.8">in the set (trust it)</text>
+<text x="384" y="112" font-size="7.8"><tspan font-weight="700" fill="#a12b2b">Yes</tspan> → probably in the</text>
+<text x="384" y="123" font-size="7.8">set (could be wrong)</text>
+</svg>
+<figcaption><b>Fig 3.</b> What a Bloom filter answer means. Only one cell can be wrong: an unseen item reported as present.</figcaption>
+</figure>
+<div class="warn"><b>Correction</b> <span class="added">added</span> At 07:30-08:10 and 10:12 the video words it backwards for a moment ("the filter says <i>maybe this is available</i>", "if something is not taken it will surely say so"), then fixes it at 10:19. The precise rule: the filter answers <b>"definitely not in the set"</b> (here: <b>definitely available</b>) or <b>"possibly in the set"</b> (here: <b>maybe taken</b>). Certainty is on the <b>"no"</b> side; the doubt is on the <b>"yes"</b> side.</div>
+<figure>
+<svg viewBox="0 0 520 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<defs><marker id="f4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="f4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="f4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker></defs>
+<rect x="6" y="52" width="70" height="36" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="41" y="68" text-anchor="middle" font-weight="800">check</text>
+<text x="41" y="80" text-anchor="middle" font-size="7.6">"lemon"</text>
+<line x1="78" y1="70" x2="124" y2="70" stroke="#2f6fdf" stroke-width="1.3" marker-end="url(#f4a)"/>
+<rect x="126" y="44" width="112" height="52" rx="7" fill="#fff" stroke="#0f1e3d" stroke-width="1.3"/>
+<text x="182" y="63" text-anchor="middle" font-weight="800">Bloom filter</text>
+<text x="182" y="76" text-anchor="middle" font-size="7.6">in memory (app / Redis)</text>
+<text x="182" y="88" text-anchor="middle" font-size="7.6">k bit checks, no I/O</text>
+<line x1="240" y1="58" x2="330" y2="26" stroke="#146b45" stroke-width="1.3" marker-end="url(#f4g)"/>
+<text x="266" y="64" font-size="7.8" font-weight="700" fill="#146b45">"not present"</text>
+<rect x="332" y="8" width="182" height="36" rx="6" fill="#e2f5ec" stroke="#146b45"/>
+<text x="423" y="24" text-anchor="middle" font-weight="800" fill="#146b45">Available: answer at once</text>
+<text x="423" y="36" text-anchor="middle" font-size="7.6" fill="#146b45">DB never touched (most new names)</text>
+<line x1="240" y1="84" x2="330" y2="112" stroke="#c88a00" stroke-width="1.3" marker-end="url(#f4r)"/>
+<text x="262" y="84" font-size="7.8" font-weight="700" fill="#8a5a00">"maybe present"</text>
+<rect x="332" y="94" width="182" height="50" rx="6" fill="#fff1d6" stroke="#c88a00"/>
+<text x="423" y="110" text-anchor="middle" font-weight="800" fill="#8a5a00">Video: say "taken"</text>
+<text x="423" y="123" text-anchor="middle" font-size="7.6" fill="#8a5a00">Common in practice: confirm with one</text>
+<text x="423" y="134" text-anchor="middle" font-size="7.6" fill="#8a5a00">indexed DB query, so no name is lost</text>
+</svg>
+<figcaption><b>Fig 4.</b> Where the filter sits. A "no" is answered from memory; only a "maybe" needs the database.</figcaption>
+</figure>
+<div class="key"><span class="added">added</span> <b>You don't have to waste names.</b> The video treats "maybe" as "taken". Common practice is to put the filter <b>in front of</b> the database: "not present" → reply "available" straight away (this is most new names); "maybe present" → confirm with one indexed DB query. False positives then cost one extra query, not a lost username. And the final <code>INSERT</code> must still hit the DB's <b>unique constraint</b>: two people can pass the check for the same free name at the same moment.</div>
+
+<!-- ============ 5 ============ -->
+<h2><span class="num">5</span>How it works: hash function + buckets <span class="ts">10:41 – 12:14</span></h2>
+<p>A Bloom filter has two components:</p>
+<ol class="num-list">
+  <li><b>Hash function</b>: takes any input (here a username) and returns a <b>hash</b>, "some other form of it". In the example it returns a few numbers, such as <code>1, 4</code>.</li>
+  <li><b>Buckets</b>: "buckets are nothing, just <b>bits</b>". The example uses <b>10 buckets</b> indexed <b>0 to 9</b>, all starting at 0. In reality the array is much longer.</li>
+</ol>
+<figure>
+<svg viewBox="0 0 520 128" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<defs><marker id="f5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker></defs>
+<rect x="6" y="40" width="64" height="30" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="38" y="59" text-anchor="middle" font-weight="800">"piyush"</text>
+<line x1="72" y1="55" x2="96" y2="55" stroke="#2f6fdf" stroke-width="1.3" marker-end="url(#f5a)"/>
+<rect x="98" y="14" width="88" height="84" rx="7" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+<text x="142" y="28" text-anchor="middle" font-weight="800" font-size="8.4">k = 4 hashes</text>
+<text x="110" y="44" font-size="8">h₁(x) mod 10 = 0</text>
+<text x="110" y="58" font-size="8">h₂(x) mod 10 = 2</text>
+<text x="110" y="72" font-size="8">h₃(x) mod 10 = 4</text>
+<text x="110" y="86" font-size="8">h₄(x) mod 10 = 8</text>
+<path d="M186,40 C200,40 222.0,70 222.0,80" fill="none" stroke="#2f6fdf" stroke-width="1" marker-end="url(#f5a)"/><path d="M186,54 C200,54 274.0,70 274.0,80" fill="none" stroke="#2f6fdf" stroke-width="1" marker-end="url(#f5a)"/><path d="M186,68 C200,68 326.0,70 326.0,80" fill="none" stroke="#2f6fdf" stroke-width="1" marker-end="url(#f5a)"/><path d="M186,82 C200,82 430.0,70 430.0,80" fill="none" stroke="#2f6fdf" stroke-width="1" marker-end="url(#f5a)"/><rect x="210" y="82" width="24" height="22" rx="3" fill="#e3edff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="222.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="222.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">0</text>
+<rect x="236" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="248.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="248.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">1</text>
+<rect x="262" y="82" width="24" height="22" rx="3" fill="#e3edff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="274.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="274.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">2</text>
+<rect x="288" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="300.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="300.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">3</text>
+<rect x="314" y="82" width="24" height="22" rx="3" fill="#e3edff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="326.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="326.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">4</text>
+<rect x="340" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="352.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="352.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">5</text>
+<rect x="366" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="378.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="378.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">6</text>
+<rect x="392" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="404.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="404.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">7</text>
+<rect x="418" y="82" width="24" height="22" rx="3" fill="#e3edff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="430.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="430.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">8</text>
+<rect x="444" y="82" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="456.0" y="97.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="456.0" y="114" text-anchor="middle" font-size="7.5" fill="#8a94a6">9</text>
+<text x="340" y="20" text-anchor="middle" font-size="8" font-weight="700" fill="#0f1e3d">bit array ("buckets"), m = 10, all 0 at start</text>
+</svg>
+<figcaption><b>Fig 5.</b> Anatomy: each hash maps the name to one bucket index; those bits are set to 1.</figcaption>
+</figure>
+<div class="key"><span class="added">added</span> <b>Precise version.</b> A Bloom filter is an array of <b>m bits</b> and <b>k independent hash functions</b>, each mapping an item to one index in <code>0 … m-1</code>. The video's single hash function that "returns 0, 2, 4, 8" is the same thing with <b>k = 4</b>. In code you rarely write k separate hashes: compute two hashes <code>h1</code>, <code>h2</code> once and use <code>g<sub>i</sub>(x) = (h1 + i·h2) mod m</code> for i = 0…k-1 (Kirsch-Mitzenmacher "double hashing"), with a fast non-cryptographic hash such as MurmurHash3 or xxHash.</div>
+
+<!-- ============ 6 ============ -->
+<h2><span class="num">6</span>Walkthrough: insert and check <span class="ts">12:14 – 14:16</span></h2>
+<div class="row top">
+  <div class="card"><span class="tag t-hs">Insert (add)</span>
+    <ol class="num-list blue small" style="margin:0">
+      <li>Hash the item: <code>piyush</code> → <code>0, 2, 4, 8</code>.</li>
+      <li>Set those bits to 1. Done: piyush is "in" the filter.</li>
+      <li><code>john</code> → <code>1, 4, 6, 8</code>. Bit 4 and 8 are already 1: that's fine, set 1 and 6.</li>
+    </ol></div>
+  <div class="card"><span class="tag t-pro">Check (lookup)</span>
+    <ol class="num-list small" style="margin:0">
+      <li>Hash the item again; a hash function always returns the <b>same numbers for the same input</b>.</li>
+      <li>Look at every one of those bits.</li>
+      <li><b>All 1</b> → "taken" (piyush: 0,2,4,8 ✓; john: 1,4,6,8 ✓). <b>Any 0</b> → definitely not there.</li>
+    </ol></div>
+</div>
+<figure>
+<svg viewBox="0 0 520 100" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<text x="8" y="22" font-weight="800">insert "piyush"</text><text x="8" y="34" font-size="8" fill="#1c4fb0">→ 0, 2, 4, 8</text>
+<text x="8" y="58" font-weight="800">insert "john"</text><text x="8" y="70" font-size="8" fill="#a64b00">→ 1, 4, 6, 8</text>
+<rect x="120" y="36" width="24" height="22" rx="3" fill="#dce8ff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="132.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="132.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">0</text>
+<rect x="146" y="36" width="24" height="22" rx="3" fill="#ffe9cc" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="158.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="158.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">1</text>
+<rect x="172" y="36" width="24" height="22" rx="3" fill="#dce8ff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="184.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="184.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">2</text>
+<rect x="198" y="36" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="210.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="210.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">3</text>
+<rect x="224" y="36" width="24" height="22" rx="3" fill="#e8dcff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="236.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="236.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">4</text>
+<rect x="250" y="36" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="262.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="262.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">5</text>
+<rect x="276" y="36" width="24" height="22" rx="3" fill="#ffe9cc" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="288.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="288.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">6</text>
+<rect x="302" y="36" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="314.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="314.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">7</text>
+<rect x="328" y="36" width="24" height="22" rx="3" fill="#e8dcff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="340.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="340.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">8</text>
+<rect x="354" y="36" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="366.0" y="51.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="366.0" y="68" text-anchor="middle" font-size="7.5" fill="#8a94a6">9</text>
+<rect x="398" y="14" width="12" height="10" rx="2" fill="#dce8ff" stroke="#9aa6bb"/><text x="414" y="23" font-size="7.8">set by piyush</text>
+<rect x="398" y="30" width="12" height="10" rx="2" fill="#ffe9cc" stroke="#9aa6bb"/><text x="414" y="39" font-size="7.8">set by john</text>
+<rect x="398" y="46" width="12" height="10" rx="2" fill="#e8dcff" stroke="#9aa6bb"/><text x="414" y="55" font-size="7.8">shared (4, 8)</text>
+<text x="414" y="72" font-size="7.6" fill="#8a94a6">setting a bit that is</text>
+<text x="414" y="82" font-size="7.6" fill="#8a94a6">already 1 changes nothing</text>
+<text x="250" y="92" text-anchor="middle" font-size="8" fill="#3b4558">Lookup = hash again, check the same k bits: piyush (0,2,4,8) all 1 → taken; john (1,4,6,8) all 1 → taken</text>
+</svg>
+<figcaption><b>Fig 6.</b> State after inserting the two users. Bits 4 and 8 are shared, which is where collisions start.</figcaption>
+</figure>
+
+<!-- ============ 7 ============ -->
+<h2><span class="num">7</span>"lemon": definitely available <span class="ts">14:16 – 14:54</span></h2>
+<p>Check <code>lemon</code> → hash <code>1, 2, 4, 7</code>. Bits 1, 2 and 4 are 1, but <b>bit 7 is 0</b>. If <code>lemon</code> had ever been inserted, bit 7 would be 1. So <code>lemon</code> is <b>fully available</b>, and that answer is certain.</p>
+<figure>
+<svg viewBox="0 0 520 96" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9"><defs><marker id="qlemon" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0f1e3d"/></marker></defs><text x="8" y="30" font-weight="800">check "lemon"</text><text x="8" y="43" font-size="8">→ 1, 2, 4, 7</text><rect x="150" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="162.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="162.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">0</text>
+<rect x="176" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="188.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="188.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">1</text>
+<rect x="202" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="214.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="214.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">2</text>
+<rect x="228" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="240.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="240.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">3</text>
+<rect x="254" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="266.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="266.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">4</text>
+<rect x="280" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="292.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="292.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">5</text>
+<rect x="306" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="318.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="318.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">6</text>
+<rect x="332" y="24" width="24" height="22" rx="3" fill="#fdeeee" stroke="#d64545" stroke-width="1.6"/>
+<text x="344.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="344.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">7</text>
+<rect x="358" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="370.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="370.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">8</text>
+<rect x="384" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="396.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="396.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">9</text><text x="188.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="214.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="266.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="344.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#a12b2b">✗</text><rect x="130" y="62" width="298" height="28" rx="5" fill="#e2f5ec" stroke="#146b45"/><text x="279" y="74" text-anchor="middle" font-size="8.4" font-weight="800" fill="#146b45">bit 7 is 0 → DEFINITELY available</text><text x="279" y="85" text-anchor="middle" font-size="7.6" fill="#146b45">one 0 is enough: had lemon been inserted, bit 7 would be 1</text></svg>
+<figcaption><b>Fig 7.</b> A single 0 among the k bits proves the item was never added.</figcaption>
+</figure>
+<p class="small"><b>Note</b> <span class="added">added</span> The speaker says "at 3 there is nothing", but lemon's hash in the example is 1, 2, 4, 7: the empty bit that decides it is <b>7</b>. (Bit 3 is also 0, but it isn't one of lemon's positions, so it plays no part.)</p>
+
+<!-- ============ 8 ============ -->
+<h2><span class="num">8</span>"apple": a false positive <span class="ts">14:54 – 16:27</span></h2>
+<p>Only two users exist: <code>piyush</code> and <code>john</code>. A new user tries <code>apple</code> → hash <code>1, 2, 6, 8</code>. That hash matches neither piyush's nor john's, yet <b>bits 1, 2, 6 and 8 are all already 1</b> (set by the other two). So the filter says <b>"apple is not available"</b>, even though nobody owns it. That is a <b>false positive</b>: apple's bits were "somehow completely covered" by the two existing users, so apple can't be registered.</p>
+<figure>
+<svg viewBox="0 0 520 96" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9"><defs><marker id="qapple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0f1e3d"/></marker></defs><text x="8" y="30" font-weight="800">check "apple"</text><text x="8" y="43" font-size="8">→ 1, 2, 6, 8</text><rect x="150" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="162.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="162.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">0</text>
+<rect x="176" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="188.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="188.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">1</text>
+<rect x="202" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="214.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="214.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">2</text>
+<rect x="228" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="240.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="240.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">3</text>
+<rect x="254" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="266.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="266.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">4</text>
+<rect x="280" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="292.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="292.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">5</text>
+<rect x="306" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="318.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="318.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">6</text>
+<rect x="332" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="344.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="344.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">7</text>
+<rect x="358" y="24" width="24" height="22" rx="3" fill="#e2f5ec" stroke="#146b45" stroke-width="1.6"/>
+<text x="370.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="370.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">8</text>
+<rect x="384" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="396.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="396.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">9</text><text x="188.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="214.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="318.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><text x="370.0" y="16" text-anchor="middle" font-size="10" font-weight="800" fill="#146b45">✓</text><rect x="130" y="62" width="298" height="28" rx="5" fill="#fdeeee" stroke="#a12b2b"/><text x="279" y="74" text-anchor="middle" font-size="8.4" font-weight="800" fill="#a12b2b">all 4 bits are 1 → "taken" (FALSE POSITIVE)</text><text x="279" y="85" text-anchor="middle" font-size="7.6" fill="#a12b2b">nobody owns apple: 1 and 6 came from john, 2 from piyush, 8 from both</text></svg>
+<figcaption><b>Fig 8.</b> The false positive: other items happened to set every one of apple's bits.</figcaption>
+</figure>
+
+<!-- ============ 9 ============ -->
+<h2><span class="num">9</span>Bucket size, collisions and tuning <span class="ts">16:27 – 18:42</span></h2>
+<p>Objection: "this is a useless data structure; after maybe 100 users every bit is 1 and no username is left". The answer: the example used only <b>10 buckets</b>. With so few buckets, <b>collisions</b> (different items landing on the same bits) are frequent. Take <b>1000 buckets</b> and the hash can return any index 0-999, so collisions drop and you can insert many more users. Increase the bucket size as your scale needs (the speaker suggests 500, 1000, 5000 …).</p>
+<p><b>Definition (read in the video, 17:54):</b> <span class="q">"A Bloom filter is a space-efficient probabilistic data structure that uses a bit array and multiple hash functions to test whether an element is a member of a set or not."</span> Two design rules from the video: the <b>hash function must be good</b> (spread values widely and evenly), and the <b>bucket size must be big enough</b>.</p>
+<figure>
+<svg viewBox="0 0 520 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9"><line x1="40" y1="15.0" x2="310" y2="15.0" stroke="#e5e9f0"/><text x="36" y="18.0" text-anchor="end" font-size="7.4" fill="#8a94a6">100%</text><line x1="40" y1="52.5" x2="310" y2="52.5" stroke="#e5e9f0"/><text x="36" y="55.5" text-anchor="end" font-size="7.4" fill="#8a94a6">10%</text><line x1="40" y1="90.0" x2="310" y2="90.0" stroke="#e5e9f0"/><text x="36" y="93.0" text-anchor="end" font-size="7.4" fill="#8a94a6">1%</text><line x1="40" y1="127.5" x2="310" y2="127.5" stroke="#e5e9f0"/><text x="36" y="130.5" text-anchor="end" font-size="7.4" fill="#8a94a6">0.1%</text><line x1="40" y1="165.0" x2="310" y2="165.0" stroke="#e5e9f0"/><text x="36" y="168.0" text-anchor="end" font-size="7.4" fill="#8a94a6">0.01%</text><line x1="40.0" y1="15" x2="40.0" y2="165" stroke="#f0f2f6"/><text x="40.0" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">2</text><line x1="78.57142857142857" y1="15" x2="78.57142857142857" y2="165" stroke="#f0f2f6"/><text x="78.57142857142857" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">4</text><line x1="117.14285714285714" y1="15" x2="117.14285714285714" y2="165" stroke="#f0f2f6"/><text x="117.14285714285714" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">6</text><line x1="155.71428571428572" y1="15" x2="155.71428571428572" y2="165" stroke="#f0f2f6"/><text x="155.71428571428572" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">8</text><line x1="194.28571428571428" y1="15" x2="194.28571428571428" y2="165" stroke="#f0f2f6"/><text x="194.28571428571428" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">10</text><line x1="232.85714285714286" y1="15" x2="232.85714285714286" y2="165" stroke="#f0f2f6"/><text x="232.85714285714286" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">12</text><line x1="271.42857142857144" y1="15" x2="271.42857142857144" y2="165" stroke="#f0f2f6"/><text x="271.42857142857144" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">14</text><line x1="310.0" y1="15" x2="310.0" y2="165" stroke="#f0f2f6"/><text x="310.0" y="176" text-anchor="middle" font-size="7.4" fill="#8a94a6">16</text>
+<polyline points="40.0,30.2 49.6,34.4 59.3,38.5 68.9,42.1 78.6,46.2 88.2,50.2 97.9,53.9 107.5,58.0 117.1,61.9 126.8,65.7 136.4,69.8 146.1,73.7 155.7,77.5 165.4,81.5 175.0,85.4 184.6,89.2 194.3,93.2 203.9,97.1 213.6,101.0 223.2,105.0 232.9,108.9 242.5,112.8 252.1,116.7 261.8,120.6 271.4,124.5 281.1,128.5 290.7,132.3 300.4,136.3 310.0,140.2" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="186.6" cy="90.0" r="3.5" fill="#146b45"/><text x="192.6" y="86.0" font-size="7.8" font-weight="700" fill="#146b45">9.6 bits, k=7 → 1%</text>
+<circle cx="279.1" cy="127.7" r="3.5" fill="#146b45"/><text x="273.1" y="139.7" text-anchor="end" font-size="7.8" font-weight="700" fill="#146b45">14.4 bits, k=10 → 0.1%</text>
+<text x="175" y="190" text-anchor="middle" font-size="7.8" fill="#3b4558">bits per stored item (m / n), with the best k</text>
+<text x="12" y="90" text-anchor="middle" font-size="7.8" fill="#3b4558" transform="rotate(-90 12 90)">false-positive rate</text>
+<rect x="330" y="14" width="184" height="152" rx="6" fill="#fff" stroke="#cfd8e6"/>
+<text x="422" y="30" text-anchor="middle" font-weight="800" fill="#0f1e3d">The video's toy filter</text>
+<text x="422" y="42" text-anchor="middle" font-size="7.6" fill="#8a94a6">m = 10 bits, k = 4</text>
+<text x="342" y="60" font-size="7.8">n = 1 user → ~1%</text>
+<text x="342" y="74" font-size="7.8">n = 2 users → ~9%</text>
+<text x="342" y="88" font-size="7.8">n = 3 users → ~24%</text>
+<text x="342" y="102" font-size="7.8">n = 5 users → ~56%</text>
+<text x="342" y="116" font-size="7.8">n = 8 users → ~85%</text>
+<text x="342" y="136" font-size="7.6" fill="#a12b2b">It fills up fast, as the video</text>
+<text x="342" y="147" font-size="7.6" fill="#a12b2b">warns: size m to the number of</text>
+<text x="342" y="158" font-size="7.6" fill="#a12b2b">items you expect, not to 1000.</text>
+</svg>
+<figcaption><b>Fig 9.</b> False-positive rate vs memory (blue curve, log scale) for a well-sized filter, and how fast the video's 10-bit toy fills up. <span class='added'>added</span> Computed from the standard formula.</figcaption>
+</figure>
+<div class="key"><span class="added">added</span> <b>The sizing math</b> (n = items, m = bits, k = hashes, p = false-positive rate):
+<ul style="margin:3pt 0 0">
+  <li><b>Error rate:</b> <code>p ≈ (1 − e<sup>−k·n/m</sup>)<sup>k</sup></code>. It rises as the filter fills.</li>
+  <li><b>Best number of hashes:</b> <code>k = (m/n) · ln 2</code> (≈ 0.7 × bits per item). More hashes is not always better: each one also sets more bits.</li>
+  <li><b>Bits needed:</b> <code>m = −n · ln p / (ln 2)²</code> ≈ <b>9.6 bits per item for 1%</b>, 14.4 for 0.1%. Each extra ~4.8 bits per item cuts the error 10×.</li>
+  <li><b>Worked example, 20M usernames:</b> p = 1% → m ≈ 192 million bits ≈ <b>24 MB</b>, k = 7. p = 0.1% → ≈ 36 MB, k = 10. Compare ~1-2 GB for a hash map.</li>
+</ul></div>
+<div class="warn"><b>Correction</b> <span class="added">added</span> "1000 buckets" or "5000" only works for a toy. The number of bits must <b>scale with the number of items</b> (about 10 bits per item for 1%). A 1000-bit filter holding 20 million usernames would have every bit set and call <b>every</b> name taken.</div>
+
+<!-- ============ 10 ============ -->
+<h2><span class="num">10</span>Growing the filter, and deleting <span class="ts">18:42 – 18:58</span></h2>
+<p>The video: as users increase, "you might have to create new buckets; you have to rearrange the existing bits".</p>
+<div class="warn"><b>Correction</b> <span class="added">added</span> You <b>can't</b> rearrange the bits of a Bloom filter: it doesn't store the items, and every index was computed <code>mod m</code>, so a bigger m needs the original keys. Real options: (1) <b>rebuild</b> a larger filter from the source of truth (scan the users table once, in the background, and swap); (2) a <b>Scalable Bloom filter</b>: when one filter reaches its planned capacity, add a new, larger one with a tighter error target; a check asks all of them (Redis's <code>BF.RESERVE … EXPANSION</code> works this way). Size for growth up front so this is rare.</div>
+<figure>
+<svg viewBox="0 0 520 104" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+<text x="8" y="30" font-weight="800">delete "piyush"?</text>
+<text x="8" y="43" font-size="8">clear 0, 2, 4, 8</text>
+<rect x="150" y="24" width="24" height="22" rx="3" fill="#fff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="162.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="162.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">0</text>
+<rect x="176" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="188.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="188.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">1</text>
+<rect x="202" y="24" width="24" height="22" rx="3" fill="#fff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="214.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="214.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">2</text>
+<rect x="228" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="240.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="240.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">3</text>
+<rect x="254" y="24" width="24" height="22" rx="3" fill="#fdeeee" stroke="#d64545" stroke-width="1.6"/>
+<text x="266.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="266.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">4</text>
+<rect x="280" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="292.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="292.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">5</text>
+<rect x="306" y="24" width="24" height="22" rx="3" fill="#dfe7f5" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="318.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#0f1e3d">1</text>
+<text x="318.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">6</text>
+<rect x="332" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="344.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="344.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">7</text>
+<rect x="358" y="24" width="24" height="22" rx="3" fill="#fdeeee" stroke="#d64545" stroke-width="1.6"/>
+<text x="370.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="370.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">8</text>
+<rect x="384" y="24" width="24" height="22" rx="3" fill="#ffffff" stroke="#9aa6bb" stroke-width="0.8"/>
+<text x="396.0" y="39.0" text-anchor="middle" font-weight="800" font-size="10" fill="#a3acbd">0</text>
+<text x="396.0" y="56" text-anchor="middle" font-size="7.5" fill="#8a94a6">9</text>
+<text x="266.0" y="16" text-anchor="middle" font-size="7.6" font-weight="800" fill="#a12b2b">john's</text>
+<text x="370.0" y="16" text-anchor="middle" font-size="7.6" font-weight="800" fill="#a12b2b">john's</text>
+<rect x="150" y="62" width="258" height="34" rx="5" fill="#fdeeee" stroke="#d64545"/>
+<text x="279" y="75" text-anchor="middle" font-size="8.2" font-weight="800" fill="#a12b2b">now "john" checks 1,4,6,8 → bit 4 is 0 → "not present"</text>
+<text x="279" y="88" text-anchor="middle" font-size="7.6" fill="#a12b2b">a false NEGATIVE: john's taken name would look free</text>
+<rect x="420" y="20" width="94" height="76" rx="6" fill="#e2f5ec" stroke="#146b45"/>
+<text x="467" y="36" text-anchor="middle" font-weight="800" fill="#146b45" font-size="8.2">Fix</text>
+<text x="467" y="50" text-anchor="middle" font-size="7.4">counting Bloom</text>
+<text x="467" y="60" text-anchor="middle" font-size="7.4">filter (counters,</text>
+<text x="467" y="70" text-anchor="middle" font-size="7.4">not bits), cuckoo</text>
+<text x="467" y="80" text-anchor="middle" font-size="7.4">filter, or rebuild</text>
+</svg>
+<figcaption><b>Fig 10.</b> Why a plain Bloom filter can't delete: clearing a shared bit breaks other items. <span class='added'>added</span></figcaption>
+</figure>
+<p><span class="added">added</span> A standard Bloom filter supports <b>add</b> and <b>check</b>, not <b>remove</b>. That matters for usernames: when someone changes or deletes their handle, the old name stays "maybe taken" until the next rebuild. For true deletes use a <b>counting Bloom filter</b> (small counters instead of bits, ~4× memory) or a <b>cuckoo filter</b>.</p>
+
+<!-- ============ 11 ============ -->
+<h2><span class="num">11</span>Sub-filters and multiple hash functions <span class="ts">18:58 – 19:15</span></h2>
+<p>"In reality you even have <b>sub-filters</b>": one Bloom filter and a second Bloom filter, and you treat a name as taken <b>only if it matches in both</b>. Or use <b>two hash functions</b>. Either way the chance of a collision goes down further.</p>
+<p class="small"><span class="added">added</span> Two independent filters combined with AND give an error of about <b>p₁ × p₂</b>, but they cost the memory of both; mathematically this is the same as one bigger filter with more hash functions, which the formulas in section 9 already optimize. "Multiple hash functions" is not an extra trick: it is the normal design (k ≈ 7 for 1%). A related real variant is the <b>partitioned</b> Bloom filter, where each hash gets its own slice of the bit array.</p>
+
+<!-- ============ 12 ============ -->
+<h2><span class="num">12</span>Where Bloom filters are used <span class="ts">19:15 – 20:01</span></h2>
+<p>Next time a big website tells you <b>instantly</b> whether a username is available, "understand that there's a Bloom filter going on". Examples from the video:</p>
+<div class="row top">
+  <div class="card"><span class="tag t-hs">From the video</span>
+    <ul class="small" style="margin:0">
+      <li><b>Username availability</b> at sign-up (Twitter/X, LinkedIn).</li>
+      <li><b>Chrome</b>: check whether a URL is <b>malicious</b> / flagged as spam.</li>
+      <li><b>Spam filters</b>.</li>
+      <li><b>Gmail</b>: checking whether an email address is available (the speaker's claim; Google hasn't published this).</li>
+    </ul></div>
+  <div class="card"><span class="tag t-pro">More real uses <span class="added">added</span></span>
+    <ul class="small" style="margin:0">
+      <li><b>Databases / LSM stores</b> (Cassandra, HBase, RocksDB, LevelDB, Bigtable): one filter per SSTable file, so a read skips files that can't hold the key, saving disk reads.</li>
+      <li><b>Chrome Safe Browsing</b> did use a Bloom filter of bad-URL hash prefixes early on; it later moved to a compressed prefix set.</li>
+      <li><b>CDNs</b> (Akamai): cache a page only on its 2nd request, using a filter to skip "one-hit wonders".</li>
+      <li><b>Recommendations</b> (e.g. Medium): don't show articles the user already read.</li>
+      <li><b>Redis</b>: <code>BF.ADD</code> / <code>BF.EXISTS</code> (RedisBloom, built into Redis Stack / Redis 8).</li>
+    </ul></div>
+</div>
+
+<!-- ============ 13 ============ -->
+<h2><span class="num">13</span>When to use one (and when not) <span class="ts">20:01 – 20:41</span></h2>
+<p>Bloom filters are usually used <b>only in high-scale systems</b>. With a modest number of users you don't need one: the <b>database is capable enough</b> to do that search. It pays off at the scale of Twitter or LinkedIn, where checking one username puts load on the whole database.</p>
+<table class="even">
+  <tr><th>Use a Bloom filter when <span class="added">added</span></th><th>Skip it when</th></tr>
+  <tr><td>The set is huge and most lookups are for items <b>not</b> in it</td><td>The set is small: an indexed DB query or a hash set is simpler</td></tr>
+  <tr><td>A rare false "yes" is acceptable, or cheap to double-check</td><td>A wrong "yes" is unacceptable and can't be verified</td></tr>
+  <tr><td>Memory or I/O is the constraint (cache, disk reads, network)</td><td>You need to list, count or delete the items</td></tr>
+  <tr><td>A source of truth exists to rebuild it from</td><td>Items are removed often (use a counting / cuckoo filter)</td></tr>
+</table>
+
+<!-- ============ 14 ============ -->
+<h2><span class="num">14</span>A minimal implementation <span class="added">added</span></h2>
+<p class="small">Not in the video; a sketch in JavaScript (the channel's language) to make the idea concrete. Sized with the formulas from section 9.</p>
+<pre><span class="k">class</span> BloomFilter {
+  constructor(n, p) {                          <span class="c">// expected items, target error rate</span>
+    this.m = Math.ceil(-n * Math.log(p) / Math.LN2 ** 2);   <span class="c">// bits</span>
+    this.k = Math.round((this.m / n) * Math.LN2);           <span class="c">// hash count</span>
+    this.bits = new Uint8Array(Math.ceil(this.m / 8));
+  }
+  #idx(s, i) {                                <span class="c">// double hashing: h1 + i*h2</span>
+    let h1 = 2166136261, h2 = 5381;            <span class="c">// FNV-1a and djb2</span>
+    for (const c of s) { h1 = Math.imul(h1 ^ c.charCodeAt(0), 16777619);
+                         h2 = (h2 * 33 + c.charCodeAt(0)) | 0; }
+    return ((h1 >>> 0) + i * ((h2 >>> 0) || 1)) % this.m;
+  }
+  add(s) {
+    for (let i = 0; i &lt; this.k; i++) { const b = this.#idx(s, i); this.bits[b >> 3] |= 1 &lt;&lt; (b &amp; 7); }
+  }
+  mightHave(s) {
+    for (let i = 0; i &lt; this.k; i++) { const b = this.#idx(s, i);
+      if (!(this.bits[b >> 3] &amp; (1 &lt;&lt; (b &amp; 7)))) <span class="k">return false</span>;   <span class="c">// a 0 bit: definitely not</span>
+    }
+    <span class="k">return true</span>;                                                <span class="c">// all 1: maybe</span>
+  }
+}
+<span class="c">// const bf = new BloomFilter(20_000_000, 0.01);  → m ≈ 192M bits (24 MB), k = 7</span>
+<span class="c">// Redis:  BF.RESERVE usernames 0.01 20000000   BF.ADD usernames piyush   BF.EXISTS usernames apple</span></pre>
+
+<!-- ============ 15 ============ -->
+<h2><span class="num">15</span>Quick revision: points to remember</h2>
+<ol class="num-list blue twocol">
+  <li>Problem: checking "username taken?" against a <b>20M-row</b> DB, 2-3 times per sign-up, overloads the database at scale.</li>
+  <li>Hash map: <b>O(1)</b> lookup but stores every key → <b>not space efficient</b>.</li>
+  <li><b>Bloom filter</b> = <b>bit array</b> ("buckets") + <b>k hash functions</b>; balances space and lookup time.</li>
+  <li><b>Add:</b> hash the item, set its k bits to 1. <b>Check:</b> hash again; <b>all 1 → maybe present</b>, <b>any 0 → definitely absent</b>.</li>
+  <li><b>No false negatives</b>; <b>false positives</b> are possible (the "apple" example).</li>
+  <li>Only use it if the system can <b>tolerate false positives</b>. Usernames: worst case a free name looks taken.</li>
+  <li><span class="added">added</span> Better: on "maybe", confirm with one DB query; keep the DB <b>unique constraint</b> as the final guard.</li>
+  <li>Small array → more <b>collisions</b> → filter fills up. Bigger array + good, well-spread hash → fewer.</li>
+  <li><span class="added">added</span> <code>m = −n·ln p / (ln 2)²</code>, <code>k = (m/n)·ln 2</code>: ~<b>9.6 bits/item for 1%</b>. 20M names ≈ <b>24 MB</b>.</li>
+  <li><span class="added">added</span> Can't resize in place or delete: rebuild from the DB, use a <b>scalable</b>, <b>counting</b> or <b>cuckoo</b> filter.</li>
+  <li>Uses: username checks, malicious-URL checks (Chrome), spam filters, <span class="added">added</span> DB/SSTable reads, CDN caching, Redis <code>BF.*</code>.</li>
+  <li>Use it only in <b>high-scale</b> systems; for a small user base the database is enough.</li>
+</ol>
+
+</body>
+</html>

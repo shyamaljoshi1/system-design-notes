@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-Party Video Calls: WebRTC, Mesh, MCU, SFU (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Multi-party video calls · Piyush Garg System Design playlist, video 11 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+</style>
+
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Video 11 · Lecture notes</div>
+  <h1>Multi-Party Video Calls: WebRTC P2P, Mesh, MCU and SFU</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 24:24</span><span>Made from the full transcript (Hinglish) · chapter times are mine (the description has none) · <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:42</b> Multi-conference apps</div>
+    <div><b>01:32</b> Peers and WebRTC P2P</div>
+    <div><b>04:03</b> Mesh P2P</div>
+    <div><b>07:25</b> Central server (MCU)</div>
+    <div><b>13:24</b> MCU definition</div>
+    <div><b>15:06</b> SFU</div>
+    <div><b>19:52</b> Why "selective"</div>
+    <div><b>21:26</b> mediasoup</div>
+    <div><b>23:39</b> Recap</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> two people can video-call <b>peer to peer</b> with <b>WebRTC</b> and no media server; for three or more, a <b>mesh</b> (everyone connects to everyone) quickly falls apart, an <b>MCU</b> (Multipoint Control Unit) server <b>mixes</b> all streams into one but burns CPU and adds lag, and an <b>SFU</b> (Selective Forwarding Unit) just <b>forwards each stream separately</b> to the others, so the server stays cheap and every client can mute, pin or resize tiles for itself. SFU is what Google Meet-style apps use, and <b>mediasoup</b> is an open-source SFU for Node.js.</div>
+
+<!-- ============ 1. MULTI-CONFERENCE ============ -->
+<h2><span class="num">1</span>What a multi-conference application is <span class="ts">00:42 – 01:32</span></h2>
+<ul>
+  <li>Apps like <b>Zoom</b> and <b>Google Meet</b>: one screen with tiles for user 1, user 2, user 3… all talking on a video call. "Multi" simply means <b>more than two</b> people in the same call.</li>
+  <li>Why it is hard to design: (1) it is <b>hard real-time</b>, because you are moving live <b>audio and video</b>; a late frame is useless. (2) There are several <b>architectural patterns</b> to choose from, each with a different cost. The video walks through them in the order they were invented: <b>P2P → Mesh → MCU → SFU</b>.</li>
+</ul>
+
+<!-- ============ 2. P2P ============ -->
+<h2><span class="num">2</span>Peers and WebRTC peer-to-peer <span class="ts">01:32 – 04:03</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Peer</b> = any participant in the call ("I am a peer, you are a peer"). Every WebRTC / video-calling text uses this word.</li>
+      <li>With exactly <b>two peers</b> you can use <b>WebRTC</b>, which gives a <b>peer-to-peer (P2P)</b> connection: the two browsers talk <b>directly</b>.</li>
+      <li>The media goes over <b>UDP</b> (User Datagram Protocol): faster than TCP for live media, and it allows the direct connection.</li>
+      <li>Each peer sends its <b>streams</b> (video is a stream, audio is a stream) to the other, and receives the other's streams back. That is a 1-to-1 video call.</li>
+      <li><b>Pro:</b> no media server in the path, so it is <b>almost free</b>: you only pay for your own internet bandwidth.</li>
+      <li><b>Con:</b> a P2P connection joins <b>only two</b> endpoints. WebRTC was built for "a direct connection with someone".</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="f1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c4fb0"/></marker>
+    <marker id="f1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6a3fb5"/></marker>
+  </defs>
+  <rect x="40" y="70" width="150" height="70" rx="9" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.5"/>
+  <circle cx="80" cy="96" r="9" fill="#2f6fdf"/><path d="M64 124 Q80 104 96 124 Z" fill="#2f6fdf"/>
+  <text x="140" y="100" font-size="11" font-weight="800" text-anchor="middle" fill="#1c4fb0">Peer 1</text>
+  <text x="140" y="116" font-size="8.5" text-anchor="middle">browser</text>
+  <rect x="530" y="70" width="150" height="70" rx="9" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.5"/>
+  <circle cx="570" cy="96" r="9" fill="#2f6fdf"/><path d="M554 124 Q570 104 586 124 Z" fill="#2f6fdf"/>
+  <text x="630" y="100" font-size="11" font-weight="800" text-anchor="middle" fill="#1c4fb0">Peer 2</text>
+  <text x="630" y="116" font-size="8.5" text-anchor="middle">browser</text>
+  <line x1="192" y1="96" x2="526" y2="96" stroke="#1c4fb0" stroke-width="2" marker-end="url(#f1a)"/>
+  <line x1="528" y1="116" x2="194" y2="116" stroke="#1c4fb0" stroke-width="2" marker-end="url(#f1a)"/>
+  <text x="360" y="90" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1c4fb0">audio + video streams of Peer 1</text>
+  <text x="360" y="131" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1c4fb0">audio + video streams of Peer 2</text>
+  <text x="360" y="148" font-size="8.5" text-anchor="middle" fill="#5b6578">direct, over UDP · no media server · cost = your own bandwidth</text>
+  <rect x="270" y="8" width="180" height="34" rx="7" fill="#f1ebfb" stroke="#6a3fb5" stroke-dasharray="4 3"/>
+  <text x="360" y="23" font-size="9" font-weight="800" text-anchor="middle" fill="#6a3fb5">Signaling server (added)</text>
+  <text x="360" y="35" font-size="7.8" text-anchor="middle" fill="#6a3fb5">swaps SDP offer/answer + ICE candidates</text>
+  <path d="M270 28 Q190 30 160 68" fill="none" stroke="#6a3fb5" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#f1b)"/>
+  <path d="M450 28 Q530 30 560 68" fill="none" stroke="#6a3fb5" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#f1b)"/>
+  <rect x="270" y="162" width="180" height="32" rx="7" fill="#f1ebfb" stroke="#6a3fb5" stroke-dasharray="4 3"/>
+  <text x="360" y="176" font-size="9" font-weight="800" text-anchor="middle" fill="#6a3fb5">STUN / TURN (added)</text>
+  <text x="360" y="188" font-size="7.8" text-anchor="middle" fill="#6a3fb5">find public address · relay if direct fails</text>
+</svg>
+<figcaption><b>Fig 1.</b> 1-to-1 call with WebRTC: media flows straight between the two peers. The purple dashed parts are not in the video but every real P2P call needs them to set up the connection.</figcaption>
+</figure>
+<div class="warn"><b>Corrections</b> <span class="added">added</span>
+<ul>
+  <li>WebRTC stands for <b>Web Real-Time Communication</b>, not "Web Real Time Connections".</li>
+  <li>"There is no server" is true only for the <b>media</b>. To start a call the peers still need a <b>signaling server</b> (your own WebSocket/HTTP service) to exchange the <b>SDP offer/answer</b> (codecs, formats) and <b>ICE candidates</b> (possible network addresses). They also use a <b>STUN</b> server to learn their public IP behind NAT, and, when the network blocks a direct path, a <b>TURN</b> server that <b>relays</b> all the media. So P2P is "almost free", not free: TURN relays carry real bandwidth bills.</li>
+  <li>WebRTC media is always <b>encrypted</b> (DTLS-SRTP). It prefers UDP but can fall back to TCP/TLS through TURN.</li>
+</ul></div>
+
+<!-- ============ 3. MESH ============ -->
+<h2><span class="num">3</span>Mesh P2P: everyone connects to everyone <span class="ts">04:03 – 07:25</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>A third peer wants to join, but a P2P link only joins two. Keeping WebRTC P2P, the answer is a <b>mesh</b>: <b>every peer opens a direct connection with every other peer</b>.</li>
+      <li>With 3 peers: P1–P2, P1–P3, P2–P3. It <b>works perfectly fine</b> for small calls.</li>
+      <li>When a <b>4th peer</b> joins, it must connect to everyone, and everyone must connect to it, so the number of links jumps.</li>
+      <li>Problems the video lists:
+        <ul>
+          <li><b>Not scalable</b>: with 10–12 people there are "so many" connections; one peer with 12 others must keep 11–12 links.</li>
+          <li><b>Not fault tolerant</b>: too much load on each peer, it <b>crashes often</b>.</li>
+          <li><b>Very hard to debug</b>.</li>
+        </ul></li>
+      <li>The industry soon concluded: P2P for two people is fine, but for many people (Meet, Zoom scale) mesh is not a scalable solution.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex: 0 0 44%;">
+<svg viewBox="0 0 330 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <g stroke="#1c4fb0" stroke-width="1.6">
+    <line x1="60" y1="45" x2="180" y2="45"/><line x1="60" y1="45" x2="60" y2="150"/><line x1="60" y1="45" x2="180" y2="150"/>
+    <line x1="180" y1="45" x2="180" y2="150"/><line x1="180" y1="45" x2="60" y2="150"/><line x1="60" y1="150" x2="180" y2="150"/>
+  </g>
+  <g font-size="10" font-weight="800" text-anchor="middle" fill="#fff">
+    <circle cx="60" cy="45" r="18" fill="#2f6fdf"/><text x="60" y="49">P1</text>
+    <circle cx="180" cy="45" r="18" fill="#2f6fdf"/><text x="180" y="49">P2</text>
+    <circle cx="60" cy="150" r="18" fill="#2f6fdf"/><text x="60" y="154">P3</text>
+    <circle cx="180" cy="150" r="18" fill="#d64545"/><text x="180" y="154">P4</text>
+  </g>
+  <text x="120" y="190" font-size="8.5" text-anchor="middle" fill="#a12b2b" font-weight="700">new P4 adds 3 links</text>
+  <text x="120" y="204" font-size="8.5" text-anchor="middle">4 peers → 6 links</text>
+  <text x="120" y="218" font-size="8" text-anchor="middle" fill="#5b6578">links = N(N−1)/2 (added)</text>
+  <g font-size="8" fill="#1d2433">
+    <text x="232" y="22" font-weight="800">N → links</text>
+    <rect x="232" y="30" width="6" height="10" fill="#2f6fdf"/><text x="244" y="39">2 → 1</text>
+    <rect x="232" y="46" width="14" height="10" fill="#2f6fdf"/><text x="252" y="55">3 → 3</text>
+    <rect x="232" y="62" width="22" height="10" fill="#2f6fdf"/><text x="258" y="71">4 → 6</text>
+    <rect x="232" y="78" width="40" height="10" fill="#c88a00"/><text x="276" y="87">6 → 15</text>
+    <rect x="232" y="94" width="60" height="10" fill="#d64545"/><text x="296" y="103">10 → 45</text>
+    <rect x="232" y="110" width="80" height="10" fill="#d64545"/><text x="232" y="132">12 → 66</text>
+  </g>
+</svg>
+    <figcaption><b>Fig 2.</b> A 4-peer mesh. Total links grow as N(N−1)/2, and each peer uploads its stream N−1 times.</figcaption>
+  </figure>
+</div>
+<div class="warn"><b>Correction and the real bottleneck</b> <span class="added">added</span>
+<ul>
+  <li>Adding a peer does <b>not</b> re-establish the existing connections: the old links stay up and only the <b>N−1 new links</b> to the newcomer are opened. The problem is still real, because the work per peer keeps growing.</li>
+  <li>The true limit is each peer's <b>upload bandwidth and CPU</b>: a peer sends its own video <b>N−1 times</b>. Rough example: at ~1.5 Mbps per 720p stream, a 12-person mesh needs ~16.5 Mbps of upload per person, more than most home or mobile links. In practice mesh is used only for about <b>2–4 people</b>.</li>
+</ul></div>
+<!-- ============ 4. MCU ============ -->
+<h2><span class="num">4</span>Add a central server that mixes: the MCU <span class="ts">07:25 – 13:24</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Fix for the mesh: put a <b>server in the middle</b> as a central place. The video first calls it a "forwarding unit" with a fixed address such as <code>forwardingunit.piyush.xyz</code>.</li>
+      <li>Key trick: WebRTC only allows <b>peer-to-peer</b>, and that is fine, because the <b>server can be the other peer</b>. Each client makes a WebRTC P2P connection <b>with the server</b>, and the server is big enough to hold many such connections.</li>
+      <li>So every client opens <b>only one connection</b> (in the mesh it opened N−1).</li>
+      <li>Every peer sends <b>its own audio + video</b> up to the server.</li>
+      <li>The server <b>mixes</b> all incoming streams into <b>one combined stream</b> (one video with all participants' tiles, one mixed audio) and sends that single stream back to every peer on the same connection.</li>
+      <li>Result: each peer sends 1 stream and receives 1 stream.</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 720 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c4fb0"/></marker>
+    <marker id="f3o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c26b00"/></marker>
+  </defs>
+  <text x="70" y="16" font-size="9" font-weight="800" text-anchor="middle" fill="#1c4fb0">peers send</text>
+  <g font-size="10" font-weight="800" text-anchor="middle">
+    <rect x="30" y="28" width="80" height="34" rx="6" fill="#eef4ff" stroke="#2f6fdf"/><text x="70" y="49" fill="#1c4fb0">P1</text>
+    <rect x="30" y="74" width="80" height="34" rx="6" fill="#eef4ff" stroke="#2f6fdf"/><text x="70" y="95" fill="#1c4fb0">P2</text>
+    <rect x="30" y="120" width="80" height="34" rx="6" fill="#eef4ff" stroke="#2f6fdf"/><text x="70" y="141" fill="#1c4fb0">P3</text>
+    <rect x="30" y="166" width="80" height="34" rx="6" fill="#eef4ff" stroke="#2f6fdf"/><text x="70" y="187" fill="#1c4fb0">P4</text>
+  </g>
+  <g stroke="#1c4fb0" stroke-width="1.6">
+    <line x1="110" y1="45" x2="238" y2="100" marker-end="url(#f3a)"/><line x1="110" y1="91" x2="238" y2="108" marker-end="url(#f3a)"/>
+    <line x1="110" y1="137" x2="238" y2="122" marker-end="url(#f3a)"/><line x1="110" y1="183" x2="238" y2="130" marker-end="url(#f3a)"/>
+  </g>
+  <text x="170" y="220" font-size="8.5" text-anchor="middle" fill="#1c4fb0">1 stream up each</text>
+  <rect x="240" y="50" width="240" height="130" rx="10" fill="#fff4e5" stroke="#c26b00" stroke-width="1.8"/>
+  <text x="360" y="70" font-size="11" font-weight="800" text-anchor="middle" fill="#8a4a00">MCU server</text>
+  <text x="360" y="84" font-size="8" text-anchor="middle" fill="#8a4a00">Multipoint Control Unit</text>
+  <g font-size="8.5" font-weight="700" text-anchor="middle">
+    <rect x="254" y="96" width="62" height="30" rx="5" fill="#fff" stroke="#c26b00"/><text x="285" y="115">decode</text>
+    <rect x="329" y="96" width="62" height="30" rx="5" fill="#fff" stroke="#c26b00"/><text x="360" y="110">mix /</text><text x="360" y="121">compose</text>
+    <rect x="404" y="96" width="62" height="30" rx="5" fill="#fff" stroke="#c26b00"/><text x="435" y="115">re-encode</text>
+  </g>
+  <line x1="316" y1="111" x2="327" y2="111" stroke="#c26b00" stroke-width="1.4" marker-end="url(#f3o)"/>
+  <line x1="391" y1="111" x2="402" y2="111" stroke="#c26b00" stroke-width="1.4" marker-end="url(#f3o)"/>
+  <text x="360" y="148" font-size="8.5" text-anchor="middle" fill="#a12b2b" font-weight="700">heavy CPU, in real time → lag + cost</text>
+  <text x="360" y="164" font-size="7.8" text-anchor="middle" fill="#6a3fb5">(decode/encode steps: added detail)</text>
+  <g stroke="#c26b00" stroke-width="1.8">
+    <line x1="480" y1="100" x2="598" y2="45" marker-end="url(#f3o)"/><line x1="480" y1="108" x2="598" y2="91" marker-end="url(#f3o)"/>
+    <line x1="480" y1="122" x2="598" y2="137" marker-end="url(#f3o)"/><line x1="480" y1="130" x2="598" y2="183" marker-end="url(#f3o)"/>
+  </g>
+  <text x="540" y="220" font-size="8.5" text-anchor="middle" fill="#c26b00">1 mixed stream down each</text>
+  <text x="650" y="16" font-size="9" font-weight="800" text-anchor="middle" fill="#c26b00">peers receive</text>
+  <g>
+    <rect x="600" y="28" width="100" height="34" rx="6" fill="#fff" stroke="#c26b00"/>
+    <rect x="600" y="74" width="100" height="34" rx="6" fill="#fff" stroke="#c26b00"/>
+    <rect x="600" y="120" width="100" height="34" rx="6" fill="#fff" stroke="#c26b00"/>
+    <rect x="600" y="166" width="100" height="34" rx="6" fill="#fff" stroke="#c26b00"/>
+  </g>
+  <g font-size="8.5" font-weight="800" fill="#8a4a00">
+    <text x="606" y="49">P1</text><text x="606" y="95">P2</text><text x="606" y="141">P3</text><text x="606" y="187">P4</text>
+  </g>
+  <g fill="#f3c27a" stroke="#c26b00" stroke-width="0.6">
+    <rect x="636" y="32" width="26" height="12"/><rect x="662" y="32" width="26" height="12"/><rect x="636" y="44" width="26" height="12"/><rect x="662" y="44" width="26" height="12"/>
+    <rect x="636" y="78" width="26" height="12"/><rect x="662" y="78" width="26" height="12"/><rect x="636" y="90" width="26" height="12"/><rect x="662" y="90" width="26" height="12"/>
+    <rect x="636" y="124" width="26" height="12"/><rect x="662" y="124" width="26" height="12"/><rect x="636" y="136" width="26" height="12"/><rect x="662" y="136" width="26" height="12"/>
+    <rect x="636" y="170" width="26" height="12"/><rect x="662" y="170" width="26" height="12"/><rect x="636" y="182" width="26" height="12"/><rect x="662" y="182" width="26" height="12"/>
+  </g>
+</svg>
+<figcaption><b>Fig 3.</b> MCU: everyone uploads one stream, the server combines them into one 2×2 picture (and one mixed audio), and everyone downloads that same baked-in picture.</figcaption>
+</figure>
+<div class="row top">
+  <div class="card">
+    <h3>The problem the video points out</h3>
+    <ul>
+      <li>Taking many streams in is easy. <b>Combining them into one stream in real time</b>, on the go, is a <b>very CPU-intensive</b> task.</li>
+      <li>So there is a <b>small lag</b>, and <b>server cost rises a lot</b>. It works, but it is expensive.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Real-life example from the video</h3>
+    <ul>
+      <li>When Piyush, Hitesh sir, Manu Paul and Anirudh do a <b>YouTube live stream</b> together, all four connect to one server, and what you watch is <b>one combined stream</b>. You can't pull one guest out of it. That is exactly an MCU.</li>
+    </ul>
+  </div>
+</div>
+<div class="key"><b>Naming</b> <span class="added">added</span>: the video calls this server a "forwarding unit" at first, but a box that <b>mixes</b> streams is an <b>MCU</b>; "forwarding unit" is the name for a box that only <b>forwards</b> (the SFU in section 6). The video uses the right name, MCU, from 13:09.</div>
+
+<!-- ============ 5. MCU DEFINITION ============ -->
+<h2><span class="num">5</span>MCU by the book <span class="ts">13:24 – 15:06</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Piyush reads a definition on screen: "A WebRTC <b>MCU</b> is a communication server that helps enable real-time communication (RTC) between devices and applications. It stands for <b>Multipoint Control Unit</b> and allows multi-party communication by <b>integrating various audio and video signals into a single stream</b>."</li>
+      <li>MCUs are commonly used in <b>VoIP</b> and video-conferencing applications.</li>
+      <li>Contrast: in <b>P2P</b> each party sends and receives media <b>directly</b> to and from the other party; in an <b>MCU</b> a <b>single server combines</b> everything into one stream.</li>
+      <li>Verdict in the video: it <b>consumes a lot of CPU</b>, adds <b>lag</b>, and is "not at all a good solution" for large calls. Next comes the SFU.</li>
+    </ul>
+  </div>
+  <div class="card" style="flex: 0 0 40%;">
+    <h3>What the video leaves out <span class="added">added</span></h3>
+    <ul>
+      <li>Full form slip: at 14:48 it says "multipoint <i>conferencing</i> unit"; the standard term (from H.323 video conferencing) is <b>Multipoint Control Unit</b>.</li>
+      <li>"The server's whole bandwidth gets used up" is the wrong cost: an MCU sends each client <b>only one stream</b>, so it uses <b>less</b> bandwidth than an SFU. Its cost is <b>CPU</b> (decode N streams, build the layout, re-encode, often a separate mix per person so you don't hear your own voice) and the added <b>latency</b>.</li>
+      <li>Where MCUs still win: <b>weak devices or slow networks</b> (only one stream to download and decode), connecting old <b>SIP/H.323 room systems</b>, and producing <b>one composite</b> for recording or live broadcast.</li>
+    </ul>
+  </div>
+</div>
+<!-- ============ 6. SFU ============ -->
+<h2><span class="num">6</span>SFU: forward the raw streams, don't mix <span class="ts">15:06 – 19:52</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Again there is <b>one server</b>, say <code>sfu.piyush.xyz</code>. This is the design used in <b>Google Meet, Zoom</b> and "everywhere".</li>
+      <li>Step 1 is the same as MCU: every peer sends <b>its own stream</b> to the server ("here, take my stream"). This leg is <b>one-way</b>.</li>
+      <li>Step 2 is different: the server <b>does not combine</b> the streams (that was the MCU's job). With 4 peers it holds 4 streams and simply <b>forwards the raw streams</b>, <b>kept separate and labelled</b>: "this is peer 2's, this is peer 3's, this is peer 4's".</li>
+      <li>So each peer <b>sends 1</b> stream and <b>receives N−1 separate</b> streams: P1 gets 2, 3, 4; P2 gets 1, 3, 4; P3 gets 1, 2, 4; P4 gets 1, 2, 3.</li>
+      <li><b>Benefit 1 — cheap server:</b> no mixing means no heavy CPU. The SFU is a <b>pass-through</b>, "a tunnel, a pipe": stream in, stream out to everyone, no processing.</li>
+      <li><b>Benefit 2 — client control:</b> because each peer's stream arrives separately, the <b>client decides</b> how to render it: consume it or not, keep it aside, <b>pin</b> it, enlarge it.</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 720 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="f4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c4fb0"/></marker>
+    <marker id="f4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker>
+  </defs>
+  <text x="70" y="16" font-size="9" font-weight="800" text-anchor="middle" fill="#1c4fb0">peers send</text>
+  <g font-size="10" font-weight="800" text-anchor="middle">
+    <rect x="30" y="28" width="80" height="34" rx="6" fill="#2f6fdf"/><text x="70" y="49" fill="#fff">P1</text>
+    <rect x="30" y="74" width="80" height="34" rx="6" fill="#d64545"/><text x="70" y="95" fill="#fff">P2</text>
+    <rect x="30" y="120" width="80" height="34" rx="6" fill="#146b45"/><text x="70" y="141" fill="#fff">P3</text>
+    <rect x="30" y="166" width="80" height="34" rx="6" fill="#c88a00"/><text x="70" y="187" fill="#fff">P4</text>
+  </g>
+  <g stroke-width="1.6">
+    <line x1="110" y1="45" x2="248" y2="100" stroke="#2f6fdf" marker-end="url(#f4a)"/><line x1="110" y1="91" x2="248" y2="108" stroke="#d64545" marker-end="url(#f4a)"/>
+    <line x1="110" y1="137" x2="248" y2="122" stroke="#146b45" marker-end="url(#f4a)"/><line x1="110" y1="183" x2="248" y2="130" stroke="#c88a00" marker-end="url(#f4a)"/>
+  </g>
+  <text x="175" y="220" font-size="8.5" text-anchor="middle" fill="#1c4fb0">1 stream up each</text>
+  <rect x="250" y="60" width="220" height="110" rx="10" fill="#e2f5ec" stroke="#146b45" stroke-width="1.8"/>
+  <text x="360" y="82" font-size="11" font-weight="800" text-anchor="middle" fill="#146b45">SFU server</text>
+  <text x="360" y="96" font-size="8" text-anchor="middle" fill="#146b45">Selective Forwarding Unit</text>
+  <g stroke-width="1.4" fill="none">
+    <path d="M268 116 H452" stroke="#2f6fdf"/><path d="M268 122 H452" stroke="#d64545"/><path d="M268 128 H452" stroke="#146b45"/><path d="M268 134 H452" stroke="#c88a00"/>
+  </g>
+  <text x="360" y="155" font-size="8.5" text-anchor="middle" font-weight="700">no decode, no mixing: just route</text>
+  <g stroke="#146b45" stroke-width="2.2">
+    <line x1="470" y1="100" x2="568" y2="45" marker-end="url(#f4g)"/><line x1="470" y1="108" x2="568" y2="91" marker-end="url(#f4g)"/>
+    <line x1="470" y1="122" x2="568" y2="137" marker-end="url(#f4g)"/><line x1="470" y1="130" x2="568" y2="183" marker-end="url(#f4g)"/>
+  </g>
+  <text x="520" y="220" font-size="8.5" text-anchor="middle" fill="#146b45">N−1 separate streams down each</text>
+  <text x="640" y="16" font-size="9" font-weight="800" text-anchor="middle" fill="#146b45">peers receive</text>
+  <g font-size="8.5" font-weight="800" fill="#1d2433">
+    <rect x="570" y="28" width="140" height="34" rx="6" fill="#fff" stroke="#146b45"/><text x="577" y="49">P1</text>
+    <rect x="570" y="74" width="140" height="34" rx="6" fill="#fff" stroke="#146b45"/><text x="577" y="95">P2</text>
+    <rect x="570" y="120" width="140" height="34" rx="6" fill="#fff" stroke="#146b45"/><text x="577" y="141">P3</text>
+    <rect x="570" y="166" width="140" height="34" rx="6" fill="#fff" stroke="#146b45"/><text x="577" y="187">P4</text>
+  </g>
+  <g font-size="8" font-weight="800" text-anchor="middle" fill="#fff">
+    <rect x="598" y="33" width="34" height="24" rx="3" fill="#d64545"/><text x="615" y="48">2</text><rect x="636" y="33" width="34" height="24" rx="3" fill="#146b45"/><text x="653" y="48">3</text><rect x="674" y="33" width="32" height="24" rx="3" fill="#c88a00"/><text x="690" y="48">4</text>
+    <rect x="598" y="79" width="34" height="24" rx="3" fill="#2f6fdf"/><text x="615" y="94">1</text><rect x="636" y="79" width="34" height="24" rx="3" fill="#146b45"/><text x="653" y="94">3</text><rect x="674" y="79" width="32" height="24" rx="3" fill="#c88a00"/><text x="690" y="94">4</text>
+    <rect x="598" y="125" width="34" height="24" rx="3" fill="#2f6fdf"/><text x="615" y="140">1</text><rect x="636" y="125" width="34" height="24" rx="3" fill="#d64545"/><text x="653" y="140">2</text><rect x="674" y="125" width="32" height="24" rx="3" fill="#c88a00"/><text x="690" y="140">4</text>
+    <rect x="598" y="171" width="34" height="24" rx="3" fill="#2f6fdf"/><text x="615" y="186">1</text><rect x="636" y="171" width="34" height="24" rx="3" fill="#d64545"/><text x="653" y="186">2</text><rect x="674" y="171" width="32" height="24" rx="3" fill="#146b45"/><text x="690" y="186">3</text>
+  </g>
+</svg>
+<figcaption><b>Fig 4.</b> SFU: each peer uploads one stream; the server copies the packets of every stream to the other peers as separate tracks. Colours show whose stream is whose.</figcaption>
+</figure>
+<p>The video's example of why separate streams matter: in a call, <b>P1 doesn't want to hear P3</b>, and <b>P1 wants to see P4 full screen</b>.</p>
+<figure>
+<svg viewBox="0 0 720 175" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <rect x="10" y="8" width="340" height="160" rx="8" fill="#fff4e5" stroke="#c26b00"/>
+  <text x="180" y="26" font-size="10.5" font-weight="800" text-anchor="middle" fill="#8a4a00">MCU: P1 receives ONE mixed picture</text>
+  <rect x="60" y="36" width="240" height="96" fill="#f3c27a" stroke="#c26b00"/>
+  <line x1="180" y1="36" x2="180" y2="132" stroke="#c26b00"/><line x1="60" y1="84" x2="300" y2="84" stroke="#c26b00"/>
+  <g font-size="10" font-weight="800" text-anchor="middle" fill="#8a4a00">
+    <text x="120" y="64">P1</text><text x="240" y="64">P2</text><text x="120" y="112">P3</text><text x="240" y="112">P4</text>
+  </g>
+  <text x="180" y="148" font-size="8.5" text-anchor="middle" fill="#a12b2b" font-weight="700">✗ can't mute only P3 for myself (audio is pre-mixed)</text>
+  <text x="180" y="161" font-size="8.5" text-anchor="middle" fill="#a12b2b" font-weight="700">✗ can't enlarge P4; mute at server = muted for all</text>
+  <rect x="370" y="8" width="340" height="160" rx="8" fill="#e2f5ec" stroke="#146b45"/>
+  <text x="540" y="26" font-size="10.5" font-weight="800" text-anchor="middle" fill="#146b45">SFU: P1 receives separate tracks</text>
+  <rect x="390" y="36" width="190" height="96" rx="3" fill="#c88a00"/>
+  <text x="485" y="80" font-size="12" font-weight="800" text-anchor="middle" fill="#fff">P4 (pinned)</text>
+  <text x="485" y="96" font-size="8" text-anchor="middle" fill="#fff">rendered large, just for me</text>
+  <rect x="590" y="36" width="100" height="44" rx="3" fill="#d64545"/><text x="640" y="62" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">P2</text>
+  <rect x="590" y="88" width="100" height="44" rx="3" fill="#9aa4b5"/><text x="640" y="108" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">P3</text>
+  <text x="640" y="122" font-size="7.8" text-anchor="middle" fill="#fff">ignored / muted</text>
+  <line x1="594" y1="128" x2="686" y2="92" stroke="#a12b2b" stroke-width="2"/>
+  <text x="540" y="148" font-size="8.5" text-anchor="middle" fill="#146b45" font-weight="700">✓ stop consuming P3 → only P2, P4 left</text>
+  <text x="540" y="161" font-size="8.5" text-anchor="middle" fill="#146b45" font-weight="700">✓ resize/pin any tile, like Google Meet</text>
+</svg>
+<figcaption><b>Fig 5.</b> With an MCU everything is baked into one picture and one audio mix, so only the server can mute someone, for everybody. With an SFU each client can ignore, mute, pin or resize any participant's tile for itself.</figcaption>
+</figure>
+
+<!-- ============ 7. SELECTIVE ============ -->
+<h2><span class="num">7</span>Why it's called a "selective" forwarding unit <span class="ts">19:52 – 21:26</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Forwarding unit:</b> it takes a stream and forwards it to everyone.</li>
+      <li><b>Selective:</b> you can <b>select which streams you want to consume</b>. The server may have 1,000 streams coming in; which ones get forwarded to you and rendered is decided per receiver.</li>
+      <li>Definition read in the video: "An SFU <b>receives media from each party</b> in a conference call, <b>decides which streams should be forwarded</b> to other parties, and then forwards them."</li>
+      <li>"Decides" how? Example: you are in one Google Meet and Piyush is in another. None of your meeting's content should reach his meeting. The SFU knows <b>which meeting each peer belongs to</b> and which streams that peer needs.</li>
+      <li>SFU is what is <b>actually used in production</b> today.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex: 0 0 47%;">
+<svg viewBox="0 0 340 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs><marker id="f6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker></defs>
+  <rect x="110" y="8" width="120" height="194" rx="9" fill="#e2f5ec" stroke="#146b45" stroke-width="1.5"/>
+  <text x="170" y="24" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">SFU</text>
+  <rect x="120" y="32" width="100" height="60" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="170" y="48" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">Room A</text>
+  <text x="170" y="62" font-size="7.5" text-anchor="middle">your meeting</text>
+  <rect x="120" y="100" width="100" height="40" rx="6" fill="#fff" stroke="#d64545"/><text x="170" y="117" font-size="8.5" font-weight="800" text-anchor="middle" fill="#a12b2b">Room B</text>
+  <text x="170" y="130" font-size="7.5" text-anchor="middle">Piyush's meeting</text>
+  <text x="170" y="156" font-size="7.6" text-anchor="middle" fill="#146b45" font-weight="700">streams never cross rooms</text>
+  <text x="170" y="174" font-size="7.4" text-anchor="middle" fill="#6a3fb5" font-weight="700">per receiver (added):</text>
+  <text x="170" y="186" font-size="7.4" text-anchor="middle" fill="#6a3fb5">which tracks · which quality</text>
+  <rect x="4" y="34" width="84" height="56" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+  <text x="46" y="48" font-size="8" font-weight="800" text-anchor="middle" fill="#1c4fb0">sender P4</text>
+  <text x="46" y="61" font-size="7.4" text-anchor="middle">uploads 3 layers</text>
+  <text x="46" y="73" font-size="7.4" text-anchor="middle">720p · 360p · 180p</text>
+  <text x="46" y="85" font-size="7" text-anchor="middle" fill="#6a3fb5">simulcast (added)</text>
+  <line x1="88" y1="56" x2="118" y2="56" stroke="#2f6fdf" stroke-width="2.4"/><line x1="88" y1="62" x2="118" y2="62" stroke="#2f6fdf" stroke-width="1.6"/><line x1="88" y1="68" x2="118" y2="68" stroke="#2f6fdf" stroke-width="0.9"/>
+  <rect x="250" y="30" width="86" height="30" rx="6" fill="#fff" stroke="#146b45"/><text x="293" y="44" font-size="8" font-weight="800" text-anchor="middle">P1 pinned P4</text><text x="293" y="55" font-size="7.4" text-anchor="middle">gets 720p</text>
+  <rect x="250" y="66" width="86" height="30" rx="6" fill="#fff" stroke="#146b45"/><text x="293" y="80" font-size="8" font-weight="800" text-anchor="middle">P2 grid tile</text><text x="293" y="91" font-size="7.4" text-anchor="middle">gets 180p</text>
+  <line x1="220" y1="50" x2="248" y2="45" stroke="#146b45" stroke-width="2.4" marker-end="url(#f6a)"/>
+  <line x1="220" y1="72" x2="248" y2="80" stroke="#146b45" stroke-width="0.9" marker-end="url(#f6a)"/>
+  <rect x="250" y="108" width="86" height="30" rx="6" fill="#fff" stroke="#d64545"/><text x="293" y="126" font-size="8" font-weight="800" text-anchor="middle">Piyush</text>
+  <line x1="220" y1="120" x2="248" y2="122" stroke="#d64545" stroke-width="1.6" marker-end="url(#f6a)"/>
+</svg>
+    <figcaption><b>Fig 6.</b> "Selective": the SFU picks, per receiver, which streams to send (only that room's) and, in real systems, which quality layer.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>What "selective" means in real SFUs</b> <span class="added">added</span>: besides room isolation, the SFU picks per receiver <b>which participants</b> to forward (often only the <b>last-N active speakers</b> or the visible tiles) and <b>which quality</b>. With <b>simulcast</b> the sender uploads the same video at 2–3 resolutions and the SFU forwards the big one to whoever pinned that person and the small one to grid thumbnails or weak networks (<b>SVC</b> does the same with layers inside one stream). It also reacts to each receiver's bandwidth estimate. This keeps the N−1 download from exploding in big calls.</div>
+
+<!-- ============ 8. MEDIASOUP ============ -->
+<h2><span class="num">8</span>Build your own SFU: mediasoup <span class="ts">21:26 – 23:39</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>mediasoup</b> is a very good <b>open-source</b> library: a <b>low-level SFU</b> you can embed in your own <b>Node.js</b> server <span class="src">description</span>. Working with it is <b>not easy</b>.</li>
+      <li>Piyush has used it for about <b>five to six years</b>. He shows a 2021 GitHub issue of his (install taking forever) that the maintainers closed bluntly because he had <b>deleted the issue template</b>: "open source doesn't work like this, please contribute and avoid demanding free work". Lesson: fill in the template with your OS and versions.</li>
+      <li>He praises its <b>architecture</b> and docs: the <b>v3 design</b> page shows how a <b>worker</b>, a <b>transport</b> and <b>routers</b> fit together.</li>
+      <li>He has been coding a full SFU with mediasoup and offers a dedicated video on it.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex: 0 0 47%;">
+<svg viewBox="0 0 340 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <rect x="6" y="6" width="328" height="188" rx="9" fill="#eef4ff" stroke="#2f6fdf"/>
+  <text x="16" y="22" font-size="9" font-weight="800" fill="#1c4fb0">Your Node.js app (signaling is yours)</text>
+  <rect x="16" y="30" width="308" height="156" rx="8" fill="#fff8e6" stroke="#c88a00"/>
+  <text x="26" y="45" font-size="8.5" font-weight="800" fill="#8a5a00">Worker</text>
+  <text x="68" y="45" font-size="7.4" fill="#8a5a00">C++ media process, ~1 per CPU core</text>
+  <rect x="26" y="52" width="288" height="126" rx="7" fill="#e2f5ec" stroke="#146b45"/>
+  <text x="36" y="66" font-size="8.5" font-weight="800" fill="#146b45">Router</text>
+  <text x="74" y="66" font-size="7.4" fill="#146b45">≈ one room / meeting</text>
+  <g font-size="7.6" text-anchor="middle">
+    <rect x="36" y="74" width="128" height="96" rx="6" fill="#fff" stroke="#146b45"/>
+    <text x="100" y="87" font-weight="800">WebRtcTransport (P1)</text>
+    <rect x="44" y="94" width="112" height="30" rx="4" fill="#2f6fdf"/><text x="100" y="107" fill="#fff" font-weight="800">Producer</text><text x="100" y="118" fill="#fff">P1's cam / mic going in</text>
+    <rect x="44" y="130" width="112" height="32" rx="4" fill="#146b45"/><text x="100" y="143" fill="#fff" font-weight="800">Consumers</text><text x="100" y="155" fill="#fff">P2, P3 … tracks going out</text>
+    <rect x="176" y="74" width="128" height="96" rx="6" fill="#fff" stroke="#146b45"/>
+    <text x="240" y="87" font-weight="800">WebRtcTransport (P2)</text>
+    <rect x="184" y="94" width="112" height="30" rx="4" fill="#d64545"/><text x="240" y="107" fill="#fff" font-weight="800">Producer</text><text x="240" y="118" fill="#fff">P2's cam / mic going in</text>
+    <rect x="184" y="130" width="112" height="32" rx="4" fill="#146b45"/><text x="240" y="143" fill="#fff" font-weight="800">Consumers</text><text x="240" y="155" fill="#fff">P1, P3 … tracks going out</text>
+  </g>
+</svg>
+    <figcaption><b>Fig 7.</b> <span class="added">added</span> mediasoup v3's building blocks, from its docs: Worker → Router → Transports → Producers / Consumers.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>mediasoup in one paragraph</b> <span class="added">added</span>: the Node.js API controls <b>Workers</b> (C++ subprocesses that move the media). A <b>Router</b> inside a worker holds the producers and consumers that exchange media, so it maps well to a room. Each client gets a <b>WebRtcTransport</b> (often one for sending, one for receiving). Media a client sends is a <b>Producer</b>; each copy forwarded to another client is a <b>Consumer</b>. Routers on different workers or hosts can be linked with <b>PipeTransports</b> to grow beyond one CPU core. mediasoup does <b>no signaling</b>: you exchange its parameters over your own WebSocket, and browsers use <code>mediasoup-client</code>. Other open-source SFUs: <b>Janus</b>, <b>Jitsi Videobridge</b>, <b>LiveKit</b> (built on the Go library <b>Pion</b>).</div>
+
+<!-- ============ 9. RECAP ============ -->
+<h2><span class="num">9</span>Recap: how the SFU was born <span class="ts">23:39 – 24:24</span></h2>
+<figure>
+<svg viewBox="0 0 720 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs><marker id="f8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d2433"/></marker></defs>
+  <g font-size="8.4" text-anchor="middle">
+    <rect x="8" y="12" width="156" height="96" rx="8" fill="#eef4ff" stroke="#2f6fdf"/>
+    <text x="86" y="32" font-size="11" font-weight="800" fill="#1c4fb0">1. WebRTC P2P</text>
+    <text x="86" y="50">2 people, direct link</text><text x="86" y="64">no media server</text><text x="86" y="78">almost free</text>
+    <text x="86" y="96" fill="#a12b2b" font-weight="700">only two peers</text>
+    <rect x="190" y="12" width="156" height="96" rx="8" fill="#fdeeee" stroke="#d64545"/>
+    <text x="268" y="32" font-size="11" font-weight="800" fill="#a12b2b">2. Mesh P2P</text>
+    <text x="268" y="50">everyone ↔ everyone</text><text x="268" y="64">N−1 links per peer</text><text x="268" y="78">crashes, hard to debug</text>
+    <text x="268" y="96" fill="#a12b2b" font-weight="700">not scalable</text>
+    <rect x="372" y="12" width="156" height="96" rx="8" fill="#fff4e5" stroke="#c26b00"/>
+    <text x="450" y="32" font-size="11" font-weight="800" fill="#8a4a00">3. MCU</text>
+    <text x="450" y="50">server mixes all</text><text x="450" y="64">1 up, 1 combined down</text><text x="450" y="78">like a joint YT live</text>
+    <text x="450" y="96" fill="#a12b2b" font-weight="700">CPU heavy, lag</text>
+    <rect x="554" y="12" width="158" height="96" rx="8" fill="#e2f5ec" stroke="#146b45" stroke-width="1.8"/>
+    <text x="633" y="32" font-size="11" font-weight="800" fill="#146b45">4. SFU ✓</text>
+    <text x="633" y="50">server = pass-through</text><text x="633" y="64">1 up, N−1 separate down</text><text x="633" y="78">client picks how to render</text>
+    <text x="633" y="96" fill="#146b45" font-weight="700">used in production</text>
+  </g>
+  <g stroke="#1d2433" stroke-width="1.5">
+    <line x1="164" y1="60" x2="188" y2="60" marker-end="url(#f8a)"/><line x1="346" y1="60" x2="370" y2="60" marker-end="url(#f8a)"/><line x1="528" y1="60" x2="552" y2="60" marker-end="url(#f8a)"/>
+  </g>
+</svg>
+<figcaption><b>Fig 8.</b> The story of the video in four steps: each design fixes the problem of the one before it.</figcaption>
+</figure>
+<!-- ============ 10. COMPARISON ============ -->
+<h2><span class="num">10</span>Side by side: P2P vs Mesh vs MCU vs SFU</h2>
+<p>Call with <b>N</b> people, each video stream about <b>b</b> Mbps. Rows marked <span class="added">added</span> go beyond what the video says.</p>
+<table>
+  <tr><th></th><th>P2P (N = 2)</th><th>Mesh</th><th>MCU</th><th>SFU</th></tr>
+  <tr><td>Connections per client</td><td>1</td><td>N−1</td><td>1 (to server)</td><td>1 (to server)</td></tr>
+  <tr><td>Streams a client sends</td><td>1</td><td>N−1 copies</td><td>1</td><td>1 (or a few simulcast layers)</td></tr>
+  <tr><td>Streams a client receives</td><td>1</td><td>N−1</td><td>1 mixed</td><td>N−1 separate (fewer with last-N)</td></tr>
+  <tr><td>Server work</td><td>none (signaling only)</td><td>none (signaling only)</td><td><b>very high CPU</b>: decode, mix, encode</td><td><b>low CPU</b>: copy and route packets</td></tr>
+  <tr><td>Server bandwidth <span class="added">added</span></td><td>0</td><td>0</td><td>in N·b, out ≈ N·b</td><td>in N·b, out up to N(N−1)·b</td></tr>
+  <tr><td>Extra latency</td><td>lowest</td><td>low</td><td>higher (transcoding)</td><td>low</td></tr>
+  <tr><td>Per-client layout, mute, pin</td><td>yes</td><td>yes</td><td><b>no</b>, baked in</td><td><b>yes</b></td></tr>
+  <tr><td>Good for</td><td>1-to-1 calls</td><td>about 2–4 people <span class="added">added</span></td><td>weak clients, legacy room systems, one composite for broadcast or recording <span class="added">added</span></td><td>group calls: Meet-style apps</td></tr>
+</table>
+
+<!-- ============ 11. SCALING ============ -->
+<h2><span class="num">11</span>Beyond the video: running SFUs at scale <span class="added">added</span></h2>
+<div class="row top">
+  <div class="card">
+    <h3>Keep each client's download small</h3>
+    <ul>
+      <li><b>Simulcast / SVC</b> so the SFU can send a low layer to thumbnails and a high layer to the pinned or speaking person.</li>
+      <li><b>Last-N / active speaker</b>: forward video only for the people on screen or talking; audio-only for the rest.</li>
+      <li><b>Bandwidth estimation</b> per receiver, dropping to lower layers on a bad network.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Grow past one server</h3>
+    <ul>
+      <li>One SFU box handles a limited number of rooms and streams; a <b>signaling/room service</b> assigns each meeting to an SFU node.</li>
+      <li><b>Cascading SFUs</b>: big or global meetings span several SFUs (one per region) linked server-to-server, so each user connects to a nearby node.</li>
+      <li><b>TURN</b> servers for users behind strict firewalls.</li>
+      <li><b>Hybrid</b>: an SFU for the live call plus a mixer (MCU-like) only to record the meeting or stream it to YouTube.</li>
+    </ul>
+  </div>
+</div>
+<p style="font-size:8.2pt;">Note on "Zoom uses SFU" <span class="added">added</span>: Zoom's native apps use Zoom's own media stack rather than browser WebRTC, but its servers likewise route streams instead of mixing everything. The SFU idea is the same.</p>
+
+<!-- ============ 12. REVISION ============ -->
+<h2><span class="num">12</span>Quick revision: points to remember</h2>
+<div class="row top" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ol class="num-list blue">
+      <li><b>Multi-conference</b> = video call with more than two people (Zoom, Meet); hard because it's real-time audio + video.</li>
+      <li><b>Peer</b> = any participant. <b>WebRTC</b> (Web Real-Time Communication) gives a direct <b>P2P</b> link, media over UDP.</li>
+      <li>P2P has no media server, so it's almost free, but it joins only <b>two</b> peers. Setup still needs signaling + STUN/TURN.</li>
+      <li><b>Mesh</b>: everyone connects to everyone; N(N−1)/2 links, N−1 uploads per peer; breaks beyond a handful of people.</li>
+      <li>Central server: each client keeps <b>one</b> WebRTC connection, to the server.</li>
+      <li><b>MCU</b> (Multipoint Control Unit): server <b>mixes</b> all streams into one and sends it back. Heavy CPU, lag; no per-user control.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <ol class="num-list blue" start="7" style="counter-reset: n 6;">
+      <li><b>SFU</b> (Selective Forwarding Unit): server <b>forwards</b> each stream separately; a cheap pass-through.</li>
+      <li>Each client sends 1, receives N−1 separate streams, and can <b>mute, ignore, pin or resize</b> any tile for itself.</li>
+      <li><b>Selective</b>: the SFU decides which streams each peer gets (only its meeting's; in practice also last-N and simulcast quality).</li>
+      <li>SFU is the production choice for Google Meet-style apps.</li>
+      <li><b>mediasoup</b>: open-source, low-level SFU for Node.js (Worker → Router → Transport → Producer/Consumer).</li>
+      <li>Evolution: <b>P2P → Mesh → MCU → SFU</b>, each fixing the previous one's limit.</li>
+    </ol>
+  </div>
+</div>
+
+</body>
+</html>

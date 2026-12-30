@@ -2,9 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Plus, RotateCcw, Star } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  ListVideo,
+  Plus,
+  RotateCcw,
+  Star,
+} from "lucide-react";
 
 import { CreatorAvatar } from "@/components/creator-avatar";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Sidebar,
   SidebarContent,
@@ -20,6 +32,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { creators } from "@/data/creators";
+import { playlists } from "@/data/playlists";
 import { countProgress, useProgress } from "@/lib/progress";
 import { site } from "@/lib/site";
 
@@ -29,6 +42,7 @@ export type MenuChapter = {
   creator: string;
   shortTitle: string;
   duration: string;
+  playlist?: string;
 };
 
 export function AppSidebar({ chapters }: { chapters: MenuChapter[] }) {
@@ -89,34 +103,63 @@ export function AppSidebar({ chapters }: { chapters: MenuChapter[] }) {
                   </SidebarMenuButton>
                   <SidebarMenuBadge>{own.length}</SidebarMenuBadge>
                   <SidebarMenuSub className="mr-0 pr-0">
-                    {own.map((chapter) => {
-                      const active = pathname === `/notes/${chapter.slug}`;
-                      return (
-                        <SidebarMenuSubItem key={chapter.slug}>
-                          <SidebarMenuSubButton
-                            asChild
-                            isActive={active}
-                            className="h-9 data-[active=true]:font-semibold md:h-8"
-                          >
-                            <Link
-                              href={`/notes/${chapter.slug}`}
-                              onClick={close}
-                              aria-current={active ? "page" : undefined}
-                            >
-                              <span className="w-4 shrink-0 font-semibold text-muted-foreground">
-                                {chapter.number}
-                              </span>
-                              <span className="flex-1">
-                                {chapter.shortTitle}
-                              </span>
-                              <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                                {chapter.duration}
-                              </span>
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      );
-                    })}
+                    {own
+                      .filter((chapter) => !chapter.playlist)
+                      .map((chapter) => (
+                        <ChapterLink
+                          key={chapter.slug}
+                          chapter={chapter}
+                          pathname={pathname}
+                          onClick={close}
+                        />
+                      ))}
+                    {playlists
+                      .filter((playlist) => playlist.creator === creator.id)
+                      .map((playlist) => {
+                        const items = own.filter(
+                          (item) => item.playlist === playlist.id
+                        );
+                        if (!items.length) return null;
+                        return (
+                          <SidebarMenuSubItem key={playlist.id}>
+                            <Collapsible defaultOpen className="group/playlist">
+                              <CollapsibleTrigger asChild>
+                                <SidebarMenuSubButton
+                                  asChild
+                                  className="h-9 cursor-pointer font-semibold md:h-8"
+                                >
+                                  <button
+                                    type="button"
+                                    className="w-full"
+                                    title={`Playlist: ${playlist.name}`}
+                                  >
+                                    <ListVideo className="text-muted-foreground" />
+                                    <span className="flex-1 truncate text-left">
+                                      {playlist.shortName}
+                                    </span>
+                                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                                      {items.length}
+                                    </span>
+                                    <ChevronRight className="transition-transform group-data-[state=open]/playlist:rotate-90" />
+                                  </button>
+                                </SidebarMenuSubButton>
+                              </CollapsibleTrigger>
+                              <CollapsibleContent>
+                                <SidebarMenuSub className="mx-0 mr-0 ml-2 pr-0">
+                                  {items.map((chapter) => (
+                                    <ChapterLink
+                                      key={chapter.slug}
+                                      chapter={chapter}
+                                      pathname={pathname}
+                                      onClick={close}
+                                    />
+                                  ))}
+                                </SidebarMenuSub>
+                              </CollapsibleContent>
+                            </Collapsible>
+                          </SidebarMenuSubItem>
+                        );
+                      })}
                   </SidebarMenuSub>
                 </SidebarMenuItem>
               );
@@ -147,5 +190,40 @@ export function AppSidebar({ chapters }: { chapters: MenuChapter[] }) {
         </SidebarGroup>
       </SidebarContent>
     </Sidebar>
+  );
+}
+
+function ChapterLink({
+  chapter,
+  pathname,
+  onClick,
+}: {
+  chapter: MenuChapter;
+  pathname: string;
+  onClick: () => void;
+}) {
+  const active = pathname === `/notes/${chapter.slug}`;
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton
+        asChild
+        isActive={active}
+        className="h-9 data-[active=true]:font-semibold md:h-8"
+      >
+        <Link
+          href={`/notes/${chapter.slug}`}
+          onClick={onClick}
+          aria-current={active ? "page" : undefined}
+        >
+          <span className="w-4 shrink-0 font-semibold text-muted-foreground">
+            {chapter.number}
+          </span>
+          <span className="flex-1">{chapter.shortTitle}</span>
+          <span className="text-xs font-normal text-muted-foreground tabular-nums">
+            {chapter.duration}
+          </span>
+        </Link>
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
   );
 }

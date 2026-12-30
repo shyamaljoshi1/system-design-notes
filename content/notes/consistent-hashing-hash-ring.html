@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consistent Hashing: the Hash Ring and Virtual Nodes (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Consistent hashing · Piyush Garg System Design, video 7 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+
+  .chip { display:inline-block; border-radius:8pt; padding:0 5pt; font-size:7.6pt; font-weight:700; }
+  .c-ok { background:#e2f5ec; color:#146b45; } .c-bad { background:#fdeeee; color:#a12b2b; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design · Piyush Garg · Video 7 · Lecture notes</div>
+  <h1>Consistent Hashing: the Hash Ring and Virtual Nodes</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 31:00</span><span>Made from the full transcript (Hinglish, translated) · tags: <span class="added">added</span> = my context, not in the video</span></div>
+  <div class="chapters">
+    <div><b>00:17</b> Why hashing</div>
+    <div><b>02:21</b> Placing users</div>
+    <div><b>06:43</b> Hash function</div>
+    <div><b>08:52</b> Adding a server</div>
+    <div><b>14:35</b> Removing a server</div>
+    <div><b>16:20</b> Hash ring</div>
+    <div><b>19:26</b> Placing keys</div>
+    <div><b>21:14</b> Adding to the ring</div>
+    <div><b>24:32</b> The article</div>
+    <div><b>27:02</b> Virtual nodes</div>
+    <div><b>29:18</b> Affected keys</div>
+    <div><b>29:57</b> Wrap-up</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> if you split data across N databases with <code>hash(key) % N</code>, adding or removing one server changes N and forces <b>most keys to move</b>; <b>consistent hashing</b> puts servers and keys on the same <b>hash ring</b> and stores each key on the <b>first server clockwise</b>, so a change only moves the keys of <b>one arc</b> (about 1/N of them), and <b>virtual nodes</b> keep the arcs evenly sized.</div>
+
+<!-- 1 -->
+<h2><span class="num">1</span>The problem: one database becomes a bottleneck <span class="ts">00:17 – 02:21</span></h2>
+<ul>
+  <li>The video starts from the <b>problem statement</b>: why do we need hashing at all, and then why <b>consistent</b> hashing?</li>
+  <li>Your app runs at a decent scale: <b>lots of users, lots of data</b>. A <b>single database</b> can't handle it and becomes a <b>bottleneck</b>.</li>
+  <li>Fix: <b>horizontal scaling</b> = add more servers. Instead of 1 database you deploy <b>3</b>, and <b>partition</b> the data: roughly 33% on each. Each database now carries a third of the workload instead of 100%.</li>
+  <li>New question: <b>how do you decide which database each user's data goes to</b>, and how do you find it again later?</li>
+</ul>
+<figure>
+<svg viewBox="0 0 600 132" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<rect x="6" y="40" width="70" height="40" rx="5" fill="#eef1f6" stroke="#9aa4b6" stroke-width="1.3"/>
+<text x="41.0" y="57.5" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">Users</text>
+<text x="41.0" y="68.4" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">app servers</text>
+<line x1="78" y1="60" x2="108" y2="60" stroke="#3b4558" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="110" y="30" width="96" height="60" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.6"/>
+<text x="158.0" y="52.0" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">1 database</text>
+<text x="158.0" y="62.9" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">100% of data</text>
+<text x="158.0" y="73.9" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">+ load</text>
+<text x="158" y="104" font-size="8.2" font-weight="700" text-anchor="middle" fill="#d64545">bottleneck</text>
+<line x1="214" y1="60" x2="262" y2="60" stroke="#3b4558" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="238" y="50" font-size="8" font-weight="700" text-anchor="middle" fill="#1d2433">scale</text>
+<text x="238" y="76" font-size="8" font-weight="700" text-anchor="middle" fill="#1d2433">horizontally</text>
+<rect x="268" y="32" width="96" height="56" rx="5" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="316.0" y="52.2" font-size="8.2" font-weight="800" text-anchor="middle" fill="#1d2433">partition logic</text>
+<text x="316.0" y="62.9" font-size="8.2" font-weight="400" text-anchor="middle" fill="#1d2433">which DB holds</text>
+<text x="316.0" y="73.5" font-size="8.2" font-weight="400" text-anchor="middle" fill="#1d2433">this user?</text>
+<line x1="366" y1="60" x2="452" y2="25" stroke="#2f6fdf" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="456" y="8" width="110" height="34" rx="5" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="511.0" y="22.5" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 0</text>
+<text x="511.0" y="33.4" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">≈ 33% of data</text>
+<line x1="366" y1="60" x2="452" y2="61" stroke="#146b45" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="456" y="44" width="110" height="34" rx="5" fill="#e2f5ec" stroke="#146b45" stroke-width="1.3"/>
+<text x="511.0" y="58.5" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 1</text>
+<text x="511.0" y="69.4" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">≈ 33% of data</text>
+<line x1="366" y1="60" x2="452" y2="97" stroke="#c88a00" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="456" y="80" width="110" height="34" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="511.0" y="94.5" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 2</text>
+<text x="511.0" y="105.4" font-size="8.4" font-weight="400" text-anchor="middle" fill="#1d2433">≈ 33% of data</text>
+<text x="510" y="128" font-size="7.6" font-weight="400" text-anchor="middle" fill="#8a94a6">index 0 · 1 · 2</text>
+</svg>
+<figcaption><b>Fig 1.</b> Scaling out: one overloaded database becomes three partitions, each with about a third of the data. Something must decide which partition holds each user.</figcaption>
+</figure>
+
+<!-- 2 -->
+<h2><span class="num">2</span>Placing users: random vs deterministic <span class="ts">02:21 – 06:43</span></h2>
+<div class="row top">
+  <div>
+    <p><b>Example data:</b> five users, id 1 <b>Piyush</b>, 2 <b>John</b>, 3 <b>Jane</b>, 4 <b>Alex</b>, 5 <b>Tiger</b>. Databases get an <b>index</b>: DB 0, DB 1, DB 2.</p>
+    <ul>
+      <li>If Piyush's data is stored in DB 0, every later lookup <b>must go to DB 0</b>. Store in 0 but look in 2 and you will <b>never find it</b>.</li>
+      <li>So we need a function <code>f(id)</code> that returns an index, and returns the <b>same</b> index every time.</li>
+      <li><b>Stupid approach:</b> <code>Math.random()</code>. Insert Piyush → 2; next lookup → 0; data "lost".</li>
+      <li><b>Deterministic approach:</b> <code>f(id) = id % numberOfServers</code> = <code>id % 3</code>. Shown in the JS console: <code>1 % 3 = 1</code>, <code>2 % 3 = 2</code>. Piyush always goes to DB 1, John always to DB 2.</li>
+      <li>The code is <b>static</b>: ask as many times as you like, Piyush always gets 1. This function decides the partition, so it acts like a <b>load balancer</b> for data.</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 600 154" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<rect x="6" y="14" width="110" height="122" rx="5" fill="#fff" stroke="#c7cfdc"/>
+<text x="61" y="28" font-size="8.6" font-weight="800" text-anchor="middle" fill="#0f1e3d">users</text>
+<text x="22" y="44" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">id 1</text>
+<text x="64" y="44" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">Piyush</text>
+<text x="22" y="63" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">id 2</text>
+<text x="64" y="63" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">John</text>
+<text x="22" y="82" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">id 3</text>
+<text x="64" y="82" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">Jane</text>
+<text x="22" y="101" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">id 4</text>
+<text x="64" y="101" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">Alex</text>
+<text x="22" y="120" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">id 5</text>
+<text x="64" y="120" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">Tiger</text>
+<rect x="150" y="10" width="150" height="50" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="225.0" y="27.4" font-size="8" font-weight="800" text-anchor="middle" fill="#1d2433">f(id) = Math.random()</text>
+<text x="225.0" y="37.8" font-size="8" font-weight="400" text-anchor="middle" fill="#1d2433">store Piyush → 2</text>
+<text x="225.0" y="48.2" font-size="8" font-weight="400" text-anchor="middle" fill="#1d2433">lookup Piyush → 0 ✗</text>
+<rect x="150" y="80" width="150" height="56" rx="5" fill="#e2f5ec" stroke="#146b45" stroke-width="1.3"/>
+<text x="225.0" y="100.4" font-size="8" font-weight="800" text-anchor="middle" fill="#1d2433">f(id) = id % 3</text>
+<text x="225.0" y="110.8" font-size="8" font-weight="400" text-anchor="middle" fill="#1d2433">deterministic: same id</text>
+<text x="225.0" y="121.2" font-size="8" font-weight="400" text-anchor="middle" fill="#1d2433">→ same index, always</text>
+<line x1="118" y1="75" x2="146" y2="40" stroke="#d64545" stroke-width="1.4" marker-end="url(#arr)"/>
+<line x1="118" y1="90" x2="146" y2="108" stroke="#3b4558" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="400" y="8" width="170" height="38" rx="5" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="485.0" y="29.9" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 0:  3 Jane</text>
+<line x1="302" y1="108" x2="396" y2="27" stroke="#2f6fdf" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="400" y="53" width="170" height="38" rx="5" fill="#e2f5ec" stroke="#146b45" stroke-width="1.3"/>
+<text x="485.0" y="74.9" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 1:  1 Piyush  ·  4 Alex</text>
+<line x1="302" y1="108" x2="396" y2="72" stroke="#146b45" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="400" y="98" width="170" height="38" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="485.0" y="119.9" font-size="8.4" font-weight="800" text-anchor="middle" fill="#1d2433">DB 2:  2 John  ·  5 Tiger</text>
+<line x1="302" y1="108" x2="396" y2="117" stroke="#c88a00" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="350" y="148" font-size="7.8" font-weight="400" text-anchor="middle" fill="#8a94a6">1%3=1 · 2%3=2 · 3%3=0 · 4%3=1 · 5%3=2</text>
+</svg>
+<figcaption><b>Fig 2.</b> A random function breaks lookups; <code>id % 3</code> always gives the same answer. Resulting layout of the five users (used again in section 4).</figcaption>
+</figure>
+
+<!-- 3 -->
+<h2><span class="num">3</span>What a hash function is <span class="ts">06:43 – 08:52</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>The function that decides the partition is a <b>hash function</b>: it takes an <b>input</b> (a user id or anything else) and gives a <b>deterministic output</b>, never a random one. The output decides the partition.</li>
+      <li>Key properties shown from a search result: <b>fixed-size output</b>, <b>deterministic</b> (same input → same output, always) and <b>one-way</b> (from the output 1 you can't get back to "Piyush").</li>
+      <li>A hash function is also responsible for <b>balancing the load</b>. <code>return 1</code> is deterministic and "works" (inserts and lookups agree), but <b>all data goes to DB 1</b> and the other servers are never used.</li>
+      <li>So <code>id % numberOfServers</code> is a good hash function here: deterministic <b>and</b> roughly equal load.</li>
+    </ul>
+  </div>
+  <div class="card" style="flex:0.85 1 0;">
+    <span class="tag t-write">What partitioning really needs <span class="added">added</span></span>
+    <ul>
+      <li><b>Deterministic</b>: required, or lookups fail.</li>
+      <li><b>Uniform</b>: outputs spread evenly, so no partition is overloaded.</li>
+      <li><b>Fast</b>: it runs on every read and write.</li>
+      <li><b>One-way</b> is a property of <b>cryptographic</b> hashes (SHA-256); partitioning doesn't need it. Real systems use fast hashes like <b>MurmurHash</b> or MD5 on the key, then <code>% N</code>.</li>
+      <li>Raw <code>id % N</code> only spreads well if ids are spread well (e.g. all-even ids with N = 2 would all land on DB 0). Hashing the id first avoids that.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 4 -->
+<h2><span class="num">4</span>The rehashing problem: adding a 4th server <span class="ts">08:52 – 14:35</span></h2>
+<ul>
+  <li>Scale grows again; 3 partitions are not enough, so you add <b>DB 3</b>. Number of servers is now 4, so the hash function <b>must change</b> to <code>id % 4</code>, in a <b>running application</b>, with the existing data still where <code>id % 3</code> put it.</li>
+  <li>Checking each user in the console: John <code>2 % 4 = 2</code> ✓ and Piyush <code>1 % 4 = 1</code> ✓ are still found <b>by chance</b>. Jane <code>3 % 4 = 3</code> but stored in DB 0 ✗; Alex <code>4 % 4 = 0</code> but in DB 1 ✗; Tiger <code>5 % 4 = 1</code> but in DB 2 ✗.</li>
+  <li>"We haven't even started dealing with new users, and our <b>existing keys</b> are already broken." Lookups for Jane, Alex and Tiger would return nothing until the data is moved.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 600 208" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<text x="300" y="14" font-size="8.6" font-weight="800" text-anchor="middle" fill="#0f1e3d">stored with id % 3 (before)</text>
+<rect x="14" y="22" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="80.0" y="36" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 0</text>
+<rect x="25.0" y="44" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="80.0" y="56" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">3 Jane</text>
+<rect x="160" y="22" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="226.0" y="36" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 1</text>
+<rect x="171.0" y="44" width="110" height="17" rx="8" fill="#fff" stroke="#146b45" stroke-width="1.3"/><text x="226.0" y="56" font-size="8" font-weight="700" text-anchor="middle" fill="#146b45">1 Piyush</text>
+<rect x="171.0" y="64" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="226.0" y="76" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">4 Alex</text>
+<rect x="306" y="22" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="372.0" y="36" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 2</text>
+<rect x="317.0" y="44" width="110" height="17" rx="8" fill="#fff" stroke="#146b45" stroke-width="1.3"/><text x="372.0" y="56" font-size="8" font-weight="700" text-anchor="middle" fill="#146b45">2 John</text>
+<rect x="317.0" y="64" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="372.0" y="76" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">5 Tiger</text>
+<rect x="452" y="22" width="132" height="66" rx="6" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="518.0" y="36" font-size="9" font-weight="800" text-anchor="middle" fill="#6a3fb5">DB 3 (new)</text>
+<text x="300" y="112" font-size="8.6" font-weight="800" text-anchor="middle" fill="#0f1e3d">looked up with id % 4 (after adding DB 3)</text>
+<rect x="14" y="120" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="80.0" y="134" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 0</text>
+<rect x="25.0" y="142" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="80.0" y="154" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">4 Alex · 4%4=0</text>
+<rect x="160" y="120" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="226.0" y="134" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 1</text>
+<rect x="171.0" y="142" width="110" height="17" rx="8" fill="#fff" stroke="#146b45" stroke-width="1.3"/><text x="226.0" y="154" font-size="8" font-weight="700" text-anchor="middle" fill="#146b45">1 Piyush · 1%4=1</text>
+<rect x="171.0" y="162" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="226.0" y="174" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">5 Tiger · 5%4=1</text>
+<rect x="306" y="120" width="132" height="66" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="372.0" y="134" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB 2</text>
+<rect x="317.0" y="142" width="110" height="17" rx="8" fill="#fff" stroke="#146b45" stroke-width="1.3"/><text x="372.0" y="154" font-size="8" font-weight="700" text-anchor="middle" fill="#146b45">2 John · 2%4=2</text>
+<rect x="452" y="120" width="132" height="66" rx="6" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="518.0" y="134" font-size="9" font-weight="800" text-anchor="middle" fill="#6a3fb5">DB 3 (new)</text>
+<rect x="463.0" y="142" width="110" height="17" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="518.0" y="154" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">3 Jane · 3%4=3</text>
+<text x="300" y="201" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d64545">Red keys are now looked up on a different DB than the one holding them: they must be moved (3 of 5).</text>
+</svg>
+<figcaption><b>Fig 3.</b> Keys placed with <code>id % 3</code>, looked up with <code>id % 4</code>. Green = still in the right place; red = must move (3 of 5 keys).</figcaption>
+</figure>
+<div class="key"><b>Observation (written in the video):</b> scaling from <b>3 to 4 servers</b> forced <b>3 existing keys</b> to move. With <b>5 million</b> records instead of 5, one new server means moving <b>millions</b> of keys (the video says about 3 million). <b>Adding a server is not an easy task</b>: data movement is very high.</div>
+<div class="warn"><span class="added">added</span> <b>The real number is even worse.</b> With keys spread evenly, a key stays put only if <code>h % 3 = h % 4</code>, which holds for 3 values out of every 12, i.e. <b>25%</b>. So going 3 → 4 moves about <b>75%</b> of all keys (≈ 3.75 million of 5 million). The 5-user example happened to move 3 of 5 (60%). In general <code>% N → % (N+1)</code> moves about <b>N/(N+1)</b> of the keys (Fig 7).</div>
+
+<!-- 5 -->
+<h2><span class="num">5</span>Removing a server has the same problem <span class="ts">14:35 – 16:20</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>The reverse is also true. Back at 3 servers, the load drops or a server <b>goes down</b>: now only <b>2</b> servers, so the function becomes <code>id % 2</code>.</li>
+      <li>The keys on the dead server are gone from their place and must be reshuffled anyway, but keys on the <b>surviving</b> servers may also have to move, because their <code>% 2</code> answer can differ from their <code>% 3</code> answer.</li>
+      <li>Conclusion: modulo hashing balances load well, but <b>adding or removing a server reshuffles almost all (or the majority of) keys</b>. Data movement is high. This is the problem consistent hashing solves.</li>
+    </ul>
+  </div>
+  <div style="flex:1.05 1 0;">
+    <table>
+      <tr><th>User</th><th>On (id % 3)</th><th>Needs (id % 2)</th><th>Result</th></tr>
+      <tr><td>1 Piyush</td><td>DB 1</td><td>DB 1</td><td><span class="chip c-ok">stays</span></td></tr>
+      <tr><td>2 John</td><td>DB 2 (dead)</td><td>DB 0</td><td><span class="chip c-bad">move</span></td></tr>
+      <tr><td>3 Jane</td><td>DB 0</td><td>DB 1</td><td><span class="chip c-bad">move</span></td></tr>
+      <tr><td>4 Alex</td><td>DB 1</td><td>DB 0</td><td><span class="chip c-bad">move</span></td></tr>
+      <tr><td>5 Tiger</td><td>DB 2 (dead)</td><td>DB 1</td><td><span class="chip c-bad">move</span></td></tr>
+    </table>
+    <p style="font-size:7.6pt;color:#5b6578;"><span class="added">added</span> Worked out from the section 2 layout with DB 2 removed: <b>4 of 5 keys move</b>, only Piyush stays. (On the whiteboard the video found 4, 1 and 5 still in place "by chance"; computed from the actual <code>% 3</code> layout, Alex and Jane must move too, which makes the video's point even stronger.)</p>
+  </div>
+</div>
+
+<!-- 6 -->
+<h2><span class="num">6</span>Consistent hashing: the hash ring <span class="ts">16:20 – 19:26</span></h2>
+<ul>
+  <li>Imagine the hash function's output range as a long strip of numbers divided into blocks; <b>bend the strip into a circle</b>. The start and end meet, and you <b>always move clockwise</b>.</li>
+  <li>For the example the ring is a <b>clock</b>: the hash function returns a number from <b>1 to 12</b> (its internals don't matter here).</li>
+  <li><b>Step 1, place the servers on the ring</b>: put each server's identifier (its <b>IP address</b> or an index) through the <b>same hash function</b>. Server 1 → <b>9</b>, server 2 → <b>2</b>, server 3 → <b>5</b>. Each server sits at that point.</li>
+  <li><span class="added">added</span> In real systems the ring is the hash's whole output space, e.g. 0 … 2<sup>32</sup>−1 or 2<sup>64</sup>−1, not 12 slots.</li>
+</ul>
+
+<!-- 7 -->
+<h2><span class="num">7</span>Placing keys: walk clockwise to the first server <span class="ts">19:26 – 21:14</span></h2>
+<ul>
+  <li><b>Step 2, place the data</b>: put the key through the same hash function to get a point (1–12). If there is no server at that point, <b>go clockwise</b> and store the key on the <b>first server you meet</b>.</li>
+  <li>Video's walk-through: hash 1 → no server → clockwise → <b>S2 (at 2)</b>. 6 → <b>S1 (9)</b>. 3 → <b>S3 (5)</b>. 10 → past 11, 12, 1 → <b>S2 (2)</b>. 11 → <b>S2</b>. 4 → <b>S3</b>. Every server ends up with some data.</li>
+  <li>Lookup works the same way, so the key is always found where it was stored.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 600 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<path d="M58.0,118.0 A82,82 0 0 1 211.0,77.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M211.0,77.0 A82,82 0 0 1 181.0,189.0" fill="none" stroke="#c88a00" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M181.0,189.0 A82,82 0 0 1 58.0,118.0" fill="none" stroke="#2f6fdf" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<circle cx="140" cy="118" r="82" fill="none" stroke="#b9c2d2" stroke-width="1.6"/>
+<circle cx="181.0" cy="47.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="211.0" cy="77.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="222.0" cy="118.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="211.0" cy="159.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="181.0" cy="189.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="140.0" cy="200.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="99.0" cy="189.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="69.0" cy="159.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="58.0" cy="118.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="69.0" cy="77.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="99.0" cy="47.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="140.0" cy="36.0" r="1.6" fill="#9aa4b6"/>
+<path d="M117.0,92.4 A34.44,34.44 0 0 1 163.0,92.4" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-opacity="0.9" stroke-linecap="round" marker-end="url(#cw)"/>
+<text x="140" y="122" font-size="8" text-anchor="middle" fill="#8a94a6">clockwise</text>
+<path d="M177.7,65.0 A65,65 0 0 1 194.1,82.0" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="164.5" y="55.2" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="172.5" y="64.7" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">1</text>
+<path d="M87.0,80.3 A65,65 0 0 1 194.1,82.0" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="75.7" y="79.0" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="83.7" y="88.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">10</text>
+<path d="M112.9,58.9 A65,65 0 0 1 194.1,82.0" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="99.5" y="55.2" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="107.5" y="64.7" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">11</text>
+<path d="M204.7,124.1 A65,65 0 0 1 176.0,172.1" fill="none" stroke="#c88a00" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#kac88a00)"/>
+<rect x="197.0" y="111.5" width="16" height="13" rx="3" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+<text x="205.0" y="121.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#c88a00">3</text>
+<path d="M193.0,155.7 A65,65 0 0 1 176.0,172.1" fill="none" stroke="#c88a00" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#kac88a00)"/>
+<rect x="188.3" y="144.0" width="16" height="13" rx="3" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+<text x="196.3" y="153.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#c88a00">4</text>
+<path d="M133.9,182.7 A65,65 0 0 1 75.1,122.1" fill="none" stroke="#2f6fdf" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka2f6fdf)"/>
+<rect x="132.0" y="176.5" width="16" height="13" rx="3" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="140.0" y="186.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#2f6fdf">6</text>
+<circle cx="58.0" cy="118.0" r="7.5" fill="#2f6fdf"/>
+<text x="39.0" y="121.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#2f6fdf">S1 · 9</text>
+<circle cx="211.0" cy="77.0" r="7.5" fill="#146b45"/>
+<text x="227.5" y="70.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">S2 · 2</text>
+<circle cx="181.0" cy="189.0" r="7.5" fill="#c88a00"/>
+<text x="190.5" y="208.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#c88a00">S3 · 5</text>
+<text x="186.5" y="40.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">1</text>
+<text x="233.0" y="121.0" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">3</text>
+<text x="220.5" y="167.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">4</text>
+<text x="140.0" y="214.0" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">6</text>
+<text x="93.5" y="201.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">7</text>
+<text x="59.5" y="167.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">8</text>
+<text x="59.5" y="74.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">10</text>
+<text x="93.5" y="40.5" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">11</text>
+<text x="140.0" y="28.0" font-size="7" font-weight="400" text-anchor="middle" fill="#8a94a6">12</text>
+<text x="290" y="26" font-size="9" font-weight="800" text-anchor="start" fill="#0f1e3d">Step 1 · place the servers</text>
+<text x="290" y="40" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">hash(server IP) → a point on the ring (here 1–12)</text>
+<text x="290" y="53" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">S1 → 9,  S2 → 2,  S3 → 5</text>
+<text x="290" y="76" font-size="9" font-weight="800" text-anchor="start" fill="#0f1e3d">Step 2 · place each key</text>
+<text x="290" y="90" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">hash(key) → a point, then walk clockwise;</text>
+<text x="290" y="103" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">the first server you meet stores the key</text>
+<rect x="290" y="124" width="296" height="20" rx="4" fill="#e2f5ec" stroke="#146b45"/>
+<text x="298" y="137.5" font-size="8.4" font-weight="800" text-anchor="start" fill="#146b45">S2 (at 2)</text>
+<text x="382" y="137.5" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">owns (9, 2]</text>
+<text x="468" y="137.5" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">keys 10, 11, 1</text>
+<rect x="290" y="148" width="296" height="20" rx="4" fill="#fff4d6" stroke="#c88a00"/>
+<text x="298" y="161.5" font-size="8.4" font-weight="800" text-anchor="start" fill="#c88a00">S3 (at 5)</text>
+<text x="382" y="161.5" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">owns (2, 5]</text>
+<text x="468" y="161.5" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">keys 3, 4</text>
+<rect x="290" y="172" width="296" height="20" rx="4" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="298" y="185.5" font-size="8.4" font-weight="800" text-anchor="start" fill="#2f6fdf">S1 (at 9)</text>
+<text x="382" y="185.5" font-size="8.2" font-weight="400" text-anchor="start" fill="#1d2433">owns (5, 9]</text>
+<text x="468" y="185.5" font-size="8.2" font-weight="700" text-anchor="start" fill="#1d2433">key 6</text>
+<text x="290" y="206" font-size="7.6" font-weight="400" text-anchor="start" fill="#8a94a6">Shaded arc = the range a server owns (from the previous</text>
+<text x="290" y="217" font-size="7.6" font-weight="400" text-anchor="start" fill="#8a94a6">server, exclusive, up to itself). Dashed arrow = clockwise walk.</text>
+</svg>
+<figcaption><b>Fig 4.</b> The video's clock ring: servers at 9, 2 and 5; keys at 1, 3, 4, 6, 10, 11 walk clockwise to their server. Each server owns the arc that ends at it.</figcaption>
+</figure>
+
+<!-- 8 -->
+<h2><span class="num">8</span>Adding or removing a server on the ring <span class="ts">21:14 – 24:32</span></h2>
+<ul>
+  <li><b>Add</b> a new server: hash its IP → <b>12</b>, place it at 12. A key that hashed to 10 used to walk clockwise to S2 (at 2); now it meets <b>S4 at 12</b> first, so lookups go to S4. Some data must still move.</li>
+  <li>But the movement is <b>easy</b>: keys before the previous server (9) are untouched. Only keys between <b>9 and 12</b> change owner. Ask the database for keys whose hash is <b>10, 11 or 12</b> and move only those.</li>
+  <li><b>Remove</b> a server: move just its keys to the <b>next available server clockwise</b>; nobody else's keys change.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 600 254" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<text x="150" y="18" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">Add S4 at position 12</text>
+<path d="M72.0,126.0 A78,78 0 0 1 150.0,48.0" fill="none" stroke="#6a3fb5" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M150.0,48.0 A78,78 0 0 1 217.5,87.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M217.5,87.0 A78,78 0 0 1 189.0,193.5" fill="none" stroke="#c88a00" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M189.0,193.5 A78,78 0 0 1 72.0,126.0" fill="none" stroke="#2f6fdf" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<circle cx="150" cy="126" r="78" fill="none" stroke="#b9c2d2" stroke-width="1.6"/>
+<circle cx="189.0" cy="58.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="217.5" cy="87.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="228.0" cy="126.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="217.5" cy="165.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="189.0" cy="193.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="150.0" cy="204.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="111.0" cy="193.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="82.5" cy="165.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="72.0" cy="126.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="82.5" cy="87.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="111.0" cy="58.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="150.0" cy="48.0" r="1.6" fill="#9aa4b6"/>
+<path d="M128.1,101.7 A32.76,32.76 0 0 1 171.9,101.7" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-opacity="0.9" stroke-linecap="round" marker-end="url(#cw)"/>
+<text x="150" y="130" font-size="8" text-anchor="middle" fill="#8a94a6">clockwise</text>
+<path d="M185.3,76.3 A61,61 0 0 1 200.8,92.2" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="172.5" y="66.7" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="180.5" y="76.2" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">1</text>
+<path d="M100.3,90.7 A61,61 0 0 1 146.2,65.1" fill="none" stroke="#6a3fb5" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka6a3fb5)"/>
+<rect x="89.2" y="89.0" width="16" height="13" rx="3" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="2"/>
+<text x="97.2" y="98.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#6a3fb5">10</text>
+<path d="M124.6,70.5 A61,61 0 0 1 146.2,65.1" fill="none" stroke="#6a3fb5" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka6a3fb5)"/>
+<rect x="111.5" y="66.7" width="16" height="13" rx="3" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="2"/>
+<text x="119.5" y="76.2" font-size="7.6" font-weight="700" text-anchor="middle" fill="#6a3fb5">11</text>
+<path d="M210.7,131.7 A61,61 0 0 1 183.8,176.8" fill="none" stroke="#c88a00" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#kac88a00)"/>
+<rect x="203.0" y="119.5" width="16" height="13" rx="3" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+<text x="211.0" y="129.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#c88a00">3</text>
+<path d="M199.7,161.3 A61,61 0 0 1 183.8,176.8" fill="none" stroke="#c88a00" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#kac88a00)"/>
+<rect x="194.8" y="150.0" width="16" height="13" rx="3" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+<text x="202.8" y="159.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#c88a00">4</text>
+<path d="M144.3,186.7 A61,61 0 0 1 89.1,129.8" fill="none" stroke="#2f6fdf" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka2f6fdf)"/>
+<rect x="142.0" y="180.5" width="16" height="13" rx="3" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="150.0" y="190.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#2f6fdf">6</text>
+<circle cx="72.0" cy="126.0" r="7.5" fill="#2f6fdf"/>
+<text x="53.0" y="129.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#2f6fdf">S1 · 9</text>
+<circle cx="217.5" cy="87.0" r="7.5" fill="#146b45"/>
+<text x="234.0" y="80.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">S2 · 2</text>
+<circle cx="189.0" cy="193.5" r="7.5" fill="#c88a00"/>
+<text x="198.5" y="213.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#c88a00">S3 · 5</text>
+<circle cx="150.0" cy="48.0" r="7.5" fill="#6a3fb5"/>
+<text x="150.0" y="32.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#6a3fb5">S4 · 12 (new)</text>
+<text x="150" y="234" font-size="8" font-weight="700" text-anchor="middle" fill="#6a3fb5">Only keys in (9, 12] move: 10 and 11, from S2 to S4.</text>
+<text x="150" y="246" font-size="7.8" font-weight="400" text-anchor="middle" fill="#1d2433">Affected range = walk anticlockwise from S4 to S1.</text>
+<text x="450" y="18" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">Remove S3 (at 5)</text>
+<path d="M372.0,126.0 A78,78 0 0 1 517.5,87.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M517.5,87.0 A78,78 0 1 1 372.0,126.0" fill="none" stroke="#2f6fdf" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<circle cx="450" cy="126" r="78" fill="none" stroke="#b9c2d2" stroke-width="1.6"/>
+<circle cx="489.0" cy="58.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="517.5" cy="87.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="528.0" cy="126.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="517.5" cy="165.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="489.0" cy="193.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="450.0" cy="204.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="411.0" cy="193.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="382.5" cy="165.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="372.0" cy="126.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="382.5" cy="87.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="411.0" cy="58.5" r="1.6" fill="#9aa4b6"/>
+<circle cx="450.0" cy="48.0" r="1.6" fill="#9aa4b6"/>
+<path d="M428.1,101.7 A32.76,32.76 0 0 1 471.9,101.7" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-opacity="0.9" stroke-linecap="round" marker-end="url(#cw)"/>
+<text x="450" y="130" font-size="8" text-anchor="middle" fill="#8a94a6">clockwise</text>
+<path d="M485.3,76.3 A61,61 0 0 1 500.8,92.2" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="472.5" y="66.7" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="480.5" y="76.2" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">1</text>
+<path d="M400.3,90.7 A61,61 0 0 1 500.8,92.2" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="389.2" y="89.0" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="397.2" y="98.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">10</text>
+<path d="M424.6,70.5 A61,61 0 0 1 500.8,92.2" fill="none" stroke="#146b45" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka146b45)"/>
+<rect x="411.5" y="66.7" width="16" height="13" rx="3" fill="#fff" stroke="#146b45" stroke-width="1.3"/>
+<text x="419.5" y="76.2" font-size="7.6" font-weight="700" text-anchor="middle" fill="#146b45">11</text>
+<path d="M510.7,131.7 A61,61 0 0 1 389.1,129.8" fill="none" stroke="#2f6fdf" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka2f6fdf)"/>
+<rect x="503.0" y="119.5" width="16" height="13" rx="3" fill="#e3edff" stroke="#2f6fdf" stroke-width="2"/>
+<text x="511.0" y="129.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#2f6fdf">3</text>
+<path d="M499.7,161.3 A61,61 0 0 1 389.1,129.8" fill="none" stroke="#2f6fdf" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka2f6fdf)"/>
+<rect x="494.8" y="150.0" width="16" height="13" rx="3" fill="#e3edff" stroke="#2f6fdf" stroke-width="2"/>
+<text x="502.8" y="159.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#2f6fdf">4</text>
+<path d="M444.3,186.7 A61,61 0 0 1 389.1,129.8" fill="none" stroke="#2f6fdf" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-dasharray="2.5 2" marker-end="url(#ka2f6fdf)"/>
+<rect x="442.0" y="180.5" width="16" height="13" rx="3" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="450.0" y="190.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#2f6fdf">6</text>
+<circle cx="372.0" cy="126.0" r="7.5" fill="#2f6fdf"/>
+<text x="353.0" y="129.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#2f6fdf">S1 · 9</text>
+<circle cx="517.5" cy="87.0" r="7.5" fill="#146b45"/>
+<text x="534.0" y="80.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">S2 · 2</text>
+<circle cx="489.0" cy="193.5" r="7.5" fill="#fff" stroke="#d64545" stroke-width="1.6" stroke-dasharray="2.5 1.6"/>
+<text x="498.5" y="213.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#d64545">S3 removed</text>
+<text x="450" y="234" font-size="8" font-weight="700" text-anchor="middle" fill="#2f6fdf">Only S3's keys move: 3 and 4 go to S1,</text>
+<text x="450" y="246" font-size="7.8" font-weight="400" text-anchor="middle" fill="#1d2433">the next server clockwise. Nothing else changes.</text>
+<line x1="300" y1="20" x2="300" y2="250" stroke="#dfe4ec" stroke-width="1"/>
+</svg>
+<figcaption><b>Fig 5.</b> Left: adding S4 at 12 moves only the arc (9, 12]. Right: removing S3 hands its keys to the next server clockwise, S1.</figcaption>
+</figure>
+<div class="row">
+  <div class="key"><b>Pro 1: minimal data movement.</b> Not all keys move, only a <b>fraction</b>: the keys of one arc.</div>
+  <div class="key"><b>Pro 2: easy to compute what moves.</b> Previous server at 9, new one at 12 → only keys between them. The rest never change.</div>
+</div>
+<p style="font-size:8pt;"><span class="added">added</span> In the video's example two keys sit in that arc (10 and 11), so 2 of the 6 keys move, both from S2 to S4 (the video says "say only one key"). Note the new server takes keys only from its <b>clockwise neighbour</b> (S2), not from every server.</p>
+
+<!-- 9 -->
+<h2><span class="num">9</span>The textbook version: hash space, hash ring, server lookup <span class="ts">24:32 – 27:02</span></h2>
+<div class="row top">
+  <div>
+    <p>The video then reads a short "design consistent hashing" article <span class="added">added</span><span style="font-size:7.6pt;color:#5b6578;"> (its figures and wording match chapter 5 of Alex Xu's <i>System Design Interview</i>, also on ByteByteGo)</span>. Goal: for horizontal scaling, <b>distribute requests and data efficiently and evenly</b> across servers.</p>
+    <ol class="num-list blue">
+      <li><b>Rehashing problem.</b> <code>serverIndex = hash(key) % N</code>. With 4 servers: k1, k3 → S0; k0, k4 → S1; k2, k6 → S2; k5, k7 → S3. If <b>S1 goes offline</b>, N becomes 3 and most keys (shown in red) get new servers, not only the ones on S1.</li>
+      <li><b>Hash space and hash ring.</b> The hash's output range <code>x0 … xn</code> is joined end to end into a ring.</li>
+      <li><b>Hash servers</b> (by IP or name) onto the ring: S0, S1, S2, S3.</li>
+      <li><b>Hash keys</b> onto the same ring: k0, k1, k2, k3.</li>
+      <li><b>Server lookup:</b> from the key's position, go <b>clockwise until a server is found</b>. k0 → S0, k1 → S1, k3 → S3.</li>
+      <li><b>Add S4</b>: only keys between S3 and S4 move. <b>Remove a server</b>: only a <b>small fraction of keys</b> need redistribution.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- 10 -->
+<h2><span class="num">10</span>The catch: uneven arcs, fixed with virtual nodes <span class="ts">27:02 – 29:18</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Consistent hashing has a small problem. Suppose the hash function, by bad luck, places servers <b>very close together</b>.</li>
+      <li>A server's share is the <b>size of its arc</b>: any key landing in the big gap goes to the one server at its end. The two bunched servers get very little data, and <b>one node still takes most of the load</b>.</li>
+      <li>Fix: <b>virtual nodes</b>. You don't deploy a new machine; you put a <b>virtual copy</b> of an existing server into the big gap. A virtual node is a <b>pointer to a real server</b>: a key that lands on it is stored on that real server.</li>
+      <li>In the article: a virtual node refers to a real node, and <b>each server is represented by multiple virtual nodes</b> on the ring (e.g. S1_0, S1_1, S1_2 all mean server S1).</li>
+    </ul>
+  </div>
+  <div class="card" style="flex:0.8 1 0;">
+    <span class="tag t-read">More on virtual nodes <span class="added">added</span></span>
+    <ul>
+      <li>Real systems give each server <b>many</b> vnodes (tens to hundreds); the more vnodes, the more even the split.</li>
+      <li>When a server leaves, its many small arcs go to <b>many different</b> neighbours, so no single server absorbs all its load.</li>
+      <li>A bigger machine can simply get <b>more vnodes</b> (weighted capacity).</li>
+      <li>Cost: a bigger ring table to keep and search.</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 600 248" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<text x="150" y="16" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">Unlucky placement: 3 servers bunched</text>
+<path d="M226.0,122.0 A76,76 0 1 1 188.0,56.2" fill="none" stroke="#2f6fdf" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M188.0,56.2 A76,76 0 0 1 215.8,84.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M215.8,84.0 A76,76 0 0 1 226.0,122.0" fill="none" stroke="#c88a00" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<circle cx="150" cy="122" r="76" fill="none" stroke="#b9c2d2" stroke-width="1.6"/>
+<circle cx="188.0" cy="56.2" r="1.6" fill="#9aa4b6"/>
+<circle cx="215.8" cy="84.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="226.0" cy="122.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="215.8" cy="160.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="188.0" cy="187.8" r="1.6" fill="#9aa4b6"/>
+<circle cx="150.0" cy="198.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="112.0" cy="187.8" r="1.6" fill="#9aa4b6"/>
+<circle cx="84.2" cy="160.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="74.0" cy="122.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="84.2" cy="84.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="112.0" cy="56.2" r="1.6" fill="#9aa4b6"/>
+<circle cx="150.0" cy="46.0" r="1.6" fill="#9aa4b6"/>
+<path d="M128.6,98.3 A31.919999999999998,31.919999999999998 0 0 1 171.4,98.3" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-opacity="0.9" stroke-linecap="round" marker-end="url(#cw)"/>
+<text x="150" y="126" font-size="8" text-anchor="middle" fill="#8a94a6">A ≈ 83%</text>
+<circle cx="188.0" cy="56.2" r="7.5" fill="#2f6fdf"/>
+<text x="197.5" y="42.7" font-size="8.6" font-weight="800" text-anchor="middle" fill="#2f6fdf">A</text>
+<circle cx="215.8" cy="84.0" r="7.5" fill="#146b45"/>
+<text x="232.3" y="77.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">B</text>
+<circle cx="226.0" cy="122.0" r="7.5" fill="#c88a00"/>
+<text x="245.0" y="125.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#c88a00">C</text>
+<text x="150" y="228" font-size="8" font-weight="700" text-anchor="middle" fill="#d64545">A owns 10/12 of the ring, B and C 1/12 each:</text>
+<text x="150" y="240" font-size="7.8" font-weight="400" text-anchor="middle" fill="#1d2433">most keys (and load) land on one server.</text>
+<text x="450" y="16" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">Add virtual nodes for B and C</text>
+<path d="M374.0,122.0 A76,76 0 0 1 488.0,56.2" fill="none" stroke="#2f6fdf" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M488.0,56.2 A76,76 0 0 1 515.8,84.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M515.8,84.0 A76,76 0 0 1 526.0,122.0" fill="none" stroke="#c88a00" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M526.0,122.0 A76,76 0 0 1 450.0,198.0" fill="none" stroke="#146b45" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<path d="M450.0,198.0 A76,76 0 0 1 374.0,122.0" fill="none" stroke="#c88a00" stroke-width="9" stroke-opacity="0.22" stroke-linecap="round"/>
+<circle cx="450" cy="122" r="76" fill="none" stroke="#b9c2d2" stroke-width="1.6"/>
+<circle cx="488.0" cy="56.2" r="1.6" fill="#9aa4b6"/>
+<circle cx="515.8" cy="84.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="526.0" cy="122.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="515.8" cy="160.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="488.0" cy="187.8" r="1.6" fill="#9aa4b6"/>
+<circle cx="450.0" cy="198.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="412.0" cy="187.8" r="1.6" fill="#9aa4b6"/>
+<circle cx="384.2" cy="160.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="374.0" cy="122.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="384.2" cy="84.0" r="1.6" fill="#9aa4b6"/>
+<circle cx="412.0" cy="56.2" r="1.6" fill="#9aa4b6"/>
+<circle cx="450.0" cy="46.0" r="1.6" fill="#9aa4b6"/>
+<path d="M428.6,98.3 A31.919999999999998,31.919999999999998 0 0 1 471.4,98.3" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-opacity="0.9" stroke-linecap="round" marker-end="url(#cw)"/>
+<text x="450" y="126" font-size="8" text-anchor="middle" fill="#8a94a6">4 / 4 / 4</text>
+<circle cx="488.0" cy="56.2" r="7.5" fill="#2f6fdf"/>
+<text x="497.5" y="42.7" font-size="8.6" font-weight="800" text-anchor="middle" fill="#2f6fdf">A</text>
+<circle cx="515.8" cy="84.0" r="7.5" fill="#146b45"/>
+<text x="532.3" y="77.5" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">B</text>
+<circle cx="526.0" cy="122.0" r="7.5" fill="#c88a00"/>
+<text x="545.0" y="125.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#c88a00">C</text>
+<circle cx="450.0" cy="198.0" r="7.5" fill="#fff" stroke="#146b45" stroke-width="1.6" stroke-dasharray="2.5 1.6"/>
+<text x="450.0" y="220.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#146b45">B′</text>
+<circle cx="374.0" cy="122.0" r="7.5" fill="#fff" stroke="#c88a00" stroke-width="1.6" stroke-dasharray="2.5 1.6"/>
+<text x="355.0" y="125.0" font-size="8.6" font-weight="800" text-anchor="middle" fill="#c88a00">C′</text>
+<text x="450" y="228" font-size="8" font-weight="700" text-anchor="middle" fill="#146b45">Dashed B′ and C′ are virtual: they point to the real B and C.</text>
+<text x="450" y="240" font-size="7.8" font-weight="400" text-anchor="middle" fill="#1d2433">Now each server owns 4/12 of the ring.</text>
+<line x1="300" y1="20" x2="300" y2="244" stroke="#dfe4ec" stroke-width="1"/>
+</svg>
+<figcaption><b>Fig 6.</b> Left: servers placed close together leave A with most of the ring. Right: virtual copies B′ and C′ (dashed) fill the gap, so each real server owns an equal share.</figcaption>
+</figure>
+
+<!-- 11 -->
+<h2><span class="num">11</span>Finding the affected keys <span class="ts">29:18 – 29:57</span></h2>
+<ul>
+  <li>When a server is added or removed, a fraction of the data must be redistributed. <b>Which range?</b></li>
+  <li><b>Server added</b> (article's figure: S4 added): the affected range starts at the <b>newly added node</b> and goes <b>anticlockwise</b> until the <b>previous server</b> (S3). All keys in that range move to S4.</li>
+  <li><span class="added">added</span> <b>Server removed:</b> the affected range runs anticlockwise from the removed server to the server before it; those keys move to the next server <b>clockwise</b> (Fig 5, right).</li>
+</ul>
+
+<!-- 12 -->
+<h2><span class="num">12</span>Wrap-up: benefits, hotspots and real-world use <span class="ts">29:57 – 31:00</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Benefits</b> (from the article): <b>minimal keys are redistributed</b> when servers are added or removed; it is <b>easy to scale horizontally</b> because data is spread more evenly; it helps <b>mitigate the hotspot key problem</b> (too much traffic to one shard overloading it).</li>
+      <li><b>Hotspot / "celebrity problem"</b>: if all celebrities' data lands in <b>one partition</b>, that partition becomes a hotspot. A later video in the series covers it.</li>
+      <li><b>Used in real systems</b>: the article lists <b>Amazon's Dynamo</b> database, <b>Apache Cassandra</b> and <b>Discord</b>'s chat application. <span class="added">added</span> The same list also names the Akamai CDN and Google's Maglev load balancer; DynamoDB grew out of the Dynamo design.</li>
+    </ul>
+  </div>
+  <div class="warn" style="flex:0.95 1 0; margin-top:0;"><span class="added">added</span> <b>Correction: consistent hashing does not fix a single hot key.</b> It spreads <i>keys</i> evenly, but one very popular key (a celebrity's profile) still hashes to <b>one</b> point and lives on <b>one</b> server, however many vnodes exist. Hot keys need other tools: <b>caching</b> in front, <b>read replicas</b> of that partition, or <b>splitting the key</b> (e.g. <code>celeb#1 … celeb#8</code>) so its load spreads over several servers.</div>
+</div>
+
+<!-- 13 -->
+<h2><span class="num">13</span>How it's built in code <span class="added">added</span></h2>
+<div class="row top">
+  <div style="flex:1.45 1 0;">
+<pre style="font-size:7pt;"><span class="c">// ring = sorted [position, serverId] pairs (vnodes too)</span>
+<span class="k">class</span> Ring {
+  constructor(vnodes = 100) { this.v = vnodes; this.points = []; }
+  addServer(id) {
+    <span class="k">for</span> (let i = 0; i &lt; this.v; i++)
+      this.points.push([hash(id + '#' + i), id]);
+    this.points.sort((a, b) =&gt; a[0] - b[0]);
+  }
+  removeServer(id) {
+    this.points = this.points.filter(p =&gt; p[1] !== id);
+  }
+  lookup(key) {
+    <span class="c">// first point clockwise of hash(key): binary search</span>
+    const h = hash(key);
+    let lo = 0, hi = this.points.length;
+    <span class="k">while</span> (lo &lt; hi) { const m = (lo + hi) &gt;&gt; 1;
+      <span class="k">if</span> (this.points[m][0] &lt; h) lo = m + 1; <span class="k">else</span> hi = m; }
+    <span class="k">return</span> this.points[lo % this.points.length][1]; <span class="c">// wrap around</span>
+  }
+}</pre>
+  </div>
+  <div>
+    <ul>
+      <li>The ring is just a <b>sorted array</b> of positions; "walk clockwise" = <b>binary search</b> for the first position ≥ <code>hash(key)</code>, wrapping to index 0 at the end. Lookup is <b>O(log V)</b> for V ring points.</li>
+      <li>Moving data after a change = for the affected arc, read the keys whose hash falls in it and copy them to the new owner.</li>
+      <li><b>Replication</b> (Dynamo, Cassandra): keep going clockwise and store copies on the next <b>R distinct physical</b> servers, skipping vnodes of a server already chosen.</li>
+      <li>Alternatives for the same job: <b>rendezvous (HRW) hashing</b>, <b>jump consistent hash</b>, or fixed <b>hash slots</b> (Redis Cluster uses 16,384 slots that are moved between nodes).</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 14 -->
+<h2><span class="num">14</span>Modulo hashing vs consistent hashing</h2>
+<table>
+  <tr><th>Aspect</th><th>hash(key) % N</th><th>Consistent hashing (ring)</th></tr>
+  <tr><td>Where a key goes</td><td>Server number <code>hash % N</code></td><td>First server clockwise from <code>hash(key)</code></td></tr>
+  <tr><td>Servers placed by</td><td>Their index 0 … N−1</td><td>Hashing their IP/name onto the same ring</td></tr>
+  <tr><td>Add or remove a server</td><td>N changes → <b>most keys move</b> (≈ N/(N+1))</td><td>Only one arc moves (≈ 1/N of keys)</td></tr>
+  <tr><td>Which keys move</td><td>Hard to say; check every key</td><td>Easy: keys between the new server and the previous one</td></tr>
+  <tr><td>Balance</td><td>Even if the hash is uniform</td><td>Can be uneven with few servers → use <b>virtual nodes</b></td></tr>
+  <tr><td>Lookup cost <span class="added">added</span></td><td>O(1)</td><td>O(log V), binary search on the ring</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 600 144" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="cw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ka2f6fdf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fdf"/></marker><marker id="ka146b45" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker><marker id="kac88a00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker><marker id="ka6a3fb5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker><marker id="kad64545" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<text x="8" y="14" font-size="8.6" font-weight="800" text-anchor="start" fill="#0f1e3d">Share of existing keys that must move when one server is added (keys spread evenly)</text>
+<text x="122" y="41" font-size="8.4" font-weight="700" text-anchor="end" fill="#1d2433">3 → 4 servers</text>
+<rect x="130" y="26" width="330.0" height="13" rx="2" fill="#d64545" fill-opacity="0.85"/>
+<text x="456.0" y="36" font-size="7.8" font-weight="700" text-anchor="end" fill="#fff">hash % N ≈ 75%</text>
+<rect x="130" y="41" width="110.0" height="13" rx="2" fill="#146b45" fill-opacity="0.85"/>
+<text x="244.0" y="51" font-size="7.8" font-weight="700" text-anchor="start" fill="#146b45">consistent hashing ≈ 25%</text>
+<text x="122" y="77" font-size="8.4" font-weight="700" text-anchor="end" fill="#1d2433">10 → 11 servers</text>
+<rect x="130" y="62" width="400.4" height="13" rx="2" fill="#d64545" fill-opacity="0.85"/>
+<text x="526.4" y="72" font-size="7.8" font-weight="700" text-anchor="end" fill="#fff">hash % N ≈ 91%</text>
+<rect x="130" y="77" width="39.6" height="13" rx="2" fill="#146b45" fill-opacity="0.85"/>
+<text x="173.6" y="87" font-size="7.8" font-weight="700" text-anchor="start" fill="#146b45">consistent hashing ≈ 9%</text>
+<text x="122" y="113" font-size="8.4" font-weight="700" text-anchor="end" fill="#1d2433">100 → 101 servers</text>
+<rect x="130" y="98" width="435.6" height="13" rx="2" fill="#d64545" fill-opacity="0.85"/>
+<text x="561.6" y="108" font-size="7.8" font-weight="700" text-anchor="end" fill="#fff">hash % N ≈ 99%</text>
+<rect x="130" y="113" width="4.4" height="13" rx="2" fill="#146b45" fill-opacity="0.85"/>
+<text x="138.4" y="123" font-size="7.8" font-weight="700" text-anchor="start" fill="#146b45">consistent hashing ≈ 1%</text>
+<text x="8" y="138" font-size="7.4" font-weight="400" text-anchor="start" fill="#8a94a6">hash % N: a key stays only if hash % N = hash % (N+1), about 1 key in N+1, so ≈ N/(N+1) move. Ring: only the new server's share, ≈ 1/(N+1), moves.</text>
+</svg>
+<figcaption><b>Fig 7.</b> <span class="added">added</span> How much data a single new server forces you to move. Modulo hashing gets worse as the cluster grows; consistent hashing gets better.</figcaption>
+</figure>
+
+<!-- 15 -->
+<h2><span class="num">15</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Horizontal scaling splits data across servers; a <b>hash function</b> decides which server holds each key.</li>
+      <li>The function must be <b>deterministic</b> (random breaks lookups) and should <b>balance load</b> (<code>return 1</code> puts everything on one server).</li>
+      <li><code>id % N</code> works until N changes: 3 → 4 servers moved Jane, Alex and Tiger (3 of 5 keys); in general ≈ N/(N+1) of keys move.</li>
+      <li>Removing a server has the same problem: survivors' keys move too.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Ring:</b> hash servers and keys into the same space; a key belongs to the <b>first server clockwise</b>.</li>
+      <li>Add a server → only keys between it and the <b>previous server</b> (anticlockwise) move. Remove → its keys go to the <b>next server clockwise</b>.</li>
+      <li>Uneven arcs → <b>virtual nodes</b> (pointers to real servers, many per server).</li>
+      <li>Used by Dynamo, Cassandra, Discord. <span class="added">added</span> It balances keys, not a single <b>hot key</b>.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

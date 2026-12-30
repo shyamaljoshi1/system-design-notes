@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gossip Protocol (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Gossip protocol · Piyush Garg System Design playlist, video 12 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Video 12 · Lecture notes</div>
+  <h1>Gossip Protocol: How Nodes in a Cluster Share State Without a Master</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 34:35</span><span>Made from the full transcript (Hinglish) · <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:24</b> The problem statement</div>
+    <div><b>05:15</b> Centralized state management</div>
+    <div><b>13:37</b> Peer-to-peer state management</div>
+    <div><b>16:40</b> Broadcast peer to peer</div>
+    <div><b>20:45</b> Eager reliable broadcast</div>
+    <div><b>24:22</b> Gossip / epidemic protocol</div>
+    <div><b>33:30</b> Outro</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> once a system has many copies of its data (replicas in many regions), every node must learn about every change and about which nodes are alive; a <b>central coordinator</b> (master, <b>ZooKeeper</b>) is strongly consistent but is a <b>single point of failure and a bottleneck</b>, <b>point-to-point broadcast</b> is O(N) per sender and loses messages, <b>eager reliable broadcast</b> fixes the losses but costs O(N²), and the <b>gossip (epidemic) protocol</b> has each node <b>periodically tell a few random peers</b> (the "fan-out"), like a rumour spreading through a college: cheap, fault tolerant, easy to add or remove nodes, and every node gets the update <b>eventually, with high probability</b>. Redis Cluster and Cassandra use it.</div>
+
+<!-- ============ 1. THE STORY ============ -->
+<h2><span class="num">1</span>The story: one database and the single point of failure <span class="ts">00:24 – 05:15</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>The main character is a <b>database (DB)</b>: where your data lives. If it is lost or crashes, the <b>whole application goes down</b>.</li>
+      <li>Start with one <b>primary DB</b> ("primary" because it is the only one). Users never talk to it directly: there is a <b>server layer</b> in between.</li>
+      <li>As traffic grows you add <b>many server instances</b> and route users across them: that is <b>load balancing</b>, and it scales the server layer well.</li>
+      <li>But there is still <b>one DB</b>. As users grow it gets <b>overwhelmed</b> and may go down, taking the whole app with it.</li>
+      <li><b>Fix 1, add a second DB</b> and split the load. New problem: <b>consistency breaks</b>. User A writes to DB 1, user B reads from DB 2, and B sees <b>old (stale) data</b>.</li>
+      <li><b>Fix 2, one bigger DB</b> (vertical scaling): e.g. from about <b>4,000</b> to <b>40,000</b> users. Consistency is perfect again (all reads and writes hit one place), but the DB is a <b>single point of failure (SPOF)</b>: if that one point fails, the system crashes, even with 1,000 app servers in front of it, and with no copies the data is gone.</li>
+      <li>Conclusion: data is crucial, so we must keep <b>multiple copies</b> of it. That is where the rest of the video goes.</li>
+    </ul>
+    <div class="key"><b>Note</b> <span class="added">added</span> Stale reads come from <b>copies</b> (replicas) of the same data. If you split the load by <b>sharding</b> (each row lives in exactly one DB) there is no stale copy to read; the trade-offs there are routing and cross-shard queries instead.</div>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 720 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d2433"/></marker>
+    <marker id="a1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d64545"/></marker>
+    <marker id="a1g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker>
+  </defs>
+  <text x="180" y="14" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">A. Servers scaled, database not</text>
+  <rect x="6" y="56" width="62" height="70" rx="7" fill="#eef4ff" stroke="#2f6fdf"/>
+  <circle cx="26" cy="76" r="6" fill="#2f6fdf"/><path d="M16 94 Q26 80 36 94 Z" fill="#2f6fdf"/>
+  <circle cx="48" cy="76" r="6" fill="#2f6fdf"/><path d="M38 94 Q48 80 58 94 Z" fill="#2f6fdf"/>
+  <text x="37" y="114" font-size="9" font-weight="800" text-anchor="middle" fill="#1c4fb0">Users</text>
+  <line x1="68" y1="91" x2="94" y2="91" stroke="#1d2433" stroke-width="1.4" marker-end="url(#a1)"/>
+  <rect x="96" y="66" width="44" height="50" rx="6" fill="#fff8e6" stroke="#c88a00"/>
+  <text x="118" y="88" font-size="8.5" font-weight="800" text-anchor="middle" fill="#8a5a00">LB</text>
+  <text x="118" y="101" font-size="7" text-anchor="middle" fill="#8a5a00">routes</text>
+  <rect x="166" y="30" width="70" height="30" rx="5" fill="#e2f5ec" stroke="#146b45"/><text x="201" y="49" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">Server 1</text>
+  <rect x="166" y="76" width="70" height="30" rx="5" fill="#e2f5ec" stroke="#146b45"/><text x="201" y="95" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">Server 2</text>
+  <rect x="166" y="122" width="70" height="30" rx="5" fill="#e2f5ec" stroke="#146b45"/><text x="201" y="141" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">Server N</text>
+  <line x1="140" y1="84" x2="164" y2="48" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <line x1="140" y1="91" x2="164" y2="91" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <line x1="140" y1="98" x2="164" y2="134" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <line x1="236" y1="45" x2="272" y2="82" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <line x1="236" y1="91" x2="272" y2="91" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <line x1="236" y1="137" x2="272" y2="100" stroke="#1d2433" stroke-width="1.1" marker-end="url(#a1)"/>
+  <ellipse cx="310" cy="70" rx="34" ry="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+  <path d="M276 70 V112 A34 8 0 0 0 344 112 V70" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+  <text x="310" y="95" font-size="8.5" font-weight="800" text-anchor="middle" fill="#a12b2b">Primary DB</text>
+  <text x="310" y="107" font-size="7.5" text-anchor="middle" fill="#a12b2b">only copy</text>
+  <rect x="270" y="130" width="82" height="20" rx="10" fill="#d64545"/>
+  <text x="311" y="144" font-size="8.5" font-weight="800" text-anchor="middle" fill="#fff">SPOF</text>
+  <text x="180" y="176" font-size="8.3" text-anchor="middle" fill="#5b6578">DB fails → whole app down, data gone. Bigger DB (4k → 40k users)</text>
+  <text x="180" y="188" font-size="8.3" text-anchor="middle" fill="#5b6578">keeps consistency but is still one point of failure.</text>
+  <line x1="372" y1="22" x2="372" y2="190" stroke="#dfe4ec" stroke-width="1.2"/>
+  <text x="548" y="14" font-size="10" font-weight="800" text-anchor="middle" fill="#0f1e3d">B. Two copies → stale reads</text>
+  <circle cx="420" cy="58" r="8" fill="#2f6fdf"/><path d="M406 82 Q420 62 434 82 Z" fill="#2f6fdf"/>
+  <text x="420" y="96" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">User A</text>
+  <circle cx="420" cy="130" r="8" fill="#2f6fdf"/><path d="M406 154 Q420 134 434 154 Z" fill="#2f6fdf"/>
+  <text x="420" y="168" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">User B</text>
+  <line x1="438" y1="66" x2="530" y2="66" stroke="#146b45" stroke-width="1.5" marker-end="url(#a1g)"/>
+  <text x="484" y="60" font-size="8.3" text-anchor="middle" fill="#146b45" font-weight="700">write x = 2</text>
+  <line x1="530" y1="140" x2="440" y2="140" stroke="#d64545" stroke-width="1.5" marker-end="url(#a1r)"/>
+  <text x="485" y="134" font-size="8.3" text-anchor="middle" fill="#a12b2b" font-weight="700">read x → 1 (old!)</text>
+  <ellipse cx="568" cy="50" rx="34" ry="8" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+  <path d="M534 50 V84 A34 8 0 0 0 602 84 V50" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+  <text x="568" y="74" font-size="8.5" font-weight="800" text-anchor="middle" fill="#146b45">DB 1: x = 2</text>
+  <ellipse cx="568" cy="124" rx="34" ry="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+  <path d="M534 124 V158 A34 8 0 0 0 602 158 V124" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+  <text x="568" y="148" font-size="8.5" font-weight="800" text-anchor="middle" fill="#a12b2b">DB 2: x = 1</text>
+  <path d="M608 74 Q650 104 608 136" fill="none" stroke="#8a94a6" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="662" y="100" font-size="8" fill="#5b6578" text-anchor="middle">not yet</text>
+  <text x="662" y="111" font-size="8" fill="#5b6578" text-anchor="middle">copied</text>
+  <text x="548" y="188" font-size="8.3" text-anchor="middle" fill="#a12b2b" font-weight="700">Consistency broken: two answers to one question</text>
+</svg>
+<figcaption><b>Fig 1.</b> Scaling servers is easy; the single DB is the weak point. Adding a copy removes the SPOF but creates stale reads.</figcaption>
+</figure>
+
+<!-- ============ 2. REPLICATE ACROSS REGIONS ============ -->
+<h2><span class="num">2</span>Replicating across regions brings the problem back <span class="ts">05:15 – 07:14</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Example: <b>Redis</b> can <b>replicate</b> itself (make copies of itself) both to keep the data safe and to <b>distribute the load</b>.</li>
+      <li>You can distribute copies <b>by region</b>: one instance in the US, one in Europe, one near India, and so on. Users are global, so the rule is: <b>connect each user to the nearest instance</b>.</li>
+      <li>Now it is a <b>distributed system</b>: load per instance is low and users get low latency.</li>
+      <li>But if a user <b>updates</b> something in the India instance, <b>how do all the other instances come to know?</b> The <b>consistency problem is back</b>. This is the question the gossip protocol answers; the video first walks through the older answers.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex:1.05;">
+<svg viewBox="0 0 360 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <rect x="4" y="4" width="352" height="162" rx="10" fill="#f1f6fd" stroke="#c9d7ee"/>
+  <text x="180" y="20" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">World map (sketch): one Redis copy per region</text>
+  <rect x="22" y="40" width="74" height="40" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="59" y="57" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">US</text><text x="59" y="70" font-size="7.5" text-anchor="middle">Redis copy</text>
+  <rect x="140" y="34" width="74" height="40" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="177" y="51" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">Europe</text><text x="177" y="64" font-size="7.5" text-anchor="middle">Redis copy</text>
+  <rect x="248" y="60" width="74" height="40" rx="7" fill="#fff8e6" stroke="#c88a00" stroke-width="1.6"/><text x="285" y="77" font-size="8.5" font-weight="800" text-anchor="middle" fill="#8a5a00">India</text><text x="285" y="90" font-size="7.5" text-anchor="middle">x updated here</text>
+  <rect x="62" y="112" width="74" height="40" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="99" y="129" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">S. America</text><text x="99" y="142" font-size="7.5" text-anchor="middle">Redis copy</text>
+  <rect x="200" y="118" width="74" height="40" rx="7" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/><text x="237" y="135" font-size="8.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">Asia-Pacific</text><text x="237" y="148" font-size="7.5" text-anchor="middle">Redis copy</text>
+  <g fill="#2f6fdf"><circle cx="30" cy="96" r="4"/><circle cx="44" cy="100" r="4"/><circle cx="160" cy="90" r="4"/><circle cx="330" cy="112" r="4"/><circle cx="312" cy="122" r="4"/><circle cx="40" cy="140" r="4"/><circle cx="290" cy="150" r="4"/></g>
+  <g stroke="#2f6fdf" stroke-width="0.9" stroke-dasharray="2 2"><line x1="30" y1="92" x2="44" y2="80"/><line x1="44" y1="96" x2="56" y2="80"/><line x1="160" y1="86" x2="170" y2="74"/><line x1="330" y1="108" x2="306" y2="100"/><line x1="312" y1="118" x2="296" y2="100"/><line x1="44" y1="138" x2="62" y2="132"/><line x1="286" y1="148" x2="274" y2="142"/></g>
+  <text x="285" y="46" font-size="16" font-weight="800" fill="#d64545" text-anchor="middle">?</text>
+  <text x="300" y="36" font-size="7.8" fill="#a12b2b" font-weight="700" text-anchor="start">how do</text>
+  <text x="300" y="46" font-size="7.8" fill="#a12b2b" font-weight="700" text-anchor="start">others learn?</text>
+</svg>
+<figcaption><b>Fig 2.</b> Users (dots) connect to their nearest copy. A write in one region must reach all the others.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 3. MASTER-SLAVE ============ -->
+<h2><span class="num">3</span>First answer: master–slave (leader–follower) <span class="ts">07:14 – 10:25</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Pick one instance as the <b>master / leader</b> (green in the video). Rule: <b>every write goes to the leader</b>. Writes are the <b>critical</b> operation.</li>
+      <li>The leader <b>periodically publishes</b> each change to all the other instances (the <b>slaves / followers</b>, also called read replicas).</li>
+      <li><b>Reads</b> go to your <b>nearest</b> instance.</li>
+      <li>Propagation takes time, so a follower can briefly lag: this is <b>eventual consistency</b>.</li>
+      <li><b>Leader crashes?</b> You can still <b>read</b> (data is replicated) but <b>cannot write</b>. Fix: <b>elect another node as leader</b> ("our king is gone, choose a new one"), redirect writes to it, and it propagates from then on. Because data was copied, <b>nothing is lost</b>, unlike the single-DB case.</li>
+      <li>Remaining problem: the leader is still a <b>single point of failure for writes</b>, and since <b>everything goes through it</b>, it gets <b>overwhelmed</b> and operations slow down.</li>
+    </ul>
+    <div class="warn"><b>Correction</b> <span class="added">added</span> With <b>asynchronous</b> replication, writes the old leader accepted but had not yet copied <b>can be lost</b> on failover. "Nothing is lost" holds only for changes that already reached a follower (or with synchronous replication). Choosing the new leader safely also needs a failure detector and an election (e.g. Redis Sentinel), so two nodes don't both think they lead (<b>split brain</b>).</div>
+  </div>
+  <figure style="margin-top:0; flex:0.95;">
+<svg viewBox="0 0 330 228" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d2433"/></marker>
+    <marker id="a3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker>
+    <marker id="a3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6fdf"/></marker>
+  </defs>
+  <text x="165" y="12" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">Normal operation</text>
+  <rect x="120" y="22" width="90" height="34" rx="7" fill="#e2f5ec" stroke="#146b45" stroke-width="1.8"/>
+  <text x="165" y="37" font-size="9" font-weight="800" text-anchor="middle" fill="#146b45">LEADER</text>
+  <text x="165" y="49" font-size="7.5" text-anchor="middle">all writes</text>
+  <text x="38" y="30" font-size="8" font-weight="700" fill="#8a5a00">writes</text>
+  <line x1="62" y1="34" x2="118" y2="38" stroke="#c88a00" stroke-width="1.4" marker-end="url(#a3)"/>
+  <rect x="14" y="96" width="80" height="30" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="54" y="115" font-size="8.5" font-weight="700" text-anchor="middle" fill="#1c4fb0">Follower 1</text>
+  <rect x="125" y="96" width="80" height="30" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="165" y="115" font-size="8.5" font-weight="700" text-anchor="middle" fill="#1c4fb0">Follower 2</text>
+  <rect x="236" y="96" width="80" height="30" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="276" y="115" font-size="8.5" font-weight="700" text-anchor="middle" fill="#1c4fb0">Follower 3</text>
+  <line x1="140" y1="56" x2="64" y2="94" stroke="#146b45" stroke-width="1.3" marker-end="url(#a3g)"/>
+  <line x1="165" y1="56" x2="165" y2="94" stroke="#146b45" stroke-width="1.3" marker-end="url(#a3g)"/>
+  <line x1="190" y1="56" x2="266" y2="94" stroke="#146b45" stroke-width="1.3" marker-end="url(#a3g)"/>
+  <text x="326" y="30" font-size="7.5" fill="#146b45" font-weight="700" text-anchor="end">publish changes</text>
+  <text x="326" y="40" font-size="7.5" fill="#146b45" text-anchor="end">(takes time → eventual)</text>
+  <text x="54" y="142" font-size="7.5" fill="#1c4fb0" text-anchor="middle">reads (nearest)</text>
+    <line x1="10" y1="156" x2="320" y2="156" stroke="#dfe4ec" stroke-width="1"/>
+  <text x="165" y="170" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">Leader crashes → elect a new one</text>
+  <rect x="14" y="182" width="80" height="34" rx="6" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 3"/>
+  <text x="54" y="197" font-size="8.5" font-weight="800" text-anchor="middle" fill="#a12b2b">old leader ✕</text>
+  <text x="54" y="209" font-size="7.3" text-anchor="middle" fill="#a12b2b">writes stop</text>
+  <line x1="98" y1="199" x2="122" y2="199" stroke="#1d2433" stroke-width="1.3" marker-end="url(#a3)"/>
+  <rect x="125" y="182" width="80" height="34" rx="6" fill="#e2f5ec" stroke="#146b45" stroke-width="1.8"/>
+  <text x="165" y="197" font-size="8.5" font-weight="800" text-anchor="middle" fill="#146b45">Follower 2</text>
+  <text x="165" y="209" font-size="7.3" text-anchor="middle" fill="#146b45">is new LEADER</text>
+  <line x1="208" y1="199" x2="234" y2="199" stroke="#146b45" stroke-width="1.3" marker-end="url(#a3g)"/>
+  <rect x="236" y="182" width="80" height="34" rx="6" fill="#fff" stroke="#2f6fdf"/>
+  <text x="276" y="197" font-size="8" font-weight="700" text-anchor="middle" fill="#1c4fb0">others follow</text>
+  <text x="276" y="209" font-size="7.3" text-anchor="middle">writes redirected</text>
+</svg>
+<figcaption><b>Fig 3.</b> Leader takes all writes and pushes them out; failover promotes a follower.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 4. CENTRALIZED STATE MANAGEMENT ============ -->
+<h2 style="break-before: page;"><span class="num">4</span>Centralized state management service (e.g. ZooKeeper) <span class="ts">10:25 – 13:37</span></h2>
+<p>A distributed system has <b>two typical problems</b> (the video reads them from an article on the gossip protocol):</p>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-read">Problem 1</span>
+    <h3>Maintain the system state: liveness</h3>
+    <ul>
+      <li>Know <b>which nodes are alive</b>. This is "performing <b>liveness</b>".</li>
+      <li>Done with a constant <b>heartbeat</b>: the coordinator periodically asks "are you all OK?" and each node answers "yes, I'm alive".</li>
+      <li>If a node's heartbeat does not arrive for, say, <b>1 minute</b>, declare it <b>dead</b> and stop sending it updates.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-write">Problem 2</span>
+    <h3>Communication between the nodes</h3>
+    <ul>
+      <li>Every change (data or cluster state) must reach every node.</li>
+      <li>Related idea: <b>service discovery</b>, finding which services are up and running and which node is ready, and who should get what data.</li>
+    </ul>
+  </div>
+</div>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Solution 1: a centralized state management service</b>, e.g. <b>Apache ZooKeeper</b>, which the video says <b>Apache Kafka</b> uses. It keeps the state of which nodes are alive and does service discovery.</li>
+      <li><b>Pro: strong consistency.</b> There is one central server with the real-time, fresh data: ask it "which nodes are alive?" and the answer is consistent.</li>
+      <li><b>Con 1: single point of failure.</b> It is the entry point; if it fails, everything stops.</li>
+      <li><b>Con 2: scalability.</b> Even with many secondaries / read replicas, <b>all writes still go to a single instance</b>, so it cannot scale with users. It becomes the <b>bottleneck</b>, handling a lot of requests, and can go down.</li>
+    </ul>
+    <div class="warn"><b>Corrections</b> <span class="added">added</span> (1) Kafka has <b>moved off ZooKeeper</b>: its built-in <b>KRaft</b> mode replaced it, and Kafka 4.0 (2025) removed ZooKeeper support. (2) ZooKeeper is normally run as an <b>ensemble</b> of 3 or 5 servers with its own leader election, so losing one server is survivable; the real limits are that it is a separate system to run and that all its writes pass through its one leader.</div>
+  </div>
+  <figure style="margin-top:0; flex:0.9;">
+<svg viewBox="0 0 320 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker>
+    <marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6fdf"/></marker>
+  </defs>
+  <rect x="100" y="70" width="120" height="56" rx="8" fill="#fff8e6" stroke="#c88a00" stroke-width="1.8"/>
+  <text x="160" y="88" font-size="9" font-weight="800" text-anchor="middle" fill="#8a5a00">COORDINATOR</text>
+  <text x="160" y="100" font-size="7.6" text-anchor="middle">(ZooKeeper-style)</text>
+  <text x="160" y="114" font-size="7.6" text-anchor="middle" font-weight="700">who is alive? who gets what?</text>
+  <rect x="8" y="10" width="70" height="28" rx="6" fill="#e2f5ec" stroke="#146b45"/><text x="43" y="28" font-size="8.3" font-weight="700" text-anchor="middle" fill="#146b45">Node 1 ✓</text>
+  <rect x="242" y="10" width="70" height="28" rx="6" fill="#e2f5ec" stroke="#146b45"/><text x="277" y="28" font-size="8.3" font-weight="700" text-anchor="middle" fill="#146b45">Node 2 ✓</text>
+  <rect x="8" y="158" width="70" height="28" rx="6" fill="#e2f5ec" stroke="#146b45"/><text x="43" y="176" font-size="8.3" font-weight="700" text-anchor="middle" fill="#146b45">Node 3 ✓</text>
+  <rect x="242" y="158" width="70" height="28" rx="6" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 3"/><text x="277" y="176" font-size="8.3" font-weight="700" text-anchor="middle" fill="#a12b2b">Node 4 ✕</text>
+  <line x1="60" y1="38" x2="108" y2="68" stroke="#146b45" stroke-width="1.3" marker-end="url(#a4)"/>
+  <line x1="260" y1="38" x2="212" y2="68" stroke="#146b45" stroke-width="1.3" marker-end="url(#a4)"/>
+  <line x1="60" y1="158" x2="108" y2="128" stroke="#146b45" stroke-width="1.3" marker-end="url(#a4)"/>
+  <line x1="260" y1="158" x2="214" y2="128" stroke="#d64545" stroke-width="1.2" stroke-dasharray="3 3"/>
+  <text x="60" y="58" font-size="7.5" fill="#146b45" font-weight="700" text-anchor="end">heartbeat</text>
+  <text x="262" y="58" font-size="7.5" fill="#146b45" font-weight="700">heartbeat</text>
+  <text x="266" y="146" font-size="7.3" fill="#a12b2b" font-weight="700">no beat for 1 min</text>
+  <text x="266" y="155" font-size="7.3" fill="#a12b2b">→ declared dead</text>
+  <rect x="112" y="140" width="96" height="20" rx="10" fill="#d64545"/>
+  <text x="160" y="154" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">SPOF + bottleneck</text>
+</svg>
+<figcaption><b>Fig 4.</b> Centralized liveness: every node heartbeats to one coordinator.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 5. PEER TO PEER ============ -->
+<h2><span class="num">5</span>Peer-to-peer state management: trading consistency for availability <span class="ts">13:37 – 16:40</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Peer-to-peer:</b> if this node is a peer and that node is a peer, why not let them <b>talk to each other directly</b>? Before, a node gave data to the centre and sent it heartbeats; there was <b>no peer-to-peer communication</b>.</li>
+      <li>Instead of a single master, build a <b>network where every node can talk to every other node</b>. The <b>load is distributed</b>.</li>
+      <li>So there are two options: a <b>centralized state management system</b> or a <b>peer-to-peer</b> one. The peer-to-peer approach is <b>inclined towards high availability</b>.</li>
+      <li>Any server can go down and nothing stops, because <b>there is no master</b>. The price: data is not fresh everywhere at once; it becomes fresh <b>over time</b> (<b>eventual consistency</b>).</li>
+      <li>The trade-off: <b>you trade consistency for availability</b>. A <b>small</b> app may prefer consistency (availability is high anyway); a <b>very large</b> system needs availability more.</li>
+      <li>The <b>gossip protocol</b> is an algorithm to implement this <b>peer-to-peer state management</b>. But first: with no gossip yet, how would nodes replicate data among themselves?</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex:0.85;">
+<svg viewBox="0 0 300 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <text x="72" y="12" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">Centralized</text>
+  <text x="228" y="12" font-size="9" font-weight="800" text-anchor="middle" fill="#0f1e3d">Peer-to-peer</text>
+  <g stroke="#c88a00" stroke-width="1.2"><line x1="72" y1="72" x2="72" y2="28"/><line x1="72" y1="72" x2="114" y2="58"/><line x1="72" y1="72" x2="100" y2="108"/><line x1="72" y1="72" x2="44" y2="108"/><line x1="72" y1="72" x2="30" y2="58"/></g>
+  <circle cx="72" cy="72" r="13" fill="#fff8e6" stroke="#c88a00" stroke-width="1.8"/><text x="72" y="76" font-size="8" font-weight="800" text-anchor="middle" fill="#8a5a00">M</text>
+  <g fill="#fff" stroke="#2f6fdf" stroke-width="1.3"><circle cx="72" cy="28" r="9"/><circle cx="114" cy="58" r="9"/><circle cx="100" cy="108" r="9"/><circle cx="44" cy="108" r="9"/><circle cx="30" cy="58" r="9"/></g>
+  <g stroke="#2f6fdf" stroke-width="0.9" opacity="0.7">
+    <line x1="228" y1="28" x2="270" y2="58"/><line x1="228" y1="28" x2="256" y2="108"/><line x1="228" y1="28" x2="200" y2="108"/><line x1="228" y1="28" x2="186" y2="58"/>
+    <line x1="270" y1="58" x2="256" y2="108"/><line x1="270" y1="58" x2="200" y2="108"/><line x1="270" y1="58" x2="186" y2="58"/>
+    <line x1="256" y1="108" x2="200" y2="108"/><line x1="256" y1="108" x2="186" y2="58"/><line x1="200" y1="108" x2="186" y2="58"/>
+  </g>
+  <g fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"><circle cx="228" cy="28" r="9"/><circle cx="270" cy="58" r="9"/><circle cx="256" cy="108" r="9"/><circle cx="200" cy="108" r="9"/><circle cx="186" cy="58" r="9"/></g>
+  <line x1="150" y1="20" x2="150" y2="122" stroke="#dfe4ec"/>
+  <text x="72" y="134" font-size="7.8" text-anchor="middle" fill="#146b45" font-weight="700">strong consistency</text>
+  <text x="72" y="145" font-size="7.8" text-anchor="middle" fill="#a12b2b" font-weight="700">lower availability (SPOF)</text>
+  <text x="228" y="134" font-size="7.8" text-anchor="middle" fill="#146b45" font-weight="700">high availability, no master</text>
+  <text x="228" y="145" font-size="7.8" text-anchor="middle" fill="#a12b2b" font-weight="700">eventual consistency</text>
+</svg>
+<figcaption><b>Fig 5.</b> Star (one master) vs mesh (every peer talks to peers).</figcaption>
+  </figure>
+</div>
+<div class="key"><b>CAP link</b> <span class="added">added</span> This is the <b>CAP theorem</b> trade-off: during a network partition a system must choose consistency (refuse some requests) or availability (answer, possibly with stale data). Peer-to-peer gossip systems such as Cassandra and Dynamo-style stores are the classic <b>AP</b> choice.</div>
+
+<!-- ============ 6. BROADCAST ============ -->
+<h2><span class="num">6</span>Attempt 1: point-to-point broadcast <span class="ts">16:40 – 20:45</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Setup: a <b>cluster</b> of nodes (Redis instances); the task is that <b>everyone replicates the data among themselves</b>.</li>
+      <li><b>Brute force</b> ("a bit of DSA comes in"): <b>when data is received, send it to all the nodes</b>. "I got data, I shouted it to everyone." That is <b>broadcasting</b>.</li>
+      <li><b>Problem 1, cost: O(N)</b> per message at the sender, N = number of nodes. 1,000 nodes → loop 1,000 times; 1 lakh → 1 lakh times; 1 million → 1 million.</li>
+      <li><b>Problem 2, lost data:</b> if one node is <b>overwhelmed</b> at that moment and fails to receive, it is simply <b>left behind</b>. Nobody keeps track, so consistency breaks.</li>
+      <li>In the article's words: the <b>producer</b> sends directly to each <b>consumer</b>; the <b>retry mechanism is on the producer</b>, the <b>de-duplication is on the consumer</b> (a message may arrive more than once). <b>Messages are lost when the producer and consumer fail at the same time.</b></li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex:0.85;">
+<svg viewBox="0 0 300 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c4fb0"/></marker>
+    <marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d64545"/></marker>
+  </defs>
+  <circle cx="150" cy="92" r="20" fill="#fff8e6" stroke="#c88a00" stroke-width="1.8"/>
+  <text x="150" y="90" font-size="7.8" font-weight="800" text-anchor="middle" fill="#8a5a00">source</text>
+  <text x="150" y="101" font-size="7" text-anchor="middle" fill="#8a5a00">(producer)</text>
+  <g fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3">
+    <circle cx="150" cy="22" r="13"/><circle cx="236" cy="50" r="13"/><circle cx="236" cy="134" r="13"/><circle cx="150" cy="164" r="13"/><circle cx="64" cy="50" r="13"/>
+  </g>
+  <circle cx="64" cy="134" r="13" fill="#fdeeee" stroke="#d64545" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <g font-size="8" font-weight="700" text-anchor="middle" fill="#1c4fb0"><text x="150" y="25">1</text><text x="236" y="53">2</text><text x="236" y="137">3</text><text x="150" y="167">4</text><text x="64" y="53">6</text></g>
+  <text x="64" y="137" font-size="8" font-weight="800" text-anchor="middle" fill="#a12b2b">5</text>
+  <g stroke="#1c4fb0" stroke-width="1.3">
+    <line x1="150" y1="72" x2="150" y2="37" marker-end="url(#a6)"/><line x1="168" y1="82" x2="222" y2="56" marker-end="url(#a6)"/>
+    <line x1="168" y1="102" x2="222" y2="128" marker-end="url(#a6)"/><line x1="150" y1="112" x2="150" y2="149" marker-end="url(#a6)"/>
+    <line x1="132" y1="82" x2="78" y2="56" marker-end="url(#a6)"/>
+  </g>
+  <line x1="132" y1="102" x2="80" y2="127" stroke="#d64545" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#a6r)"/>
+  <text x="104" y="110" font-size="13" font-weight="800" fill="#d64545" text-anchor="middle">✕</text>
+  <text x="18" y="160" font-size="7.5" fill="#a12b2b" font-weight="700">overloaded:</text>
+  <text x="18" y="170" font-size="7.5" fill="#a12b2b">never gets the data</text>
+  <text x="236" y="166" font-size="7.5" fill="#5b6578" text-anchor="middle">N − 1 sends from</text>
+  <text x="236" y="176" font-size="7.5" fill="#5b6578" text-anchor="middle">one node = O(N)</text>
+</svg>
+<figcaption><b>Fig 6.</b> Broadcast: the source loops over all nodes; a busy node silently misses the update.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 7. EAGER RELIABLE BROADCAST ============ -->
+<h2><span class="num">7</span>Attempt 2: eager reliable broadcast <span class="ts">20:45 – 24:22</span></h2>
+<div class="row top">
+  <div>
+    <ul>
+      <li>Goal: stop losing data when a producer or consumer fails. Step 1 is the same as before: the node that receives data <b>sends it to everyone</b>. Some sends may fail; <b>no problem</b>.</li>
+      <li>Step 2: <b>every node that receives a fresh message rebroadcasts it</b> to every other node, <b>at least once</b>, over reliable network links.</li>
+      <li>Data loss is now very unlikely: with 6 nodes a node gets the same data <b>about six times</b> (once from each other node), plus retries. If one sender died, the <b>remaining nodes</b> rebroadcast anyway, so sooner or later everyone gets it. Better <b>fault tolerance</b>.</li>
+      <li>Costs:
+        <ul>
+          <li><b>O(N²) messages</b>: every node sends to every node → <b>significant network bandwidth</b>. "Everything in system design is a trade-off."</li>
+          <li>The <b>sending node can become a bottleneck</b> (its own O(N) loop).</li>
+          <li><b>Every node stores the list of all nodes</b> in the system → more <b>storage</b>.</li>
+          <li><b>Membership changes are hard</b>: when a <b>new node joins</b>, everyone must be told about it and it must be told about everyone; <b>removing</b> a node is just as painful. It is a very tightly connected network.</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+  <figure style="margin-top:0; flex:0.8;">
+<svg viewBox="0 0 280 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <defs>
+    <marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c88a00"/></marker>
+    <marker id="a7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c4fb0"/></marker>
+  </defs>
+  <text x="140" y="12" font-size="8.6" font-weight="800" text-anchor="middle" fill="#0f1e3d">Round 1: send to all · Round 2: everyone re-sends</text>
+  <g stroke="#c88a00" stroke-width="1.6">
+    <line x1="140" y1="44" x2="211" y2="80" marker-end="url(#a7)"/><line x1="140" y1="44" x2="189" y2="142" marker-end="url(#a7)"/>
+    <line x1="140" y1="44" x2="91" y2="142" marker-end="url(#a7)"/><line x1="140" y1="44" x2="69" y2="80" marker-end="url(#a7)"/>
+  </g>
+  <g stroke="#2f6fdf" stroke-width="0.9" opacity="0.75">
+    <line x1="220" y1="86" x2="192" y2="140" marker-end="url(#a7b)"/><line x1="216" y1="90" x2="96" y2="146" marker-end="url(#a7b)"/><line x1="214" y1="80" x2="74" y2="80" marker-end="url(#a7b)"/>
+    <line x1="188" y1="148" x2="98" y2="148" marker-end="url(#a7b)"/><line x1="186" y1="142" x2="72" y2="86" marker-end="url(#a7b)"/>
+    <line x1="92" y1="140" x2="70" y2="90" marker-end="url(#a7b)"/>
+    <line x1="210" y1="76" x2="152" y2="46" marker-end="url(#a7b)"/><line x1="70" y1="76" x2="128" y2="46" marker-end="url(#a7b)"/>
+  </g>
+  <circle cx="140" cy="38" r="14" fill="#fff8e6" stroke="#c88a00" stroke-width="1.8"/><text x="140" y="42" font-size="8" font-weight="800" text-anchor="middle" fill="#8a5a00">A</text>
+  <g fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"><circle cx="222" cy="82" r="13"/><circle cx="196" cy="150" r="13"/><circle cx="84" cy="150" r="13"/><circle cx="58" cy="82" r="13"/></g>
+  <g font-size="8" font-weight="800" text-anchor="middle" fill="#1c4fb0"><text x="222" y="86">B</text><text x="196" y="154">C</text><text x="84" y="154">D</text><text x="58" y="86">E</text></g>
+  <text x="140" y="180" font-size="7.8" text-anchor="middle" fill="#a12b2b" font-weight="700">≈ N·(N−1) messages per update → O(N²)</text>
+  <text x="140" y="191" font-size="7.5" text-anchor="middle" fill="#5b6578">each node also keeps the full member list</text>
+</svg>
+<figcaption><b>Fig 7.</b> Eager reliable broadcast: very reliable, but every node talks to every node.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 8. GOSSIP ============ -->
+<h2><span class="num">8</span>The gossip protocol (epidemic protocol) <span class="ts">24:22 – 30:22</span></h2>
+<div class="row top">
+  <div>
+    <p><b>Definition (from the article):</b> a <b>decentralized peer-to-peer communication technique</b> to transmit messages <b>through rumours</b>.</p>
+    <h3>The college rumour analogy</h3>
+    <ul>
+      <li>You want a rumour to reach the whole college. <b>Way 1:</b> go and tell every student yourself. With <b>thousands</b> of students that is not possible. (That would be <b>broadcasting</b>.)</li>
+      <li><b>Way 2:</b> tell your <b>three best friends</b> ("please don't tell anyone"). They have best friends too, who have their own networks. You told 3, they told 3 more each, and <b>eventually</b> (say within a week) <b>everyone knows</b>.</li>
+      <li>It does not spread all at once. The key word is <b>eventually</b> ("make a tattoo of this word").</li>
+    </ul>
+  </div>
+  <div class="card" style="flex:0.95;">
+    <h3>Key ideas of gossip</h3>
+    <ul>
+      <li><b>Every node periodically sends</b> its message/state to a <b>small subset of random nodes</b> (its "best friends"), never to the whole network.</li>
+      <li>The <b>entire system receives the message eventually, with high probability</b>.</li>
+      <li>In layman's terms: nodes <b>build a global map through limited local interactions</b>.</li>
+      <li><b>Few hops</b>: send to ~2–3 nodes and the data still reaches everyone.</li>
+      <li>Also called the <b>epidemic protocol</b>: a disease first reaches family and closest contacts, then whoever they meet, and so on. Same pattern.</li>
+      <li>Each round a node <b>calls its peers, shares its state and exchanges data</b> with them.</li>
+    </ul>
+  </div>
+</div>
+<figure>
+<svg viewBox="0 0 540 206" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+<marker id="g80" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c88a00"/></marker>
+<marker id="g81" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6fdf"/></marker>
+<marker id="g82" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#146b45"/></marker>
+<marker id="g83" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6a3fb5"/></marker>
+<marker id="g84" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d64545"/></marker>
+<marker id="g8d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a94a6"/></marker>
+</defs>
+<line x1="180.0" y1="91.0" x2="180.0" y2="59.0" stroke="#2f6fdf" stroke-width="1.6" marker-end="url(#g81)"/>
+<line x1="189.9" y1="112.5" x2="238.6" y2="154.2" stroke="#2f6fdf" stroke-width="1.6" marker-end="url(#g81)"/>
+<line x1="167.0" y1="44.0" x2="125.0" y2="44.0" stroke="#146b45" stroke-width="1.6" marker-end="url(#g82)"/>
+<line x1="193.0" y1="44.0" x2="235.0" y2="44.0" stroke="#146b45" stroke-width="1.6" marker-end="url(#g82)"/>
+<line x1="263.0" y1="164.0" x2="305.0" y2="164.0" stroke="#146b45" stroke-width="1.6" marker-end="url(#g82)"/>
+<line x1="237.0" y1="164.0" x2="195.0" y2="164.0" stroke="#146b45" stroke-width="1.6" marker-end="url(#g82)"/>
+<line x1="97.0" y1="44.0" x2="55.0" y2="44.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="110.0" y1="57.0" x2="110.0" y2="89.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="263.0" y1="44.0" x2="305.0" y2="44.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="250.0" y1="57.0" x2="250.0" y2="89.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="320.0" y1="151.0" x2="320.0" y2="119.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="167.0" y1="164.0" x2="125.0" y2="164.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="167.0" y1="164.0" x2="55.0" y2="164.0" stroke="#6a3fb5" stroke-width="1.6" marker-end="url(#g83)"/>
+<line x1="97.0" y1="104.0" x2="55.0" y2="104.0" stroke="#d64545" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#g84)"/>
+<path d="M310 154 Q285.0 124 262 155" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-dasharray="2 2" marker-end="url(#g8d)"/>
+<circle cx="40" cy="44" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="40" y="47" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="110" cy="44" r="13" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+<text x="110" y="47" font-size="8" font-weight="800" text-anchor="middle" fill="#146b45">2</text>
+<circle cx="180" cy="44" r="13" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.4"/>
+<text x="180" y="47" font-size="8" font-weight="800" text-anchor="middle" fill="#1c4fb0">1</text>
+<circle cx="250" cy="44" r="13" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+<text x="250" y="47" font-size="8" font-weight="800" text-anchor="middle" fill="#146b45">2</text>
+<circle cx="320" cy="44" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="320" y="47" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="40" cy="104" r="13" fill="#fdeeee" stroke="#d64545" stroke-width="1.4"/>
+<text x="40" y="107" font-size="8" font-weight="800" text-anchor="middle" fill="#a12b2b">4</text>
+<circle cx="110" cy="104" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="110" y="107" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="180" cy="104" r="13" fill="#fff8e6" stroke="#c88a00" stroke-width="2"/>
+<text x="180" y="107" font-size="8" font-weight="800" text-anchor="middle" fill="#8a5a00">S</text>
+<circle cx="250" cy="104" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="250" y="107" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="320" cy="104" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="320" y="107" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="40" cy="164" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="40" y="167" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="110" cy="164" r="13" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.4"/>
+<text x="110" y="167" font-size="8" font-weight="800" text-anchor="middle" fill="#6a3fb5">3</text>
+<circle cx="180" cy="164" r="13" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+<text x="180" y="167" font-size="8" font-weight="800" text-anchor="middle" fill="#146b45">2</text>
+<circle cx="250" cy="164" r="13" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.4"/>
+<text x="250" y="167" font-size="8" font-weight="800" text-anchor="middle" fill="#1c4fb0">1</text>
+<circle cx="320" cy="164" r="13" fill="#e2f5ec" stroke="#146b45" stroke-width="1.4"/>
+<text x="320" y="167" font-size="8" font-weight="800" text-anchor="middle" fill="#146b45">2</text>
+<text x="372" y="22" font-size="9" font-weight="800" fill="#0f1e3d">Fan-out = 2, number = round</text>
+<circle cx="379" cy="40" r="6" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="390" y="43" font-size="8" fill="#1d2433">source S (round 0)</text>
+<circle cx="379" cy="60" r="6" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"/>
+<text x="390" y="63" font-size="8" fill="#1d2433">round 1: S tells 2 peers</text>
+<circle cx="379" cy="80" r="6" fill="#e2f5ec" stroke="#146b45" stroke-width="1.3"/>
+<text x="390" y="83" font-size="8" fill="#1d2433">round 2: those 2 tell 2 each</text>
+<circle cx="379" cy="100" r="6" fill="#f1ebfb" stroke="#6a3fb5" stroke-width="1.3"/>
+<text x="390" y="103" font-size="8" fill="#1d2433">round 3: 7 more learn it</text>
+<circle cx="379" cy="120" r="6" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="390" y="123" font-size="8" fill="#1d2433">round 4: the last one, a bit later</text>
+<path d="M372 145 h18" stroke="#8a94a6" stroke-width="1.1" stroke-dasharray="2 2"/><text x="394" y="148" font-size="8" fill="#5b6578">duplicate: peer already knew</text>
+<text x="372" y="170" font-size="8" fill="#0f1e3d" font-weight="700">1 → 3 → 7 → 14 → 15 nodes</text>
+<text x="372" y="183" font-size="7.8" fill="#5b6578">each node sends only 2 messages;</text>
+<text x="372" y="195" font-size="7.8" fill="#5b6578">reach grows ~×(fan-out+1) per round</text>
+</svg>
+<figcaption><b>Fig 8.</b> One update spreading by gossip (the video's Redis cluster with "two best friends each"). No node sends more than its fan-out; one node is reached a round later. The figure is my own layout of the idea.</figcaption>
+</figure>
+<div class="row top">
+  <div>
+    <h3>Benefits (as read in the video)</h3>
+    <ul>
+      <li><b>Limits the number of messages</b> each node transmits.</li>
+      <li><b>Limits bandwidth use</b>, so application performance does not degrade.</li>
+      <li><b>Tolerates network and node failures</b>: there are many paths, so one dead node does not stop the rumour.</li>
+      <li><b>Adding a node is easy</b>: a new student quickly makes best friends among whoever is nearby. <b>Removing</b> is easy too: when a friend leaves the college, that link just fades away.</li>
+    </ul>
+  </div>
+  <div>
+    <table>
+      <tr><th>Approach</th><th>Messages per update</th><th>Weak point</th></tr>
+      <tr><td>Point-to-point broadcast</td><td><b>N − 1</b>, all from one sender: O(N)</td><td>a node that misses it is left behind</td></tr>
+      <tr><td>Eager reliable broadcast</td><td><b>≈ N(N − 1)</b>: O(N²)</td><td>bandwidth, full member list everywhere</td></tr>
+      <tr><td>Gossip, fan-out f</td><td><b>≈ f · N</b>, spread evenly; done in about <b>O(log N) rounds</b> <span class="added">added</span></td><td>only eventual, "with high probability"</td></tr>
+    </table>
+    <p style="font-size:8pt;"><span class="added">added</span> For N = 1,000: broadcast sends 999 messages from one node; eager sends about 999,000; gossip with fan-out 3 sends roughly 3,000, at most 3 per node per round.</p>
+  </div>
+</div>
+<div class="row top">
+  <div>
+    <h3>The core algorithm</h3>
+    <p>When you receive a message, send it to your best friends (say <b>3</b>). They run the same logic, so it propagates to everyone. The version below adds the "seen" check that the video's one-liner leaves out <span class="added">added</span>:</p>
+<pre><span class="k">FANOUT</span> = 3
+<span class="k">seen</span> = set()   <span class="c"># ids of messages I already know</span>
+
+<span class="k">def</span> on_message(msg):
+    <span class="c"># duplicate? stop, or it loops forever</span>
+    <span class="k">if</span> msg.id <span class="k">in</span> seen: <span class="k">return</span>
+    seen.add(msg.id); apply(msg)
+    <span class="k">for</span> peer <span class="k">in</span> random.sample(members, FANOUT):
+        send(peer, msg)
+
+<span class="c"># periodic gossip (anti-entropy)</span>
+<span class="k">every</span> 1 second:
+    peer = random.choice(members)
+    exchange_state_with(peer)  <span class="c"># digest, pull gaps</span></pre>
+  </div>
+  <div>
+    <div class="warn" style="margin-top:8pt;"><b>Corrections</b> <span class="added">added</span> (1) The video's rule "on message, forward to my best friends" needs a <b>"seen" check</b> (message id or version); without it two friends forward the same rumour back and forth forever. (2) Real gossip picks <b>random peers each round</b> rather than a fixed set of "best friends"; that randomness is what gives the fault tolerance and the O(log N) spread. (3) <b>Forward-once</b> gossip can leave a few nodes uninformed (Fig 9), which is why systems also gossip <b>periodically</b> to repair gaps.</div>
+  </div>
+</div>
+
+<!-- ============ 9. SIMULATOR ============ -->
+<h2><span class="num">9</span>Simulator demo: nodes and fan-out <span class="ts">30:22 – 32:33</span></h2>
+<div>
+  <div>
+    <ul>
+      <li>The video opens an online <b>gossip simulator</b> with <b>40 nodes</b> (servers).</li>
+      <li><b>Fan-out</b> = how many "best friends" a node sends to each time. Set to <b>3</b>: the start node tells 3, each of those tells 3, and so on; <b>eventually the message reaches all 40</b>.</li>
+      <li>Restarted with <b>7 nodes and fan-out 1</b> to make it easy to see: each node tells exactly one other, and the message still walks through the cluster.</li>
+      <li>Piyush has also written a small <b>gossip implementation in JavaScript</b> and offers to code it from scratch on screen if viewers ask in the comments.</li>
+      <li>Rule of thumb <span class="added">added</span>: a bigger fan-out spreads faster but sends more messages; small values (2–4) are typical.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:2pt;">
+<svg viewBox="0 0 520 178" style="width:82%; margin:0 auto;" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<line x1="50" y1="150.0" x2="400" y2="150.0" stroke="#e6eaf1" stroke-width="0.8"/><text x="44" y="153.0" font-size="7.5" text-anchor="end" fill="#5b6578">0</text>
+<line x1="50" y1="117.5" x2="400" y2="117.5" stroke="#e6eaf1" stroke-width="0.8"/><text x="44" y="120.5" font-size="7.5" text-anchor="end" fill="#5b6578">10</text>
+<line x1="50" y1="85.0" x2="400" y2="85.0" stroke="#e6eaf1" stroke-width="0.8"/><text x="44" y="88.0" font-size="7.5" text-anchor="end" fill="#5b6578">20</text>
+<line x1="50" y1="52.5" x2="400" y2="52.5" stroke="#e6eaf1" stroke-width="0.8"/><text x="44" y="55.5" font-size="7.5" text-anchor="end" fill="#5b6578">30</text>
+<line x1="50" y1="20.0" x2="400" y2="20.0" stroke="#e6eaf1" stroke-width="0.8"/><text x="44" y="23.0" font-size="7.5" text-anchor="end" fill="#5b6578">40</text>
+<text x="50.0" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">0</text>
+<text x="93.8" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">1</text>
+<text x="137.5" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">2</text>
+<text x="181.2" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">3</text>
+<text x="225.0" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">4</text>
+<text x="268.8" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">5</text>
+<text x="312.5" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">6</text>
+<text x="356.2" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">7</text>
+<text x="400.0" y="162" font-size="7.5" text-anchor="middle" fill="#5b6578">8</text>
+<line x1="50" y1="150" x2="400" y2="150" stroke="#1d2433" stroke-width="1"/><line x1="50" y1="20" x2="50" y2="150" stroke="#1d2433" stroke-width="1"/>
+<text x="225" y="175" font-size="8" text-anchor="middle" fill="#1d2433" font-weight="700">gossip round</text>
+<text x="14" y="85" font-size="8" text-anchor="middle" fill="#1d2433" font-weight="700" transform="rotate(-90 14 85)">nodes that know (of 40)</text>
+<polyline points="50.0,146.8 93.8,143.5 137.5,137.3 181.2,126.0 225.0,107.4 268.8,82.4 312.5,56.7 356.2,37.9 400.0,27.5" fill="none" stroke="#8a94a6" stroke-width="1.6" stroke-dasharray="4 3"/>
+<polyline points="50.0,146.8 93.8,137.0 137.5,112.0 181.2,70.4 225.0,38.8 268.8,29.1 312.5,27.2 356.2,27.2 400.0,27.2" fill="none" stroke="#c88a00" stroke-width="2"/>
+<polyline points="50.0,146.8 93.8,137.0 137.5,104.8 181.2,48.3 225.0,22.3 268.8,20.0 312.5,20.0 356.2,20.0 400.0,20.0" fill="none" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="50.0" cy="146.8" r="2.4" fill="#2f6fdf"/>
+<circle cx="93.8" cy="137.0" r="2.4" fill="#2f6fdf"/>
+<circle cx="137.5" cy="104.8" r="2.4" fill="#2f6fdf"/>
+<circle cx="181.2" cy="48.3" r="2.4" fill="#2f6fdf"/>
+<circle cx="225.0" cy="22.3" r="2.4" fill="#2f6fdf"/>
+<circle cx="268.8" cy="20.0" r="2.4" fill="#2f6fdf"/>
+<circle cx="312.5" cy="20.0" r="2.4" fill="#2f6fdf"/>
+<circle cx="356.2" cy="20.0" r="2.4" fill="#2f6fdf"/>
+<circle cx="400.0" cy="20.0" r="2.4" fill="#2f6fdf"/>
+<circle cx="50.0" cy="146.8" r="2.2" fill="#c88a00"/>
+<circle cx="93.8" cy="137.0" r="2.2" fill="#c88a00"/>
+<circle cx="137.5" cy="112.0" r="2.2" fill="#c88a00"/>
+<circle cx="181.2" cy="70.4" r="2.2" fill="#c88a00"/>
+<circle cx="225.0" cy="38.8" r="2.2" fill="#c88a00"/>
+<circle cx="268.8" cy="29.1" r="2.2" fill="#c88a00"/>
+<circle cx="312.5" cy="27.2" r="2.2" fill="#c88a00"/>
+<circle cx="356.2" cy="27.2" r="2.2" fill="#c88a00"/>
+<circle cx="400.0" cy="27.2" r="2.2" fill="#c88a00"/>
+<line x1="412" y1="30" x2="430" y2="30" stroke="#2f6fdf" stroke-width="2.2"/><text x="434" y="33" font-size="7.8" fill="#1d2433">fan-out 3, keep</text><text x="434" y="43" font-size="7.8" fill="#1d2433">gossiping each round</text><text x="434" y="53" font-size="7.8" fill="#1c4fb0" font-weight="700">all 40 by round 5</text>
+<line x1="412" y1="72" x2="430" y2="72" stroke="#c88a00" stroke-width="2"/><text x="434" y="75" font-size="7.8" fill="#1d2433">fan-out 3, forward</text><text x="434" y="85" font-size="7.8" fill="#1d2433">only on first receipt</text><text x="434" y="95" font-size="7.8" fill="#8a5a00" font-weight="700">stalls at ~38 of 40</text>
+<line x1="412" y1="114" x2="430" y2="114" stroke="#8a94a6" stroke-width="1.6" stroke-dasharray="4 3"/><text x="434" y="117" font-size="7.8" fill="#1d2433">fan-out 1, keep</text><text x="434" y="127" font-size="7.8" fill="#1d2433">gossiping: slower</text>
+</svg>
+<figcaption><b>Fig 9.</b> <span class="added">added</span> My own simulation (2,000 runs each, 40 nodes like the video's demo). Periodic gossip reaches everyone in ~5 rounds; forwarding only once can strand a few nodes.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 10. REAL WORLD ============ -->
+<h2><span class="num">10</span>Where it is used: Redis Cluster and Cassandra <span class="ts">32:33 – 33:30</span></h2>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-fwd">Redis Cluster</span>
+    <ul>
+      <li>The Redis docs (read in the video): "<b>Nodes use a gossip protocol to propagate information about the cluster in order to discover new nodes</b>".</li>
+      <li><span class="added">added</span> Nodes talk over a separate <b>cluster bus</b> (data port + 10000, e.g. 16379) with <b>PING/PONG</b> packets; each packet carries a few entries about other random nodes.</li>
+      <li><span class="added">added</span> Failure detection: a node that stops answering is marked <b>PFAIL</b> (possibly failing) locally; once a majority of masters agree via gossip it becomes <b>FAIL</b> and a replica is promoted.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-rev">Apache Cassandra</span>
+    <ul>
+      <li>A distributed database. Its docs (read in the video): gossip is "a decentralized peer-to-peer communication mechanism that enables nodes in a cluster to discover and share information about the cluster state, including <b>node liveness, location, schema version and token ranges</b>".</li>
+      <li><span class="added">added</span> Each node gossips <b>every second with up to 3 other nodes</b>; <b>seed nodes</b> help new nodes join; a <b>phi accrual</b> failure detector turns gossip timings into "up/down".</li>
+    </ul>
+  </div>
+</div>
+<div class="warn"><b>Correction</b> <span class="added">added</span> In the Redis demo (27:32) the video shows gossip <b>carrying the data</b> itself between Redis nodes. In both Redis Cluster and Cassandra, gossip carries <b>cluster metadata</b> (who is alive, who owns which slots or token ranges, schema), not the key-value data. Redis copies data <b>primary → replica</b> asynchronously; Cassandra's coordinator writes to the replicas directly and fixes gaps with <b>hinted handoff, read repair and anti-entropy repair</b> (Merkle trees). Gossip-style <b>anti-entropy</b> for data does exist (e.g. Dynamo-style stores, the original Xerox "epidemic algorithms" paper), but that is not how these two replicate data. Others that use gossip: <b>HashiCorp Consul / Serf</b> (SWIM-based membership), <b>Amazon Dynamo</b>, <b>ScyllaDB</b>.</div>
+
+<!-- ============ 11. HOW REAL GOSSIP WORKS ============ -->
+<h2><span class="num">11</span>How real gossip implementations work <span class="added">added</span></h2>
+<div class="row top">
+  <div class="card">
+    <h3>Push, pull, push–pull</h3>
+    <ul>
+      <li><b>Push:</b> I send my news to random peers (the video's model). Fast early, slow to reach the last few.</li>
+      <li><b>Pull:</b> I ask a random peer "what do you have that I don't?". Fast at the end.</li>
+      <li><b>Push–pull:</b> both in one exchange, usually as a <b>digest</b> (ids + versions) first, then only the missing pieces.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Rumour mongering vs anti-entropy</h3>
+    <ul>
+      <li><b>Rumour mongering:</b> spread a new update for a while, then stop (after k rounds or once most peers already knew it). Cheap, but can miss nodes.</li>
+      <li><b>Anti-entropy:</b> regularly compare full state with a random peer and reconcile. Slower, but guarantees everyone converges. Systems usually run both.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Membership and failure detection</h3>
+    <ul>
+      <li>Each node keeps a list of <b>(node, heartbeat counter, version)</b> and gossips it. A node bumps its own counter; if someone's counter stops increasing for T seconds, mark it <b>suspect</b>, then <b>dead</b>.</li>
+      <li>Higher version wins, so newer state replaces older state.</li>
+      <li><b>SWIM</b> adds indirect probes: if A can't reach B, it asks a few others to ping B before declaring it dead.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 12. RECAP ============ -->
+<h2><span class="num">12</span>Recap: the whole journey <span class="ts">33:30 – 34:35</span></h2>
+<table>
+  <tr><th>Step</th><th>What we did</th><th>What went wrong</th></tr>
+  <tr><td>Single DB</td><td>One primary database behind many servers</td><td>Overwhelmed; <b>single point of failure</b></td></tr>
+  <tr><td>Bigger DB / second DB</td><td>Vertical scaling, or a second copy</td><td>Still a SPOF / <b>stale reads</b> between copies</td></tr>
+  <tr><td>Master–slave</td><td>Writes to leader, it publishes to read replicas; elect a new leader on failure</td><td>Eventual consistency; leader is a <b>write SPOF and bottleneck</b></td></tr>
+  <tr><td>Centralized state service</td><td>ZooKeeper-style coordinator with heartbeats and service discovery</td><td>Strongly consistent but <b>SPOF, does not scale</b></td></tr>
+  <tr><td>Point-to-point broadcast</td><td>Receiver sends to all nodes</td><td><b>O(N)</b> per sender; <b>messages lost</b></td></tr>
+  <tr><td>Eager reliable broadcast</td><td>Every node rebroadcasts each new message</td><td><b>O(N²)</b> bandwidth; full member list; join/leave is hard</td></tr>
+  <tr><td>Gossip protocol</td><td>Each node tells a few random peers, periodically</td><td>Most efficient and fault tolerant; we trade consistency for <b>eventual consistency</b></td></tr>
+</table>
+
+<!-- ============ 13. QUICK REVISION ============ -->
+<h2><span class="num">13</span>Quick revision: points to remember</h2>
+<div class="row top" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ol class="num-list blue">
+      <li>Copies of data remove the <b>SPOF</b> but create a <b>consistency</b> problem: every node must learn every change.</li>
+      <li>Distributed systems must solve <b>liveness</b> (who is alive: heartbeats, timeouts) and <b>node-to-node communication</b>.</li>
+      <li><b>Centralized</b> (master, ZooKeeper): strong consistency, but a SPOF and a bottleneck.</li>
+      <li><b>Peer-to-peer</b>: high availability, eventual consistency. A CAP-style trade-off.</li>
+      <li><b>Broadcast</b> is O(N) and loses messages; <b>eager reliable broadcast</b> is reliable but O(N²) and hard to change membership.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <ol class="num-list blue" start="6" style="counter-reset: n 5;">
+      <li><b>Gossip / epidemic</b>: periodically tell a few <b>random</b> peers (<b>fan-out</b>); news reaches all nodes <b>eventually, with high probability</b>, in about O(log N) rounds.</li>
+      <li>Benefits: few messages per node, low bandwidth, tolerates failures, easy join/leave.</li>
+      <li>Implementations need a <b>seen/version check</b> and usually periodic <b>anti-entropy</b> to reach stragglers.</li>
+      <li><b>Redis Cluster</b> and <b>Cassandra</b> gossip <b>cluster state</b> (liveness, slots/tokens, schema), not the data itself.</li>
+      <li>Analogy to remember: a <b>rumour in college</b> (tell 3 best friends) or a <b>disease</b> spreading through contacts.</li>
+    </ol>
+  </div>
+</div>
+
+</body>
+</html>

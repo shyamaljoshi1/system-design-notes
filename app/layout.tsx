@@ -44,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     creator: chapter.creator,
     shortTitle: chapter.shortTitle,
     duration: chapter.video.duration,
+    playlist: chapter.playlist,
   }));
 
   return (

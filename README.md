@@ -8,7 +8,7 @@ Free study notes for system design, one chapter per YouTube video. Pick a creato
 
 | Creator | Chapters |
 | --- | --- |
-| [Piyush Garg](https://www.youtube.com/@piyushgargdev) | System Design for Beginners · Crash Course Part 2 · WebSockets vs polling vs SSE · CORS |
+| [Piyush Garg](https://www.youtube.com/@piyushgargdev) | WebSockets vs polling vs SSE · CORS · Playlist "System Design" (14 chapters: System Design for Beginners · Crash Course Part 2 · event sourcing · CQRS · back of the envelope calculations · rate limiting · consistent hashing · video streaming · UPI payments · bloom filters · video calls · gossip protocol · queues · design patterns) |
 | [Shubh Patel](https://www.youtube.com/@shubhpatel_18) | Proxy · Load balancer · API gateway · CDN · Short vs long polling · Playlist "Distributed Databases for Engineers" (12 chapters: course roadmap · database basics · indexes · ACID · isolation levels · 2PL and locks · PostgreSQL MVCC · write-ahead logging · sharding · consistent hashing · single-leader replication · multi-leader replication) |
 
 - Notes grouped by creator (with playlists as their own sections), or in learning order

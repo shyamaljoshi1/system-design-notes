@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Video Streaming Works at Scale (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Video streaming at scale · Piyush Garg System Design, video 8 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+  .t-mem { background: #e2f5ec; color: #146b45; }
+  .t-disk { background: #fdeeee; color: #a12b2b; }
+  .bignum { font-family: "Inter Display", Inter, sans-serif; font-size: 15pt; font-weight: 800; color: #0f1e3d; line-height: 1.1; }
+  .small { font-size: 7.6pt; color: #5b6578; }
+  .url { font-family: "DejaVu Sans Mono", monospace; }
+  td.c2 { font-weight: 400; color: #1d2433; width: auto; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Video 8 · Lecture notes</div>
+  <h1>How Video Streaming Works at Scale: Progressive Download, RTMP, Adaptive Bitrate, HLS and DASH</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 30:52</span><span>Made from the full transcript (Hinglish) · <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>01:09</b> What is a video</div>
+    <div><b>03:56</b> Progressive download</div>
+    <div><b>06:24</b> RTMP &amp; RTSP</div>
+    <div><b>08:17</b> One quality for all</div>
+    <div><b>11:03</b> Adaptive bitrate</div>
+    <div><b>12:48</b> Encoding &amp; segments</div>
+    <div><b>15:00</b> Index file (.m3u8)</div>
+    <div><b>17:14</b> How the player adapts</div>
+    <div><b>18:52</b> Cost of DIY</div>
+    <div><b>19:59</b> Live demo</div>
+    <div><b>22:39</b> ImageKit hands-on</div>
+    <div><b>29:29</b> HLS vs DASH</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a video is a heavy <b>sequence of frames</b>, so sending the whole file before playing (<b>progressive download</b>) means long waits and wasted bandwidth; <b>RTMP/RTSP</b> added chunked, low-latency streaming but still sent <b>one quality to every device and network</b>; modern platforms use <b>adaptive bitrate streaming (ABR)</b>: the server pre-encodes each video into several qualities cut into small <b>segments</b>, publishes an <b>index (manifest) file</b> (<code>.m3u8</code> for <b>HLS</b>, <code>.mpd</code> for <b>MPEG-DASH</b>), and the <b>client player</b> picks, segment by segment, the best quality its screen and current bandwidth can handle.</div>
+
+<!-- ============ 1 ============ -->
+<h2><span class="num">1</span>What a video is, and why it is heavy <span class="ts">00:00 – 03:56</span></h2>
+<ul>
+  <li>We live in an entertainment world (TikTok, Instagram Reels, YouTube). Delivering video <b>smoothly</b> to every client takes a lot of engineering effort, software and hardware. Piyush builds an ed-tech platform (Teachyst), so this problem is close to him.</li>
+  <li>A <b>video is a sequence of images (frames)</b>. An image is a snapshot of one frame; play frames in quick succession and the brain perceives motion.</li>
+  <li><b>Frame rate (fps)</b> = frames captured/shown per second. His example: at <b>64 fps</b> the camera "clicks" 64 images per second (smooth); at <b>20 fps</b> smoothness drops; at <b>1 fps</b> it stutters like a slideshow.</li>
+  <li>Formats like <b>MP4</b> store this sequence so a computer can play it. More frames and higher quality per frame means <b>bigger files</b>: even a small video today can reach <b>~1 GB</b>; he guesses this video's source is <b>4–5 GB</b>, yet you watch it smoothly because YouTube's <b>encoding and processing pipeline</b> is optimised to <i>stream</i> it.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 172" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<text x="10" y="15" font-size="10.5" font-weight="800" fill="#0f1e3d">One second of video = many frames (8 shown)</text>
+<g fill="#eef4ff" stroke="#9db8e8"><rect x="10" y="24" width="50" height="40" rx="4"/><rect x="68" y="24" width="50" height="40" rx="4"/><rect x="126" y="24" width="50" height="40" rx="4"/><rect x="184" y="24" width="50" height="40" rx="4"/><rect x="242" y="24" width="50" height="40" rx="4"/><rect x="300" y="24" width="50" height="40" rx="4"/><rect x="358" y="24" width="50" height="40" rx="4"/><rect x="416" y="24" width="50" height="40" rx="4"/></g>
+<g fill="#2f6fdf"><circle cx="20" cy="52" r="6"/><circle cx="83" cy="48" r="6"/><circle cx="146" cy="42" r="6"/><circle cx="209" cy="38" r="6"/><circle cx="272" cy="38" r="6"/><circle cx="335" cy="42" r="6"/><circle cx="398" cy="48" r="6"/><circle cx="456" cy="52" r="6"/></g>
+<g font-size="8.5" fill="#5b6578" text-anchor="middle"><text x="35" y="76">F1</text><text x="93" y="76">F2</text><text x="151" y="76">F3</text><text x="209" y="76">F4</text><text x="267" y="76">F5</text><text x="325" y="76">F6</text><text x="383" y="76">F7</text><text x="441" y="76">F8</text></g>
+<line x1="10" y1="88" x2="466" y2="88" stroke="#5b6578" stroke-width="1.2" marker-end="url(#m1)"/><text x="238" y="100" font-size="9" fill="#5b6578" text-anchor="middle">time → played fast, the brain sees one moving picture</text>
+<rect x="10" y="110" width="456" height="56" rx="6" fill="#f1ebfb" stroke="#c9b5ee"/><text x="20" y="127" font-size="9.8" font-weight="800" fill="#6a3fb5">Why size explodes (added)</text><text x="20" y="142" font-size="9.2" fill="#1d2433">Raw 1080p frame: 1920 × 1080 px × 3 bytes ≈ 6 MB → × 60 fps ≈ 370 MB every second.</text><text x="20" y="156" font-size="9.2" fill="#1d2433">Codecs (H.264, VP9, AV1) store mostly the changes between frames, shrinking this 100× or more.</text>
+<text x="585" y="15" font-size="10.5" font-weight="800" fill="#0f1e3d" text-anchor="middle">Frame rate (video's examples)</text>
+<rect x="484" y="24" width="206" height="38" rx="6" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="494" y="40" font-size="10" font-weight="800" fill="#146b45">64 fps</text><text x="494" y="54" font-size="9" fill="#1d2433">64 images per second: smooth</text>
+<rect x="484" y="70" width="206" height="38" rx="6" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.45"/><text x="494" y="86" font-size="10" font-weight="800" fill="#8a5a00">20 fps</text><text x="494" y="100" font-size="9" fill="#1d2433">smoothness drops a little</text>
+<rect x="484" y="116" width="206" height="38" rx="6" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.45"/><text x="494" y="132" font-size="10" font-weight="800" fill="#a12b2b">1 fps</text><text x="494" y="146" font-size="9" fill="#1d2433">one image a second: stutters</text>
+</svg>
+<figcaption><b>Figure 1.</b> A video is frames played in sequence at a frame rate. More frames and sharper frames mean much bigger files, which is the root of the streaming problem.</figcaption>
+</figure>
+<div class="warn"><b>Corrections and context</b> <span class="added">added</span>: (1) <b>MP4 is a container</b> (it holds compressed video, audio and subtitles); the compression is done by a <b>codec</b> such as H.264/AVC, H.265/HEVC, VP9 or AV1. A video file is <i>not</i> stored as a plain list of full images: codecs keep a few full <b>key frames (I-frames)</b> and store the frames in between as differences (P/B-frames). (2) He says "mp34"; <b>MP3 is audio-only</b>, MP4 is the video container. (3) <b>64 fps</b> is only his example; common rates are 24 (film), 25/30 (TV, web) and 50/60 fps (sports, games).</div>
+
+<!-- ============ 2 ============ -->
+<h2><span class="num">2</span>The first approach: progressive download <span class="ts">03:56 – 06:24</span></h2>
+<ul>
+  <li>In the <b>early 2000s</b> there was no real concept of streaming. A server stored a video (say <b>100 MB</b>); a client (any machine) requested it and the server sent the <b>whole file</b>. The client had to wait until the full 100 MB had downloaded, and only then play it. That waiting is <b>buffering</b>.</li>
+  <li>Scale it to today: with 4K/8K content where even a minimum video is <b>4–5 GB</b>, even a <b>150–200 Mbps</b> connection would wait <b>6–7 minutes</b> (his estimate) before the first frame, and a lot of internet data is wasted.</li>
+  <li>Piyush names this approach <b>progressive download</b> (07:35). Its second problem is <b>bandwidth waste</b>: if you watch 10 seconds of a 100 MB video, dislike it and close it, you still downloaded 100 MB.</li>
+  <li>It works only for <b>high-end devices on fast internet with small videos</b>. Low-end devices or weak networks get a very bad playback experience, which is why older generations remember buffering as a big issue.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 178" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<text x="10" y="16" font-size="10.5" font-weight="800" fill="#0f1e3d">A. Whole file first (progressive download as the video describes it)</text>
+<rect x="10" y="24" width="440" height="24" rx="4" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.5"/><text x="230" y="40" font-size="9.5" fill="#a12b2b" text-anchor="middle" font-weight="700">downloading all 100 MB … nothing plays (buffering)</text>
+<rect x="454" y="24" width="96" height="24" rx="4" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="502" y="40" font-size="9.5" fill="#146b45" text-anchor="middle" font-weight="700">play</text>
+<text x="560" y="32" font-size="8.8" fill="#1d2433">Leave after 10 s?</text><text x="560" y="44" font-size="8.8" fill="#a12b2b">All 100 MB already spent.</text>
+<text x="10" y="80" font-size="10.5" font-weight="800" fill="#0f1e3d">B. Chunks (RTMP / RTSP, and later HLS / DASH)</text>
+<g font-size="9" text-anchor="middle" font-weight="700"><rect x="10" y="88" width="52" height="24" rx="4" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="36" y="104" fill="#146b45">c1</text><rect x="66" y="88" width="52" height="24" rx="4" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="92" y="104" fill="#146b45">c2</text><rect x="122" y="88" width="52" height="24" rx="4" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="148" y="104" fill="#146b45">c3</text></g>
+<g font-size="9" text-anchor="middle" fill="#8a94a6"><rect x="178" y="88" width="52" height="24" rx="4" fill="#fff" stroke="#b8c0cc" stroke-dasharray="3 2"/><text x="204" y="104">c4</text><rect x="234" y="88" width="52" height="24" rx="4" fill="#fff" stroke="#b8c0cc" stroke-dasharray="3 2"/><text x="260" y="104">c5</text><rect x="290" y="88" width="52" height="24" rx="4" fill="#fff" stroke="#b8c0cc" stroke-dasharray="3 2"/><text x="316" y="104">c6</text><rect x="346" y="88" width="52" height="24" rx="4" fill="#fff" stroke="#b8c0cc" stroke-dasharray="3 2"/><text x="372" y="104">…</text></g>
+<line x1="62" y1="124" x2="62" y2="114" stroke="#146b45" stroke-width="1.3" marker-end="url(#m2)"/><text x="10" y="136" font-size="8.8" fill="#146b45">play starts after the first chunk</text>
+<line x1="176" y1="82" x2="176" y2="150" stroke="#a12b2b" stroke-width="1.6"/><text x="182" y="146" font-size="8.8" fill="#a12b2b">user leaves → c4, c5 … are never downloaded</text>
+<rect x="430" y="84" width="260" height="70" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="442" y="102" font-size="9.8" font-weight="800" fill="#0f1e3d">What chunking fixes</text><text x="442" y="117" font-size="9" fill="#1d2433">• short start-up wait</text><text x="442" y="130" font-size="9" fill="#1d2433">• download only what you watch</text><text x="442" y="143" font-size="9" fill="#1d2433">• live video becomes possible</text>
+<line x1="10" y1="166" x2="690" y2="166" stroke="#5b6578" stroke-width="1" marker-end="url(#m2)"/><text x="690" y="162" font-size="8.5" fill="#5b6578" text-anchor="end">time</text>
+</svg>
+<figcaption><b>Figure 2.</b> Whole-file download makes the viewer wait and wastes bandwidth when they leave early; sending the video in chunks starts quickly and fetches only what is watched.</figcaption>
+</figure>
+<div class="warn"><b>Correction</b> <span class="added">added</span>: strictly, <b>progressive download</b> means the file arrives over plain HTTP in order and the player <b>can start once enough has buffered</b> (for MP4 the index, the <code>moov</code> box, must sit at the start: "fast start"), and seeking uses <b>HTTP range requests</b>. What the video describes (wait for the whole file, then play) is the plain <b>download-then-play</b> model. The real limits of progressive download are the ones the video stresses next: <b>one fixed quality</b>, wasted bytes if the viewer leaves, and stalls on slow links.</div>
+
+<!-- ============ 3 ============ -->
+<h2><span class="num">3</span>Specialized streaming protocols: RTMP and RTSP <span class="ts">06:08 – 08:17</span></h2>
+<ul>
+  <li>Things evolved and "streaming" support arrived: <b>can we send the video in chunks?</b> That is where two <b>specialized streaming protocols</b> came in:
+    <ul><li><b>RTMP</b>, Real-Time Messaging Protocol, which he attributes to <b>Adobe</b>.</li><li><b>RTSP</b>, Real-Time Streaming Protocol, made by a company called <b>RealNetworks</b>.</li></ul></li>
+  <li>What they promised: <b>low latency</b>, <b>live streaming support</b>, streaming <b>in chunks</b> (no need to download the whole 100 MB first), and <b>efficient use of bandwidth</b> (stop watching, stop downloading).</li>
+  <li><b>Pause-and-think question from the video:</b> with low latency, live support and efficient bandwidth, what problem was still left? The answer is the next section: one quality for everyone.</li>
+</ul>
+<table>
+<tr><th>Approach</th><th>How the bytes move</th><th>Good at</th><th>Still a problem</th></tr>
+<tr><td>Progressive download</td><td class="c2">Whole file over plain HTTP</td><td class="c2">Simple; any web server or CDN</td><td class="c2">Long wait, wasted bandwidth, one quality</td></tr>
+<tr><td>RTMP / RTSP</td><td class="c2">Chunks over a dedicated, stateful connection</td><td class="c2">Low latency, live video, fetch only what is watched</td><td class="c2">One quality for every device and network; special servers <span class="added">added</span></td></tr>
+<tr><td>Adaptive bitrate (HLS, DASH)</td><td class="c2">Small segment files over plain HTTP + a manifest</td><td class="c2">Each client picks its own quality, changes it on the fly</td><td class="c2">Heavy encoding, storage and pipeline work (sections 6 and 9)</td></tr>
+</table>
+<div class="warn"><b>Corrections and context</b> <span class="added">added</span>: <b>RTMP</b> was created by <b>Macromedia</b> for Flash; Adobe acquired Macromedia in 2005 and later published the spec. <b>RTSP</b> was developed by <b>RealNetworks, Netscape and Columbia University</b> and standardised by the IETF as RFC 2326 (1998); RTSP is a <i>control</i> protocol ("play", "pause") while the media itself usually travels over <b>RTP</b>. A big reason the web moved away from them: they need <b>special streaming servers and ports</b> (RTMP uses TCP 1935, often blocked by firewalls), keep a <b>stateful connection per viewer</b>, and their traffic <b>cannot be cached by ordinary HTTP CDNs</b>. Today RTMP survives mainly for <b>ingest</b> (OBS → YouTube/Twitch), and RTSP in IP cameras.</div>
+
+<!-- ============ 4 ============ -->
+<h2><span class="num">4</span>The new problem: one quality for every screen and network <span class="ts">08:17 – 11:03</span></h2>
+<ul>
+  <li>Say the original video is in <b>4K</b>. Even <b>one chunk</b> of it is big: in his example the whole video is <b>100 GB</b> and a single chunk is about <b>200 MB</b>, because it is very high quality.</li>
+  <li>Today the <b>variety of devices</b> is huge: mobile, laptop, a big LED screen, a <b>watch</b>, even a <b>fridge's screen</b>. 4K is good on a big screen (maybe even on a phone), but <b>do you really need 4K on a watch face or a fridge?</b> No. Sending it anyway wastes bandwidth and becomes a <b>bottleneck</b>.</li>
+  <li>The <b>network</b> varies too: the device may be on only <b>10 or 30 Mbps</b>, or travelling on a road with weak connectivity. Downloading even one 200 MB chunk takes seconds, so you are <b>back to buffering</b>.</li>
+  <li>Technically "the fault is the client's" (small screen, bad internet), but the <b>user blames the platform</b>: "if I didn't get a good experience, the platform is useless". That is the opening for adaptive bitrate streaming.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<rect x="10" y="58" width="150" height="80" rx="7" fill="#0f1e3d"/><text x="85" y="82" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Server</text><text x="85" y="99" font-size="9.3" fill="#c9d4ea" text-anchor="middle">only one version: 4K</text><text x="85" y="114" font-size="9.3" fill="#c9d4ea" text-anchor="middle">1 chunk ≈ 200 MB</text><text x="85" y="128" font-size="8.5" fill="#9fb3d9" text-anchor="middle">(video's numbers)</text>
+<g stroke="#5b6578" stroke-width="1.2" fill="none"><line x1="160" y1="98" x2="250" y2="26" marker-end="url(#m4)"/><line x1="160" y1="98" x2="250" y2="62" marker-end="url(#m4)"/><line x1="160" y1="98" x2="250" y2="98" marker-end="url(#m4)"/><line x1="160" y1="98" x2="250" y2="134" marker-end="url(#m4)"/><line x1="160" y1="98" x2="250" y2="170" marker-end="url(#m4)"/></g>
+<rect x="252" y="10" width="438" height="32" rx="5" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="262" y="30" font-size="9.8" font-weight="800" fill="#146b45">4K LED TV · fast Wi-Fi</text><text x="470" y="30" font-size="9.3" fill="#1d2433">4K makes sense here</text>
+<rect x="252" y="46" width="438" height="32" rx="5" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="262" y="66" font-size="9.8" font-weight="800" fill="#146b45">Laptop · good connection</text><text x="470" y="66" font-size="9.3" fill="#1d2433">works, though more than it needs</text>
+<rect x="252" y="82" width="438" height="32" rx="5" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.45"/><text x="262" y="102" font-size="9.8" font-weight="800" fill="#a12b2b">Phone on the road · 10 Mbps</text><text x="470" y="102" font-size="9.3" fill="#1d2433">each chunk takes long → buffering</text>
+<rect x="252" y="118" width="438" height="32" rx="5" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.45"/><text x="262" y="138" font-size="9.8" font-weight="800" fill="#8a5a00">Smart watch</text><text x="470" y="138" font-size="9.3" fill="#1d2433">4K pixels wasted on a tiny screen</text>
+<rect x="252" y="154" width="438" height="32" rx="5" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.45"/><text x="262" y="174" font-size="9.8" font-weight="800" fill="#8a5a00">Fridge screen</text><text x="470" y="174" font-size="9.3" fill="#1d2433">same: bandwidth spent for nothing</text>
+</svg>
+<figcaption><b>Figure 3.</b> With chunked streaming but a single quality, big screens on fast links are happy while small screens and slow links either waste bandwidth or buffer.</figcaption>
+</figure>
+<div class="warn"><b>Reality check on the numbers</b> <span class="added">added</span>: his 100 GB / 200 MB figures exaggerate to make the point. Delivered 4K video is usually <b>~15–25 Mbps</b> (YouTube suggests about 20 Mbps for 4K), so a 2-hour 4K film is roughly <b>14–20 GB</b>, and a typical <b>6-second segment</b> is only <b>~10–15 MB</b>. Likewise 30 Mbps can usually play 4K; the "30 Mbps → 480p" example later is only an illustration of a weaker link.</div>
+
+<!-- ============ 5 ============ -->
+<h2><span class="num">5</span>Adaptive bitrate streaming (ABR): let the client decide <span class="ts">11:03 – 12:48</span></h2>
+<ul>
+  <li><b>Adaptive bitrate streaming</b>: "let the client decide what is best for it". Small screen → give it lower quality. Internet only good for ~30 Mbps → give it the quality it can handle. <b>Something playing is better than nothing.</b></li>
+  <li>On the road with weak connectivity there are two options: (1) keep sending 4K, which plays stop-start, or (2) <b>lower the quality</b> a bit (slightly blurry, pixelated) so the video <b>keeps playing</b>, and switch back to high quality as soon as you reach a good network. Option 2 is clearly the better experience, hence the name <b>adaptive</b>.</li>
+  <li>It adapts on: <b>network bandwidth/quality</b> and <b>screen size</b>; the <b>client</b> decides which bitrate it wants and how to adapt.</li>
+  <li>ABR has two main formats: <b>HLS</b> (HTTP Live Streaming, made by <b>Apple</b>) and <b>MPEG-DASH</b> (covered in section 12). <b>All modern platforms use ABR.</b> <span class="added">added</span> HLS appeared in 2009; MPEG-DASH became an ISO standard in 2012. Netflix, YouTube, Prime Video, Hotstar and Twitch all use HTTP-based ABR.</li>
+</ul>
+<div class="key"><b>Bitrate</b> <span class="added">added</span> = how many bits of video are sent per second of playback (e.g. 1.5 Mbps for 480p, 5 Mbps for 1080p). Higher resolution and frame rate need a higher bitrate. "Adaptive bitrate" therefore means the player <b>switches between versions of different bitrates</b> while playing.</div>
+
+<!-- ============ 6 ============ -->
+<h2><span class="num">6</span>Step 1, the encoding pipeline: renditions and segments <span class="ts">12:48 – 15:00</span></h2>
+<ul>
+  <li>Start with a <b>source video</b>: say a creator uploads a <b>4K, 4 GB</b> file. You <b>cannot</b> hand it to the client directly; that would just be progressive download again.</li>
+  <li>So you <b>process it beforehand</b>: <b>encode it into multiple bitrates</b>. Run a pipeline over the whole video that produces small <b>480p</b> chunks, called <b>segments</b>. Run it again for <b>720p</b>, again for <b>1080p</b> (Full HD) and again for <b>4K</b>. Store all these segments on the server.</li>
+  <li>This is <b>pre-processing</b>: the user uploads, the server picks the video up and puts it through the pipeline. That is why a YouTube upload is not published instantly; Piyush says it takes him <b>20–30 minutes</b> of processing before it goes live. Many tools can do this encoding.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<rect x="10" y="68" width="104" height="64" rx="7" fill="#eef4ff" stroke="#9db8e8"/><text x="62" y="88" font-size="10.3" font-weight="800" fill="#0f1e3d" text-anchor="middle">Source video</text><text x="62" y="103" font-size="9.2" fill="#1c4fb0" text-anchor="middle">4K · 4 GB MP4</text><text x="62" y="118" font-size="8.6" fill="#5b6578" text-anchor="middle">uploaded by creator</text>
+<line x1="114" y1="100" x2="132" y2="100" stroke="#5b6578" stroke-width="1.3" marker-end="url(#m6)"/>
+<rect x="134" y="52" width="118" height="96" rx="7" fill="#0f1e3d"/><text x="193" y="74" font-size="10.3" font-weight="800" fill="#fff" text-anchor="middle">Encoding</text><text x="193" y="88" font-size="10.3" font-weight="800" fill="#fff" text-anchor="middle">pipeline</text><text x="193" y="105" font-size="8.8" fill="#c9d4ea" text-anchor="middle">transcode to each</text><text x="193" y="117" font-size="8.8" fill="#c9d4ea" text-anchor="middle">quality, cut into</text><text x="193" y="129" font-size="8.8" fill="#c9d4ea" text-anchor="middle">segments</text><text x="193" y="142" font-size="8.2" fill="#ffcf6b" text-anchor="middle">YouTube: 20–30 min</text>
+<g stroke="#5b6578" stroke-width="1.2"><line x1="252" y1="100" x2="270" y2="30" marker-end="url(#m6)"/><line x1="252" y1="100" x2="270" y2="76" marker-end="url(#m6)"/><line x1="252" y1="100" x2="270" y2="122" marker-end="url(#m6)"/><line x1="252" y1="100" x2="270" y2="168" marker-end="url(#m6)"/></g>
+<g font-size="9.5" font-weight="800"><rect x="272" y="16" width="78" height="28" rx="5" fill="#e2f5ec"/><text x="280" y="29" fill="#146b45">480p</text><text x="280" y="40" font-size="7.6" font-weight="600" fill="#5b6578">~1.5 Mbps</text>
+<rect x="272" y="62" width="78" height="28" rx="5" fill="#e3edff"/><text x="280" y="75" fill="#1c4fb0">720p</text><text x="280" y="86" font-size="7.6" font-weight="600" fill="#5b6578">~3 Mbps</text>
+<rect x="272" y="108" width="78" height="28" rx="5" fill="#fff1d6"/><text x="280" y="121" fill="#8a5a00">1080p</text><text x="280" y="132" font-size="7.6" font-weight="600" fill="#5b6578">~5–6 Mbps</text>
+<rect x="272" y="154" width="78" height="28" rx="5" fill="#fdeeee"/><text x="280" y="167" fill="#a12b2b">4K</text><text x="280" y="178" font-size="7.6" font-weight="600" fill="#5b6578">~16–20 Mbps</text></g>
+<g font-size="8.5" text-anchor="middle" fill="#1d2433">
+<g fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.4"><rect x="358" y="18" width="40" height="24" rx="3"/><rect x="402" y="18" width="40" height="24" rx="3"/><rect x="446" y="18" width="40" height="24" rx="3"/><rect x="490" y="18" width="40" height="24" rx="3"/></g>
+<g fill="#e3edff" stroke="#1c4fb0" stroke-opacity="0.4"><rect x="358" y="64" width="40" height="24" rx="3"/><rect x="402" y="64" width="40" height="24" rx="3"/><rect x="446" y="64" width="40" height="24" rx="3"/><rect x="490" y="64" width="40" height="24" rx="3"/></g>
+<g fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.4"><rect x="358" y="110" width="40" height="24" rx="3"/><rect x="402" y="110" width="40" height="24" rx="3"/><rect x="446" y="110" width="40" height="24" rx="3"/><rect x="490" y="110" width="40" height="24" rx="3"/></g>
+<g fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.4"><rect x="358" y="156" width="40" height="24" rx="3"/><rect x="402" y="156" width="40" height="24" rx="3"/><rect x="446" y="156" width="40" height="24" rx="3"/><rect x="490" y="156" width="40" height="24" rx="3"/></g>
+<text x="378" y="34">S1</text><text x="422" y="34">S2</text><text x="466" y="34">S3</text><text x="510" y="34">S4</text><text x="545" y="34">…</text>
+<text x="378" y="80">S1</text><text x="422" y="80">S2</text><text x="466" y="80">S3</text><text x="510" y="80">S4</text><text x="545" y="80">…</text>
+<text x="378" y="126">S1</text><text x="422" y="126">S2</text><text x="466" y="126">S3</text><text x="510" y="126">S4</text><text x="545" y="126">…</text>
+<text x="378" y="172">S1</text><text x="422" y="172">S2</text><text x="466" y="172">S3</text><text x="510" y="172">S4</text><text x="545" y="172">…</text></g>
+<line x1="560" y1="100" x2="578" y2="100" stroke="#5b6578" stroke-width="1.3" marker-end="url(#m6)"/>
+<rect x="580" y="40" width="110" height="120" rx="7" fill="#f6f8fb" stroke="#b8c0cc"/><text x="635" y="80" font-size="10" font-weight="800" fill="#0f1e3d" text-anchor="middle">Stored on</text><text x="635" y="94" font-size="10" font-weight="800" fill="#0f1e3d" text-anchor="middle">server /</text><text x="635" y="108" font-size="10" font-weight="800" fill="#0f1e3d" text-anchor="middle">object storage</text><text x="635" y="126" font-size="8.5" fill="#5b6578" text-anchor="middle">+ an index file</text><text x="635" y="138" font-size="8.5" fill="#5b6578" text-anchor="middle">(next section)</text>
+</svg>
+<figcaption><b>Figure 4.</b> One upload becomes a <b>bitrate ladder</b>: the same video encoded at several qualities, each cut into numbered segments. Bitrates shown are typical H.264 values <span class="added">added</span>, not from the video.</figcaption>
+</figure>
+<div class="key"><b>How you would do it yourself</b> <span class="added">added</span>: the usual tool is <b>FFmpeg</b>. One rendition, e.g. 720p HLS with 6-second segments:<br><code>ffmpeg -i input.mp4 -vf scale=-2:720 -c:v libx264 -b:v 3000k -c:a aac -b:a 128k -hls_time 6 -hls_playlist_type vod -hls_segment_filename 720p_%03d.ts 720p.m3u8</code><br>Repeat per rung (or use one command with several outputs), then write a master playlist that lists all rungs. Segments are usually <b>2–10 s</b> long; every segment must start on a <b>key frame</b> so the player can switch quality at segment boundaries.</div>
+
+<!-- ============ 7 ============ -->
+<h2><span class="num">7</span>Step 2, the index file (manifest): <code>.m3u8</code> <span class="ts">15:00 – 17:14</span></h2>
+<ul>
+  <li>Now there are <b>many segments</b> (segment 1, 2, 3 of 480p; some of 720p …). A client that wants to play needs to know: <b>where is each segment, in what sequence to play them, and which quality each belongs to?</b></li>
+  <li>For <b>HLS</b> you create an <b>index file</b>, <code>index.m3u8</code>. Like the index of a notebook tells you which content is on which page, it records <b>which segment is which quality</b>, <b>its location</b>, and <b>the order</b> (you don't want segments played out of order).</li>
+  <li>The <b>client reads the index file and chooses for itself</b>. The server just hands over the index: "want 4K? here's the address; want 480p? here's the address; want 720p? here's the address".</li>
+  <li>Example (16:35): a <b>4K monitor on ~300 Mbps</b> picks the <b>4K</b> segments; a <b>mobile on ~30 Mbps</b> picks <b>480p</b>. The <b>same video</b> plays at each device's highest potential. This is adaptive bitrate streaming.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<rect x="10" y="52" width="178" height="96" rx="7" fill="#0f1e3d"/><text x="20" y="70" font-size="10" font-weight="800" fill="#ffcf6b">index.m3u8 (master)</text><g font-family="DejaVu Sans Mono, monospace" font-size="8.6" fill="#e3e9f5"><text x="20" y="88">240p  → 240p.m3u8</text><text x="20" y="102">480p  → 480p.m3u8</text><text x="20" y="116">1080p → 1080p.m3u8</text><text x="20" y="130">4K    → 2160p.m3u8</text></g><text x="20" y="143" font-size="7.8" fill="#9fb3d9">+ bandwidth, resolution</text>
+<g stroke="#5b6578" stroke-width="1.2"><line x1="188" y1="100" x2="228" y2="36" marker-end="url(#m7)"/><line x1="188" y1="100" x2="228" y2="100" marker-end="url(#m7)"/><line x1="188" y1="100" x2="228" y2="164" marker-end="url(#m7)"/></g>
+<g><rect x="230" y="12" width="190" height="48" rx="6" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="240" y="29" font-size="9.6" font-weight="800" fill="#146b45">480p.m3u8 (media playlist)</text><text x="240" y="44" font-size="8.4" fill="#1d2433" font-family="DejaVu Sans Mono, monospace">seg1 0–6 s · seg2 6–12 s …</text><text x="240" y="55" font-size="7.8" fill="#5b6578">order + start time of each segment</text>
+<rect x="230" y="76" width="190" height="48" rx="6" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.5"/><text x="240" y="93" font-size="9.6" font-weight="800" fill="#8a5a00">1080p.m3u8</text><text x="240" y="108" font-size="8.4" fill="#1d2433" font-family="DejaVu Sans Mono, monospace">seg1 0–6 s · seg2 6–12 s …</text>
+<rect x="230" y="140" width="190" height="48" rx="6" fill="#fdeeee" stroke="#a12b2b" stroke-opacity="0.5"/><text x="240" y="157" font-size="9.6" font-weight="800" fill="#a12b2b">2160p.m3u8 (4K)</text><text x="240" y="172" font-size="8.4" fill="#1d2433" font-family="DejaVu Sans Mono, monospace">seg1 0–6 s · seg2 6–12 s …</text></g>
+<g stroke="#5b6578" stroke-width="1.1"><line x1="420" y1="36" x2="438" y2="36" marker-end="url(#m7)"/><line x1="420" y1="100" x2="438" y2="100" marker-end="url(#m7)"/><line x1="420" y1="164" x2="438" y2="164" marker-end="url(#m7)"/></g>
+<g font-size="8.3" font-family="DejaVu Sans Mono, monospace" text-anchor="middle"><g fill="#e2f5ec"><rect x="440" y="24" width="52" height="24" rx="3"/><rect x="496" y="24" width="52" height="24" rx="3"/><rect x="552" y="24" width="52" height="24" rx="3"/></g><g fill="#fff1d6"><rect x="440" y="88" width="52" height="24" rx="3"/><rect x="496" y="88" width="52" height="24" rx="3"/><rect x="552" y="88" width="52" height="24" rx="3"/></g><g fill="#fdeeee"><rect x="440" y="152" width="52" height="24" rx="3"/><rect x="496" y="152" width="52" height="24" rx="3"/><rect x="552" y="152" width="52" height="24" rx="3"/></g>
+<text x="466" y="40">s1.ts</text><text x="522" y="40">s2.ts</text><text x="578" y="40">s3.ts</text><text x="466" y="104">s1.ts</text><text x="522" y="104">s2.ts</text><text x="578" y="104">s3.ts</text><text x="466" y="168">s1.ts</text><text x="522" y="168">s2.ts</text><text x="578" y="168">s3.ts</text></g>
+<text x="650" y="40" font-size="8.6" fill="#146b45" text-anchor="middle">← mobile</text><text x="650" y="51" font-size="7.8" fill="#5b6578" text-anchor="middle">~30 Mbps</text>
+<text x="650" y="164" font-size="8.6" fill="#a12b2b" text-anchor="middle">← 4K monitor</text><text x="650" y="175" font-size="7.8" fill="#5b6578" text-anchor="middle">~300 Mbps</text>
+</svg>
+<figcaption><b>Figure 5.</b> Two-level HLS index: the <b>master playlist</b> lists one <b>media playlist</b> per quality, and each media playlist lists that quality's segments in order. Every device reads the same master and follows the branch that suits it.</figcaption>
+</figure>
+<div class="row top">
+<div><h3>Master playlist <span class="added">added</span></h3>
+<pre style="font-size:6.5pt">#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+360p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=854x480
+480p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+1080p.m3u8</pre></div>
+<div><h3>Media playlist for 480p <span class="added">added</span></h3>
+<pre>#EXTM3U
+#EXT-X-TARGETDURATION:6
+#EXT-X-MEDIA-SEQUENCE:0
+#EXTINF:6.0,
+seg_000.ts
+#EXTINF:6.0,
+seg_001.ts
+#EXTINF:4.2,
+seg_002.ts
+#EXT-X-ENDLIST</pre></div>
+</div>
+<p class="small">The video calls the whole thing "the index file". In the HLS spec (RFC 8216) the top file is the <b>multivariant (master) playlist</b> and each quality has a <b>media playlist</b>; <code>#EXT-X-ENDLIST</code> marks a finished (on-demand) video, while a live playlist has no end tag and keeps growing.</p>
+
+<!-- ============ 8 ============ -->
+<h2><span class="num">8</span>Step 3, how the player picks and switches quality <span class="ts">17:14 – 18:52</span></h2>
+<p>Piyush reads ImageKit's article on ABR (17:22). ABR "enables the optimum viewing experience for different types of devices over a broad set of connection speeds", with <b>very little buffering</b>, a <b>fast start</b> and a good experience on both high-end and low-end connections. The loop:</p>
+<ol class="num-list blue">
+  <li>The client (the <b>video player</b>) <b>loads the manifest file</b> (the index file; "like a configuration file").</li>
+  <li>It chooses an appropriate segment, <b>usually starting from the lowest bitrate</b> ("take 480p first, then see").</li>
+  <li>If <b>network throughput &gt; the bitrate of the segment just downloaded</b>, it requests a <b>higher</b> bitrate next time; quality climbs gradually.</li>
+  <li>It keeps adapting: if the connection drops, <b>step down</b> to a lower bitrate; when it recovers, <b>go back up</b>. Playback stays smooth.</li>
+  <li>The <b>exact algorithm varies from client to client</b>: you can decide on connection speed, on screen size, etc.</li>
+</ol>
+<figure>
+<svg viewBox="0 0 700 206" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<g stroke="#dfe4ec" stroke-width="0.8"><line x1="60" y1="30" x2="690" y2="30"/><line x1="60" y1="60" x2="690" y2="60"/><line x1="60" y1="90" x2="690" y2="90"/><line x1="60" y1="120" x2="690" y2="120"/><line x1="60" y1="150" x2="690" y2="150"/></g>
+<line x1="60" y1="20" x2="60" y2="162" stroke="#5b6578" stroke-width="1.2"/><line x1="60" y1="162" x2="690" y2="162" stroke="#5b6578" stroke-width="1.2"/>
+<g font-size="8.8" fill="#5b6578" text-anchor="end"><text x="54" y="33">4K</text><text x="54" y="63">1080p</text><text x="54" y="93">720p</text><text x="54" y="123">480p</text><text x="54" y="153">240p</text></g>
+<polyline points="60,104 120,72 200,50 290,44 325,138 380,152 430,112 500,62 600,52 690,56" fill="none" stroke="#2f6fdf" stroke-width="1.6" stroke-dasharray="5 3"/>
+<path d="M60,120 H120 V90 H200 V60 H330 V150 H430 V120 H500 V60 H690" fill="none" stroke="#146b45" stroke-width="3"/>
+<g font-size="8.6"><text x="66" y="136" fill="#146b45">start low → fast start</text><text x="126" y="108" fill="#146b45">throughput &gt; bitrate → step up</text><text x="336" y="178" fill="#a12b2b">network drops (slow 3G, tunnel) → step down, keep playing</text><text x="506" y="104" fill="#146b45">recovers → back up</text></g>
+<g font-size="8.6"><line x1="470" y1="190" x2="494" y2="190" stroke="#2f6fdf" stroke-width="1.6" stroke-dasharray="5 3"/><text x="498" y="193" fill="#5b6578">measured throughput</text><line x1="590" y1="190" x2="614" y2="190" stroke="#146b45" stroke-width="3"/><text x="618" y="193" fill="#5b6578">quality requested</text><text x="60" y="193" fill="#5b6578">time (one step = one segment) →</text></g>
+</svg>
+<figcaption><b>Figure 6.</b> The ABR loop over time: the player starts at a low rung, climbs while throughput stays above the next bitrate, drops when the network weakens (blurry but still playing), and climbs back when it recovers.</figcaption>
+</figure>
+<div class="key"><b>How real players decide</b> <span class="added">added</span>: <b>throughput-based</b> (estimate bandwidth from recent segment downloads, pick the highest rung below it with a safety margin), <b>buffer-based</b> (e.g. BOLA in dash.js: many seconds buffered → can afford higher quality; buffer running low → drop), or <b>hybrid</b>. They also cap quality by <b>screen size</b> (no 4K on a 360-px player) and avoid flipping back and forth too often. Many players start from an estimate rather than always the lowest rung.</div>
+
+<!-- ============ 9 ============ -->
+<h2><span class="num">9</span>Why building ABR yourself is hard <span class="ts">18:52 – 19:59</span></h2>
+<ul>
+  <li>Coding, scaling and hosting this is <b>not easy</b>. You need <b>a lot of storage</b> (every video stored several times, once per quality) and <b>a lot of pipelines</b> to encode these formats.</li>
+  <li>The encoding pipelines take heavy <b>engineering effort</b> and <b>maintenance</b>, and overall it is a <b>very costly setup</b>.</li>
+  <li>That is where services like <b>ImageKit</b> (the video's sponsor) come in: with a <b>video.js</b> player you give it the video's <b>M3U8</b> (the index file with all segment locations), and the client decides on its own: good connection → higher bitrate, bad connection → lower bitrate. <span class="added">added</span> Other options in the same space: AWS Elemental MediaConvert + CloudFront, Mux, Cloudflare Stream, api.video, or a self-run FFmpeg worker fleet.</li>
+</ul>
+
+<!-- ============ 10 ============ -->
+<h2><span class="num">10</span>Demo: watching ABR in the browser's Network tab <span class="ts">19:59 – 22:39</span></h2>
+<ul>
+  <li>On ImageKit's live ABR demo he opens DevTools → <b>Network</b>, clears the requests and presses play. Requests for <b>segments</b> (2, 3, 4 … 8) keep arriving: <b>these are the segment files</b>.</li>
+  <li>After a refresh, the <b>M3U8 file</b> also shows up. Reading it: for 240p load this file, for 360p this one, for 480p this one: <b>"it's just an index file"</b>.</li>
+  <li>The client decided it wants <b>480p</b>, so the <b>next request</b> goes to the <b>480p M3U8</b>. That file lists the <b>segments</b> (segment 1, 2, 3 …) and the second each one starts at; the player now simply plays them in order.</li>
+  <li>The player then <b>loaded 240p</b> on its own because it judged the speed was not good enough. Raising the quality by hand makes it download the next segments at the higher rung; throttling DevTools to <b>slow 4G / 3G</b> causes buffering and it <b>falls back to lower segments</b>.</li>
+</ul>
+<figure>
+<svg viewBox="0 0 700 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<g font-size="8.8" fill="#1d2433" font-family="DejaVu Sans Mono, monospace"><text x="10" y="24">GET index.m3u8</text><text x="10" y="43">GET 480p.m3u8</text><text x="10" y="62">GET 480p/seg1.ts</text><text x="10" y="81">GET 480p/seg2.ts</text><text x="10" y="100">GET 240p.m3u8</text><text x="10" y="119">GET 240p/seg3.ts</text><text x="10" y="138">GET 240p/seg4.ts</text><text x="10" y="157">GET 720p.m3u8</text><text x="10" y="176">GET 720p/seg5.ts</text></g>
+<line x1="176" y1="10" x2="176" y2="184" stroke="#dfe4ec"/>
+<rect x="180" y="15" width="34" height="12" rx="2" fill="#0f1e3d"/><rect x="216" y="34" width="26" height="12" rx="2" fill="#146b45"/><rect x="244" y="53" width="70" height="12" rx="2" fill="#7cc4a2"/><rect x="316" y="72" width="96" height="12" rx="2" fill="#7cc4a2"/><rect x="414" y="91" width="22" height="12" rx="2" fill="#f0a500"/><rect x="438" y="110" width="34" height="12" rx="2" fill="#f7cd73"/><rect x="474" y="129" width="34" height="12" rx="2" fill="#f7cd73"/><rect x="510" y="148" width="22" height="12" rx="2" fill="#2f6fdf"/><rect x="534" y="167" width="80" height="12" rx="2" fill="#9db8e8"/>
+<g font-size="8.4"><text x="218" y="24" fill="#0f1e3d">master: lists every quality</text><text x="414" y="78" fill="#a12b2b">slow segment downloads</text><text x="442" y="100" fill="#8a5a00">→ player drops to 240p</text><text x="536" y="157" fill="#1c4fb0">quality raised</text></g>
+<text x="176" y="194" font-size="8.4" fill="#5b6578">time →  (dark = playlist, light = segment)</text>
+</svg>
+<figcaption><b>Figure 7.</b> What the demo's Network tab shows, simplified: one master playlist, then a media playlist per chosen quality, then a stream of segment requests; a slow network makes the player fetch the 240p playlist and continue from the <i>next</i> segment number at the lower quality.</figcaption>
+</figure>
+<p class="small">He says "670p" at 22:19 while raising the quality by hand; the demo's rungs are standard ones (240/360/480/720/1080p), so this is most likely 720p.</p>
+
+<!-- ============ 11 ============ -->
+<h2><span class="num">11</span>Hands-on: HLS with ImageKit and video.js <span class="ts">22:39 – 29:29</span></h2>
+<ol class="num-list">
+  <li><b>Sign in</b> to ImageKit, open the <b>Media Library</b>, choose <b>New → File upload</b> and drag in a video (his was a <b>72 MB MP4</b>).</li>
+  <li>The uploaded file is a <b>plain MP4</b>: it supports <b>progressive downloading</b> but has <b>no segments yet</b>. Opening its URL directly downloads the <b>whole file in one go</b> (visible in the Network tab), so it is <b>not streaming-friendly</b>.</li>
+  <li>Per ImageKit's docs, <b>append</b> <code>/ik-master.m3u8?…</code> (plus the transformations / qualities you want) <b>after the original file's URL</b>. That one change makes ImageKit start <b>encoding</b> the video into 240p, 360p, 480p and 720p (you wait a little the first time).</li>
+  <li>Paste ImageKit's <b>video.js sample</b> into a simple HTML page (he uses CodePen) with that URL as the source. Or copy the ready snippet from the dashboard's <b>Embed</b> tab, which offers an <b>HLS link</b> for chosen formats (standard, high definition, Full HD).</li>
+  <li>In the Network tab: a request to the <b>master M3U8</b> returns links per quality (240p, 360p, 480p, the <b>playlist files</b>); the player picks <b>360p</b> and a run of <b>360p segments</b> arrives (a bit blurry). Choosing <b>1080p</b> pulls 1080p segments and the picture sharpens; choosing <b>480p</b> lowers it again. Left alone, it <b>adapts by itself</b> to the network.</li>
+</ol>
+<figure>
+<svg viewBox="0 0 700 134" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<rect x="14" y="14" width="210" height="28" rx="3" fill="#eef1f6"/><rect x="230" y="14" width="72" height="28" rx="3" fill="#e2f5ec"/><rect x="308" y="14" width="110" height="28" rx="3" fill="#e3edff"/><rect x="424" y="14" width="158" height="28" rx="3" fill="#fff1d6"/>
+<g font-family="DejaVu Sans Mono, monospace" font-size="11"><text x="18" y="33" fill="#5b6578">https://ik.imagekit.io/your_id/</text><text x="234" y="33" fill="#146b45" font-weight="700">video.mp4</text><text x="312" y="33" fill="#1c4fb0" font-weight="700">/ik-master.m3u8</text><text x="428" y="33" fill="#8a5a00" font-weight="700">?tr=sr-240_360_480_720</text></g>
+<g font-size="8.6"><text x="18" y="56" fill="#5b6578" font-weight="700">your ImageKit endpoint</text><text x="234" y="56" fill="#146b45" font-weight="700">original upload</text><text x="234" y="67" fill="#5b6578">(MP4, progressive)</text><text x="312" y="80" fill="#1c4fb0" font-weight="700">asks for the HLS master playlist</text><text x="312" y="91" fill="#5b6578">(ik-master.mpd gives DASH)</text><text x="428" y="56" fill="#8a5a00" font-weight="700">which renditions to make</text><text x="428" y="67" fill="#5b6578">(sr = streaming resolutions)</text></g>
+<text x="14" y="112" font-size="9" fill="#1d2433">Same file, two behaviours: the plain URL downloads the whole MP4; the URL with the suffix returns a manifest, and the player streams segments.</text>
+<text x="14" y="125" font-size="8.2" fill="#6a3fb5">Exact parameter syntax from ImageKit's documentation (added); the video shows the suffix but not its full text.</text>
+</svg>
+<figcaption><b>Figure 8.</b> Anatomy of an ImageKit adaptive-streaming URL: the original file's URL plus a suffix that asks for a master playlist and the list of renditions.</figcaption>
+</figure>
+<pre><span class="c">&lt;!-- minimal player page (added; load video.js CSS + JS from its CDN) --&gt;</span>
+&lt;link href="video-js.css" rel="stylesheet"&gt;
+&lt;video id="player" class="video-js" controls width="640" height="360"&gt;
+  &lt;source src="https://ik.imagekit.io/<span class="k">your_id</span>/video.mp4/ik-master.m3u8?tr=sr-240_360_480_720"
+          type="application/x-mpegURL"&gt;   <span class="c">&lt;!-- DASH: .../ik-master.mpd, type="application/dash+xml" --&gt;</span>
+&lt;/video&gt;
+&lt;script src="video.min.js"&gt;&lt;/script&gt;
+&lt;script&gt; videojs('player'); &lt;/script&gt;</pre>
+<p class="small"><span class="added">added</span> Safari and iOS play HLS natively in a plain <code>&lt;video&gt;</code> tag; Chrome/Firefox/Edge need a JavaScript player (video.js, hls.js, Shaka Player, dash.js) that uses Media Source Extensions to feed segments to the browser.</p>
+
+<!-- ============ 12 ============ -->
+<h2><span class="num">12</span>HLS vs MPEG-DASH <span class="ts">29:29 – 30:52</span></h2>
+<ul>
+  <li>Adaptive bitrate streaming has <b>two formats</b>: <b>HLS</b> and <b>MPEG-DASH</b>; ImageKit supports both.</li>
+  <li>The visible difference in the video: for <b>HLS</b> request the <code>.m3u8</code> manifest; for <b>DASH</b> request the <code>.mpd</code> manifest. In both cases you append the suffix to the original file's URL.</li>
+  <li>Closing point: you <i>can</i> build a <b>custom pipeline</b>, but it takes a lot of engineering effort and cost and is <b>very hard to scale</b>, so startups usually offload images/video to a tool like ImageKit and get this kind of streaming out of the box. That is how you build your own video streaming platform: the video part is offloaded.</li>
+</ul>
+<table>
+<tr><th>&nbsp;</th><th>HLS</th><th>MPEG-DASH</th></tr>
+<tr><td>Made by</td><td class="c2">Apple (2009); now IETF RFC 8216</td><td class="c2">MPEG / ISO standard (2012) <span class="added">added</span></td></tr>
+<tr><td>Manifest</td><td class="c2"><code>.m3u8</code> text playlists (master + one per quality)</td><td class="c2"><code>.mpd</code> XML file (Periods → AdaptationSets → Representations) <span class="added">added</span></td></tr>
+<tr><td>Segments</td><td class="c2">MPEG-TS <code>.ts</code>, or fragmented MP4 (CMAF) <span class="added">added</span></td><td class="c2">Fragmented MP4 (CMAF) <span class="added">added</span></td></tr>
+<tr><td>Native playback</td><td class="c2">Safari, iOS, Apple TV, most smart TVs <span class="added">added</span></td><td class="c2">Via JS player (dash.js, Shaka) on MSE; not on iOS Safari <span class="added">added</span></td></tr>
+<tr><td>Codecs</td><td class="c2">H.264, HEVC, AV1 (newer devices)</td><td class="c2">Codec-agnostic (H.264, HEVC, VP9, AV1) <span class="added">added</span></td></tr>
+<tr><td>In practice</td><td class="c2">The safe default; reaches Apple devices</td><td class="c2">Common on Android/web; with CMAF one set of segments can serve both <span class="added">added</span></td></tr>
+</table>
+
+<!-- ============ 13 ============ -->
+<h2><span class="num">13</span>Putting it together: a video platform design <span class="added">added</span></h2>
+<p>The video's description lists "Video Streaming System Design" and "How Does Live Streaming Platform Work"; the talk itself stops at the ABR mechanics plus ImageKit. This is how those pieces usually fit into a full YouTube-style design.</p>
+<figure>
+<svg viewBox="0 0 700 256" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="m13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6578"/></marker></defs>
+<text x="10" y="13" font-size="9.5" font-weight="800" fill="#0f1e3d">On-demand (upload once, watch many times)</text>
+<rect x="10" y="20" width="78" height="50" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="49" y="42" font-size="9.6" font-weight="800" fill="#0f1e3d" text-anchor="middle">Creator</text><text x="49" y="56" font-size="8.2" fill="#5b6578" text-anchor="middle">uploads MP4</text>
+<rect x="104" y="20" width="106" height="50" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="157" y="40" font-size="9.6" font-weight="800" fill="#0f1e3d" text-anchor="middle">Upload service</text><text x="157" y="54" font-size="8.2" fill="#5b6578" text-anchor="middle">auth, signed URL,</text><text x="157" y="65" font-size="8.2" fill="#5b6578" text-anchor="middle">resumable upload</text>
+<rect x="226" y="20" width="110" height="50" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="281" y="40" font-size="9.6" font-weight="800" fill="#0f1e3d" text-anchor="middle">Raw uploads</text><text x="281" y="54" font-size="8.2" fill="#5b6578" text-anchor="middle">object storage</text><text x="281" y="65" font-size="8.2" fill="#5b6578" text-anchor="middle">(e.g. S3)</text>
+<rect x="352" y="20" width="94" height="50" rx="6" fill="#fff1d6" stroke="#8a5a00" stroke-opacity="0.45"/><text x="399" y="40" font-size="9.6" font-weight="800" fill="#8a5a00" text-anchor="middle">Job queue</text><text x="399" y="54" font-size="8.2" fill="#5b6578" text-anchor="middle">"new upload"</text><text x="399" y="65" font-size="8.2" fill="#5b6578" text-anchor="middle">event per video</text>
+<rect x="462" y="20" width="228" height="50" rx="6" fill="#0f1e3d"/><text x="576" y="38" font-size="9.6" font-weight="800" fill="#fff" text-anchor="middle">Transcode workers (FFmpeg, autoscaled)</text><text x="576" y="52" font-size="8.2" fill="#c9d4ea" text-anchor="middle">ladder 240p…4K · cut segments · write .m3u8/.mpd</text><text x="576" y="64" font-size="8.2" fill="#c9d4ea" text-anchor="middle">thumbnails · split long videos to encode in parallel</text>
+<g stroke="#5b6578" stroke-width="1.2"><line x1="88" y1="45" x2="102" y2="45" marker-end="url(#m13)"/><line x1="210" y1="45" x2="224" y2="45" marker-end="url(#m13)"/><line x1="336" y1="45" x2="350" y2="45" marker-end="url(#m13)"/><line x1="446" y1="45" x2="460" y2="45" marker-end="url(#m13)"/><line x1="500" y1="70" x2="500" y2="104" marker-end="url(#m13)"/><line x1="650" y1="70" x2="650" y2="104" marker-end="url(#m13)"/></g>
+<rect x="420" y="106" width="150" height="50" rx="6" fill="#e2f5ec" stroke="#146b45" stroke-opacity="0.5"/><text x="495" y="126" font-size="9.6" font-weight="800" fill="#146b45" text-anchor="middle">Output storage</text><text x="495" y="140" font-size="8.2" fill="#5b6578" text-anchor="middle">segments + manifests</text><text x="495" y="151" font-size="8.2" fill="#5b6578" text-anchor="middle">(origin for the CDN)</text>
+<rect x="586" y="106" width="104" height="50" rx="6" fill="#f6f8fb" stroke="#b8c0cc"/><text x="638" y="126" font-size="9.6" font-weight="800" fill="#0f1e3d" text-anchor="middle">Metadata DB</text><text x="638" y="140" font-size="8.2" fill="#5b6578" text-anchor="middle">title, owner, status:</text><text x="638" y="151" font-size="8.2" fill="#5b6578" text-anchor="middle">processing → ready</text>
+<rect x="250" y="106" width="150" height="50" rx="6" fill="#e3edff" stroke="#1c4fb0" stroke-opacity="0.5"/><text x="325" y="126" font-size="9.6" font-weight="800" fill="#1c4fb0" text-anchor="middle">CDN edge caches</text><text x="325" y="140" font-size="8.2" fill="#5b6578" text-anchor="middle">segments are plain HTTP</text><text x="325" y="151" font-size="8.2" fill="#5b6578" text-anchor="middle">files → cache near users</text>
+<rect x="10" y="106" width="220" height="50" rx="6" fill="#eef4ff" stroke="#9db8e8"/><text x="120" y="126" font-size="9.6" font-weight="800" fill="#0f1e3d" text-anchor="middle">Players (phone, TV, browser)</text><text x="120" y="140" font-size="8.2" fill="#5b6578" text-anchor="middle">video.js / hls.js / ExoPlayer / AVPlayer</text><text x="120" y="151" font-size="8.2" fill="#5b6578" text-anchor="middle">ABR: choose a rung per segment</text>
+<g stroke="#5b6578" stroke-width="1.2"><line x1="420" y1="131" x2="402" y2="131" marker-end="url(#m13)"/><line x1="250" y1="131" x2="232" y2="131" marker-end="url(#m13)"/></g>
+<rect x="10" y="172" width="680" height="78" rx="6" fill="#fff8e6" stroke="#f0a500" stroke-opacity="0.6"/><text x="20" y="190" font-size="9.6" font-weight="800" fill="#8a5a00">Live streaming (a description chapter, not shown in the video)</text><text x="20" y="206" font-size="8.8" fill="#1d2433">Streamer (OBS) → RTMP / SRT ingest → live transcoder makes the same ladder every few seconds → rolling HLS/DASH playlist (no end tag)</text><text x="20" y="220" font-size="8.8" fill="#1d2433">→ CDN → players. Normal HLS: ~10–30 s behind real time (several segments buffered). Low-Latency HLS / CMAF chunks: ~2–5 s.</text><text x="20" y="234" font-size="8.8" fill="#1d2433">Under 1 s (video calls, auctions): WebRTC instead of HLS. RTMP lives on here as the ingest protocol from the streamer to the platform.</text>
+</svg>
+<figcaption><b>Figure 9.</b> A typical on-demand pipeline (upload → queue → transcode → storage → CDN → ABR player) and how live streaming reuses the same ideas with a rolling playlist.</figcaption>
+</figure>
+<div class="twocol">
+<ul>
+  <li><b>Why HTTP segments scale</b>: each segment is an ordinary static file, so any <b>CDN</b> can cache it; millions of viewers of a popular video mostly hit edge caches, not your origin.</li>
+  <li><b>Asynchronous processing</b>: upload returns fast; encoding runs from a <b>queue</b> and the video shows "processing" until the metadata says ready (the 20–30 min YouTube wait).</li>
+  <li><b>Parallel encoding</b>: split a long video into chunks at key frames and encode each rung of each chunk on a different worker.</li>
+  <li><b>Storage cost</b>: every rung is stored, so storage is roughly the sum of all rungs (often 2–3× the top rung). Rarely watched videos can skip high rungs or be encoded on demand.</li>
+  <li><b>Codec choice</b>: H.264 plays everywhere; HEVC/VP9/AV1 save ~30–50% bandwidth but cost more CPU to encode and need newer devices.</li>
+  <li><b>Security</b>: signed/expiring segment URLs; for paid content, AES-128 encryption or DRM (FairPlay, Widevine, PlayReady).</li>
+</ul>
+</div>
+
+<!-- ============ 14 ============ -->
+<h2><span class="num">14</span>Revision sheet</h2>
+<table>
+<tr><th>Term</th><th>Meaning (one line)</th></tr>
+<tr><td>Video</td><td class="c2">A sequence of frames (images) played at a frame rate; stored in a container (MP4) and compressed by a codec.</td></tr>
+<tr><td>Buffering</td><td class="c2">Waiting for enough data to arrive before (or while) playing.</td></tr>
+<tr><td>Progressive download</td><td class="c2">Send the MP4 over plain HTTP from start to end; one quality, wastes data if the viewer leaves.</td></tr>
+<tr><td>RTMP / RTSP</td><td class="c2">Specialized chunked streaming protocols: low latency, live support, only what is watched, but one quality and special servers.</td></tr>
+<tr><td>Adaptive bitrate (ABR)</td><td class="c2">Pre-encode several qualities, cut into segments; the client picks the rung per segment by bandwidth and screen.</td></tr>
+<tr><td>Rendition / ladder</td><td class="c2">One encoded quality (e.g. 720p at 3 Mbps); the set of them is the bitrate ladder.</td></tr>
+<tr><td>Segment</td><td class="c2">A few seconds of one rendition stored as a small file; the unit the player downloads and switches on.</td></tr>
+<tr><td>Manifest / index</td><td class="c2"><code>.m3u8</code> (HLS) or <code>.mpd</code> (DASH): which qualities exist, where each segment is, in what order.</td></tr>
+<tr><td>HLS</td><td class="c2">Apple's HTTP Live Streaming; master playlist → media playlists → segments.</td></tr>
+<tr><td>MPEG-DASH</td><td class="c2">ISO standard ABR format with an XML <code>.mpd</code> manifest.</td></tr>
+</table>
+<div class="key"><b>Interview-style summary:</b> "Upload goes to object storage, a queue triggers transcoding into a bitrate ladder of short segments plus HLS/DASH manifests, everything is served as static files through a CDN, and the client's ABR algorithm chooses the rendition segment by segment from measured throughput, buffer level and screen size. Live uses the same pipeline with RTMP/SRT ingest and a rolling playlist."</div>
+
+</body>
+</html>

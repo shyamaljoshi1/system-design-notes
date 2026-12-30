@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System design patterns: microservices, database per service, circuit breaker, event sourcing, CQRS (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "System design patterns · Piyush Garg System Design playlist, video 14 · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-nf { background: #fde4e4; color: #a11d1d; }
+  .t-yt { background: #ffe9d6; color: #a64b00; }
+  .t-hs { background: #e3edff; color: #1c4fb0; }
+  .t-pro { background: #e2f5ec; color: #146b45; }
+  .t-con { background: #fde4e4; color: #a11d1d; }
+  .t-gray { background: #eceff4; color: #3b4558; }
+  .small { font-size: 8.2pt; }
+  .def { background: #f3f6fb; border: 0.7pt solid #cfd8e6; border-radius: 4pt; padding: 5pt 8pt; margin: 4pt 0 5pt; }
+  .def b.term { color: #0f1e3d; }
+  .q { font-style: italic; color: #3b4558; }
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 4pt 0 6pt; break-inside: avoid; }
+  .flow .st { flex: 1 1 0; border: 0.8pt solid #cfd8e6; border-radius: 5pt; padding: 4pt 5pt; background: #fff; font-size: 7.8pt; line-height: 1.3; }
+  .flow .st > b:first-child { display: block; color: #0f1e3d; font-size: 8.4pt; margin-bottom: 1pt; }
+  .flow .ar { flex: 0 0 11pt; align-self: center; text-align: center; color: #8a94a6; font-weight: 800; font-size: 11pt; }
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+  table.even td:first-child { font-weight: 400; color: #1d2433; width: 50%; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">System Design Series · Piyush Garg · Video 14 · Lecture notes</div>
+  <h1>System design patterns: microservices, database per service, circuit breaker, event sourcing, CQRS</h1>
+  <div class="meta"><span>Video by <b>Piyush Garg</b> (YouTube)</span><span>Length 20:24 · Hindi/Hinglish</span><span>Made from the full transcript; <span class="added">added</span> = my context, not said in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:36</b> Microservices vs monolith</div>
+    <div><b>03:29</b> Shared database</div>
+    <div><b>05:41</b> Database per service</div>
+    <div><b>07:30</b> App-level joins</div>
+    <div><b>08:55</b> Cascading failure</div>
+    <div><b>10:23</b> Circuit breaker</div>
+    <div><b>13:37</b> 3 states</div>
+    <div><b>13:48</b> Event sourcing</div>
+    <div><b>16:19</b> Bank ledger</div>
+    <div><b>17:12</b> CQRS</div>
+    <div><b>19:05</b> Recap</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> Five patterns that follow from each other: first choose <b>monolith vs microservices</b>; if you split into microservices, give each service its <b>own database</b> (true isolation, best-fit DB, but joins move into application code); because services now call each other, protect them with a <b>circuit breaker</b> so one dead service can't cause a <b>cascading failure</b>; for high-throughput writes (orders, payments) store an append-only log of <b>events as the source of truth</b> (<b>event sourcing</b>) instead of mutating one row; and on top of that, split the write side from the read side (<b>CQRS</b>), accepting <b>eventual consistency</b> on reads.</div>
+
+<!-- ============ 1 ============ -->
+<h2><span class="num">1</span>The five patterns, and how one leads to the next <span class="ts">00:00 – 00:36</span></h2>
+<p>Piyush's list of patterns "you should definitely know", each with its <b>problem statement</b> and a <b>definition</b>. Several already have dedicated videos in this playlist (<b>Event sourcing</b> is video 3, <b>CQRS</b> is video 4); a dedicated <b>circuit breaker</b> video with a full implementation was "being made" when this was recorded. <span class="src">description</span> lists the same set: microservice and monolith architecture, CQRS, event sourcing, circuit breaker pattern.</p>
+<figure>
+<svg viewBox="0 0 700 118" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+  <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+  <g stroke-width="1.1">
+    <rect x="6" y="14" width="122" height="62" rx="7" fill="#eef4ff" stroke="#2f6fdf"/>
+    <rect x="148" y="14" width="122" height="62" rx="7" fill="#e2f5ec" stroke="#2c9a6a"/>
+    <rect x="290" y="14" width="122" height="62" rx="7" fill="#fdeeee" stroke="#d64545"/>
+    <rect x="432" y="14" width="122" height="62" rx="7" fill="#fff1d6" stroke="#c88a00"/>
+    <rect x="574" y="14" width="120" height="62" rx="7" fill="#f1ebfb" stroke="#8a63cf"/>
+  </g>
+  <g font-weight="800" text-anchor="middle" font-size="9.5">
+    <text x="67" y="33">1 · Monolith vs</text><text x="67" y="45">microservices</text>
+    <text x="209" y="33">2 · Database</text><text x="209" y="45">per service</text>
+    <text x="351" y="39">3 · Circuit breaker</text>
+    <text x="493" y="39">4 · Event sourcing</text>
+    <text x="634" y="39">5 · CQRS</text>
+  </g>
+  <g text-anchor="middle" font-size="8" fill="#3b4558">
+    <text x="67" y="63">how to split the code</text>
+    <text x="209" y="63">who owns which data</text>
+    <text x="351" y="56">stop one failure</text><text x="351" y="67">spreading</text>
+    <text x="493" y="56">events are the</text><text x="493" y="67">source of truth</text>
+    <text x="634" y="56">separate writes</text><text x="634" y="67">from reads</text>
+  </g>
+  <g stroke="#3b4558" stroke-width="1.2">
+    <line x1="129" y1="45" x2="146" y2="45" marker-end="url(#m1)"/><line x1="271" y1="45" x2="288" y2="45" marker-end="url(#m1)"/>
+    <line x1="413" y1="45" x2="430" y2="45" marker-end="url(#m1)"/><line x1="555" y1="45" x2="572" y2="45" marker-end="url(#m1)"/>
+  </g>
+  <g text-anchor="middle" font-size="7.6" fill="#5b6578" font-style="italic">
+    <text x="67" y="94">the first decision</text>
+    <text x="209" y="94">split code… share the DB?</text>
+    <text x="351" y="94">services now call each other</text>
+    <text x="493" y="94">high-throughput writes</text>
+    <text x="634" y="94">reads built from events</text>
+  </g>
+  <text x="350" y="112" text-anchor="middle" font-size="7.6" fill="#5b6578">Each pattern answers a problem created by the one before it (the order the video follows and recaps at 19:05).</text>
+</svg>
+<figcaption><b>Fig 1.</b> The patterns in the video, in order. Choosing microservices raises the data question, separate services raise the failure question, and event sourcing makes CQRS a natural fit.</figcaption>
+</figure>
+
+<!-- ============ 2 ============ -->
+<h2><span class="num">2</span>Pattern 1: monolith vs microservices <span class="ts">00:36 – 03:29</span></h2>
+<p>"The number one thing you have to decide" when you start a system design.</p>
+<div class="row top">
+  <div class="def"><b class="term">Microservice architecture:</b> the back end is broken into small, <b>independent services</b>, each owning one job: an <b>auth service</b> (only authentication), a <b>notification service</b>, a <b>post / comment service</b>. Each can use its <b>own tech stack</b> (auth in Rust, another in Python) and even run on a <b>different cloud</b>.</div>
+  <div class="def"><b class="term">Monolith architecture:</b> the traditional way. One <b>single (big) server</b> holds the <b>whole code base</b>: auth routes, notification handlers and comment routes live in the same process and deploy together.</div>
+</div>
+<figure>
+<svg viewBox="0 0 700 176" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+  <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7487"/></marker></defs>
+  <text x="170" y="12" text-anchor="middle" font-weight="800" fill="#0f1e3d">MONOLITH: one server, one process</text>
+  <rect x="20" y="20" width="300" height="104" rx="8" fill="#fdeeee" stroke="#d64545" stroke-width="1.6" stroke-dasharray="5 3"/>
+  <rect x="34" y="42" width="84" height="44" rx="5" fill="#fff" stroke="#3b4558"/><text x="76" y="62" text-anchor="middle" font-weight="700">Auth</text><text x="76" y="74" text-anchor="middle" font-size="7.6">routes</text>
+  <rect x="128" y="42" width="84" height="44" rx="5" fill="#fff" stroke="#d64545" stroke-width="1.6"/><text x="170" y="62" text-anchor="middle" font-weight="700" fill="#a12b2b">Notification</text><text x="170" y="74" text-anchor="middle" font-size="7.6" fill="#a12b2b">bug → crash</text>
+  <rect x="222" y="42" width="84" height="44" rx="5" fill="#fff" stroke="#3b4558"/><text x="264" y="62" text-anchor="middle" font-weight="700">Comments</text><text x="264" y="74" text-anchor="middle" font-size="7.6">routes</text>
+  <text x="170" y="106" text-anchor="middle" font-size="8.2" font-weight="700" fill="#a12b2b">the crash takes the whole instance down</text>
+  <text x="170" y="117" text-anchor="middle" font-size="8" fill="#a12b2b">auth and comments go down too</text>
+  <text x="170" y="142" text-anchor="middle" font-size="8" fill="#146b45">+ simple to build, deploy and manage</text>
+  <text x="170" y="155" text-anchor="middle" font-size="8" fill="#146b45">+ in-process calls, one database, easy joins</text>
+  <text x="170" y="168" text-anchor="middle" font-size="8" fill="#a12b2b">− scale only as a whole · one bug can kill all</text>
+  <line x1="350" y1="6" x2="350" y2="170" stroke="#dfe4ec"/>
+  <text x="525" y="12" text-anchor="middle" font-weight="800" fill="#0f1e3d">MICROSERVICES: one service per job</text>
+  <rect x="372" y="30" width="92" height="50" rx="6" fill="#e2f5ec" stroke="#2c9a6a"/><text x="418" y="49" text-anchor="middle" font-weight="700">Auth service</text><text x="418" y="61" text-anchor="middle" font-size="7.6">Rust · cloud A</text><text x="418" y="73" text-anchor="middle" font-size="7.6" font-weight="700" fill="#146b45">still UP ✓</text>
+  <rect x="479" y="30" width="92" height="50" rx="6" fill="#fdeeee" stroke="#d64545" stroke-width="1.5"/><text x="525" y="49" text-anchor="middle" font-weight="700" fill="#a12b2b">Notification</text><text x="525" y="61" text-anchor="middle" font-size="7.6">Python · cloud B</text><text x="525" y="73" text-anchor="middle" font-size="7.6" font-weight="700" fill="#a12b2b">DOWN ✗</text>
+  <rect x="586" y="30" width="92" height="50" rx="6" fill="#e2f5ec" stroke="#2c9a6a"/><text x="632" y="49" text-anchor="middle" font-weight="700">Comment service</text><text x="632" y="61" text-anchor="middle" font-size="7.6">Node.js</text><text x="632" y="73" text-anchor="middle" font-size="7.6" font-weight="700" fill="#146b45">still UP ✓</text>
+  <g stroke="#6b7487" stroke-dasharray="3 2" fill="none">
+    <path d="M418,82 C418,104 525,104 525,84" marker-end="url(#m2)"/>
+    <path d="M632,82 C632,104 525,104 527,84" marker-end="url(#m2)"/>
+  </g>
+  <text x="525" y="114" text-anchor="middle" font-size="8" fill="#5b6578">"how will they talk to each other?"</text>
+  <text x="525" y="142" text-anchor="middle" font-size="8" fill="#146b45">+ code, deploy and scale each service on its own</text>
+  <text x="525" y="155" text-anchor="middle" font-size="8" fill="#146b45">+ fault isolation: one failure ≠ whole app down</text>
+  <text x="525" y="168" text-anchor="middle" font-size="8" fill="#a12b2b">− many servers to manage · inter-service communication</text>
+</svg>
+<figcaption><b>Fig 2.</b> The video's crash example (02:49 – 03:16): a notification bug takes down the whole monolith, but in microservices auth and comments keep working.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 700 92" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.5">
+  <text x="170" y="11" text-anchor="middle" font-weight="800" fill="#0f1e3d">Monolith: scale the whole thing or nothing</text>
+  <g font-size="7.6" text-anchor="middle">
+    <g transform="translate(22,20)"><rect width="92" height="56" rx="5" fill="#eef4ff" stroke="#2f6fdf"/><rect x="6" y="6" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="16">Auth</text><rect x="6" y="22" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="32">Notification</text><rect x="6" y="38" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="48">Comments</text></g>
+    <g transform="translate(124,20)"><rect width="92" height="56" rx="5" fill="#eef4ff" stroke="#2f6fdf"/><rect x="6" y="6" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="16">Auth</text><rect x="6" y="22" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="32">Notification</text><rect x="6" y="38" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="48">Comments</text></g>
+    <g transform="translate(226,20)"><rect width="92" height="56" rx="5" fill="#eef4ff" stroke="#2f6fdf"/><rect x="6" y="6" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="16">Auth</text><rect x="6" y="22" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="32">Notification</text><rect x="6" y="38" width="80" height="13" rx="2" fill="#fff" stroke="#9db8ec"/><text x="46" y="48">Comments</text></g>
+  </g>
+  <text x="170" y="88" text-anchor="middle" font-size="7.6" fill="#5b6578">3 full copies, even if only login traffic grew</text>
+  <line x1="350" y1="4" x2="350" y2="88" stroke="#dfe4ec"/>
+  <text x="525" y="11" text-anchor="middle" font-weight="800" fill="#0f1e3d">Microservices: scale only what is busy</text>
+  <g font-size="7.8" text-anchor="middle" font-weight="700">
+    <rect x="376" y="20" width="62" height="18" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="407" y="32">Auth</text>
+    <rect x="376" y="42" width="62" height="18" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="407" y="54">Auth</text>
+    <rect x="376" y="64" width="62" height="18" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="407" y="76">Auth</text>
+    <rect x="474" y="42" width="84" height="18" rx="4" fill="#fff" stroke="#3b4558"/><text x="516" y="54">Notification</text>
+    <rect x="594" y="42" width="84" height="18" rx="4" fill="#fff" stroke="#3b4558"/><text x="636" y="54">Comments</text>
+  </g>
+  <text x="560" y="88" text-anchor="middle" font-size="7.6" fill="#5b6578">3 × auth, 1 × the rest</text>
+</svg>
+<figcaption><b>Fig 3.</b> "You can still scale a monolith" with multiple instances (02:29), but not per service: "you can't say I only want to scale authentication".</figcaption>
+</figure>
+<div class="key"><b>Trade-off in the video:</b> microservices = isolation + independent scaling, but <b>more servers to manage</b> and the main problem of <b>how services communicate</b>. Monolith = easy to manage, but <b>coarse scaling</b> and <b>no fault isolation</b>. "Both have their benefits and both have their trade-offs."</div>
+<div class="warn"><b>Nuance</b> <span class="added">added</span> "A separate service for every feature" (00:57) is the teaching version. In practice services are cut along <b>business capabilities</b> (identity, payments, catalogue), not per small feature; too-fine services become a <b>distributed monolith</b> (every change touches five services). Other real costs of microservices: network latency and partial failures on every call, <b>no cross-service transactions</b> (needs a <b>Saga</b>), distributed tracing and logging. Many teams start with a <b>modular monolith</b> and split out services when one part needs separate scaling or a separate team. Also, a monolith usually runs as several instances behind a load balancer, so one crash rarely means total outage, though the same bad input often crashes every instance in turn.</div>
+<p class="small"><span class="added">added</span> <b>How services talk</b> (the "main problem" he names at 01:59): <b>synchronous</b> calls (REST/HTTP, gRPC) when the caller needs an answer now, or <b>asynchronous</b> messages through a queue or event bus (Kafka, RabbitMQ, SQS) when it doesn't. Async calls decouple services in time, so a slow consumer doesn't block the producer (see the Queues video, 13 in this playlist).</p>
+
+<!-- ============ 3 ============ -->
+<h2><span class="num">3</span>Pattern 2a: one shared database for all services <span class="ts">03:29 – 05:41</span></h2>
+<p>"This is very important. Even today it confuses me a lot." You have chosen microservices (most big applications do) and split into <b>auth</b>, <b>file upload</b> and <b>notification</b> services. Should all three get the <b>same database</b>?</p>
+<div class="row top">
+<figure>
+<svg viewBox="0 0 340 214" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+  <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+  <marker id="m3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+  <g font-weight="700" text-anchor="middle">
+    <rect x="8" y="8" width="96" height="30" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="56" y="27">Auth service</text>
+    <rect x="122" y="8" width="96" height="30" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="170" y="27">File upload svc</text>
+    <rect x="236" y="8" width="96" height="30" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="284" y="27">Notification svc</text>
+  </g>
+  <g stroke="#3b4558"><line x1="56" y1="38" x2="120" y2="78" marker-end="url(#m3)"/><line x1="170" y1="38" x2="170" y2="76" marker-end="url(#m3)"/><line x1="284" y1="38" x2="220" y2="78" marker-end="url(#m3)"/></g>
+  <rect x="40" y="80" width="260" height="104" rx="8" fill="#fff" stroke="#0f1e3d" stroke-width="1.3"/>
+  <text x="170" y="95" text-anchor="middle" font-weight="800">ONE Postgres database</text>
+  <g font-size="8">
+    <rect x="50" y="104" width="74" height="54" rx="3" fill="#eef4ff" stroke="#9db8ec"/><text x="87" y="116" text-anchor="middle" font-weight="700">users</text><text x="56" y="129">id (PK)</text><text x="56" y="140">first, last</text><text x="56" y="151">email</text>
+    <rect x="133" y="104" width="74" height="54" rx="3" fill="#eef4ff" stroke="#9db8ec"/><text x="170" y="116" text-anchor="middle" font-weight="700">uploads</text><text x="139" y="129">file details</text><text x="139" y="140" font-weight="700">created_by</text><text x="139" y="151">(FK → users)</text>
+    <rect x="216" y="104" width="74" height="54" rx="3" fill="#eef4ff" stroke="#9db8ec"/><text x="253" y="116" text-anchor="middle" font-weight="700">notifications</text><text x="222" y="129">user_id</text><text x="222" y="140">message</text><text x="222" y="151">read?</text>
+  </g>
+  <path d="M133,146 L124,146" stroke="#1c4fb0" marker-end="url(#m3)"/>
+  <path d="M216,120 C200,96 140,96 124,112" fill="none" stroke="#1c4fb0" stroke-dasharray="3 2" marker-end="url(#m3)"/>
+  <text x="170" y="174" text-anchor="middle" font-size="7.6" fill="#1c4fb0">notification reads users (name, email) directly</text>
+  <text x="170" y="200" text-anchor="middle" font-size="8" font-weight="700" fill="#a12b2b">nothing stops notification from DELETE-ing users,</text>
+  <text x="170" y="211" text-anchor="middle" font-size="8" font-weight="700" fill="#a12b2b">or a file-service bug from INSERT-ing them</text>
+</svg>
+<figcaption><b>Fig 4.</b> Shared database (04:09 – 05:41): code is split, data is not.</figcaption>
+</figure>
+<div>
+<p>What happens:</p>
+<ul>
+  <li>Auth creates a <b>users</b> table; file upload creates an <b>uploads</b> table whose <code>created_by</code> is a <b>foreign key</b> to <code>users</code>; notification has a <b>notifications</b> table.</li>
+  <li>Notification needs your <b>first name, last name, email</b> to send anything, so it reads the users table directly. Easy, "because it's a common database".</li>
+</ul>
+<div class="warn" style="margin-top:4pt"><b>The problem:</b> "the database becomes your <b>bottleneck</b>", and "this is <b>not true isolation</b>". You separated the code, but the database still connects everything: the notification service <b>can delete users</b>; a bug in the file service <b>might create users</b> by mistake.</div>
+<p class="small"><span class="added">added</span> The deeper cost is <b>coupling</b>: if auth renames a column in <code>users</code>, the notification and file services break at runtime, so teams can no longer change or deploy independently. One slow query from one service also slows the others (shared CPU, locks, connections).</p>
+</div>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2><span class="num">4</span>Pattern 2b: database per service <span class="ts">05:41 – 08:55</span></h2>
+<div class="def"><b class="term">Database per service:</b> every service <b>has its own database</b>, and only that service touches it. Anyone else who needs the data asks the <b>owning service</b> (its API). Bonus: each service can pick the <b>database that fits its use case</b>.</div>
+<figure>
+<svg viewBox="0 0 700 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+  <defs><marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+  <marker id="m4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1c4fb0"/></marker></defs>
+  <text x="350" y="10" text-anchor="middle" font-size="8" fill="#1c4fb0"><tspan font-weight="700">Post service needs user details?</tspan> It asks the Auth service's API, never Auth's database.</text>
+  <g transform="translate(0,22)">
+  <g fill="#f6f8fb" stroke="#9aa5b8" stroke-dasharray="4 3">
+    <rect x="10" y="8" width="200" height="150" rx="8"/><rect x="250" y="8" width="200" height="150" rx="8"/><rect x="490" y="8" width="200" height="150" rx="8"/>
+  </g>
+  <g font-size="7.6" fill="#5b6578" text-anchor="middle"><text x="110" y="20">owns its data</text><text x="350" y="20">owns its data</text><text x="590" y="20">owns its data</text></g>
+  <g font-weight="800" text-anchor="middle">
+    <rect x="50" y="28" width="120" height="32" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="110" y="48">Auth service</text>
+    <rect x="290" y="28" width="120" height="32" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="350" y="48">Notification service</text>
+    <rect x="530" y="28" width="120" height="32" rx="5" fill="#e2f5ec" stroke="#2c9a6a"/><text x="590" y="48">Post service</text>
+  </g>
+  <g stroke="#3b4558"><line x1="110" y1="60" x2="110" y2="80" marker-end="url(#m4)"/><line x1="350" y1="60" x2="350" y2="80" marker-end="url(#m4)"/><line x1="590" y1="60" x2="590" y2="80" marker-end="url(#m4)"/></g>
+  <g fill="#fff" stroke="#0f1e3d">
+    <ellipse cx="110" cy="86" rx="40" ry="7"/><path d="M70,86 L70,116 A40,7 0 0 0 150,116 L150,86"/>
+    <ellipse cx="350" cy="86" rx="40" ry="7"/><path d="M310,86 L310,116 A40,7 0 0 0 390,116 L390,86"/>
+    <ellipse cx="590" cy="86" rx="40" ry="7"/><path d="M550,86 L550,116 A40,7 0 0 0 630,116 L630,86"/>
+  </g>
+  <g text-anchor="middle" font-weight="800" font-size="9"><text x="110" y="108">MongoDB</text><text x="350" y="108">ClickHouse</text><text x="590" y="108">Postgres</text></g>
+  <g text-anchor="middle" font-size="7.8" fill="#3b4558">
+    <text x="110" y="138">"my schema keeps changing"</text><text x="110" y="149" fill="#5b6578">(just an example choice)</text>
+    <text x="350" y="138">tracks reads, clicks, links,</text><text x="350" y="149">average open rate (analytics)</text>
+    <text x="590" y="138">social-media posts:</text><text x="590" y="149">relational fits best</text>
+  </g>
+  <path d="M530,40 C430,-4 270,-4 172,38" fill="none" stroke="#1c4fb0" stroke-width="1.2" marker-end="url(#m4b)"/>
+</g>
+</svg>
+<figcaption><b>Fig 5.</b> The video's example (05:52 – 07:22): Auth → MongoDB, Notification → ClickHouse, Post → Postgres. The post service never reads Auth's database; it calls Auth's API.</figcaption>
+</figure>
+<div class="row top">
+<div>
+<h3>Trade-offs (07:22 – 08:47)</h3>
+<ul>
+  <li><span class="no">Cost goes up</span>: more databases to run and pay for.</li>
+  <li><span class="no">Joins become application-level joins.</span> The post service can't <code>JOIN posts ON users</code>, because users live in another database. It must <b>request the auth service</b> for those users' details, then <b>join in code</b>. "The joins are the only problematic thing."</li>
+  <li><span class="ok">Truly scalable</span>: each team <b>optimizes and scales its own DB</b>, with its own indexes.</li>
+  <li><span class="ok">Best-fit database</span> per use case (polyglot persistence <span class="added">added</span>).</li>
+  <li>"It's again your choice": to save cost you can still use <b>one database for all services</b>.</li>
+</ul>
+</div>
+<figure>
+<svg viewBox="0 0 340 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.2">
+  <defs><marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+  <g font-weight="800" text-anchor="middle" font-size="8.4">
+    <rect x="6" y="4" width="62" height="20" rx="4" fill="#fff" stroke="#3b4558"/><text x="37" y="17">Client</text>
+    <rect x="92" y="4" width="72" height="20" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="128" y="17">Post svc</text>
+    <rect x="182" y="4" width="66" height="20" rx="4" fill="#fff" stroke="#0f1e3d"/><text x="215" y="17">Postgres</text>
+    <rect x="266" y="4" width="68" height="20" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="300" y="17">Auth svc</text>
+  </g>
+  <g stroke="#c5ccd8" stroke-dasharray="2 2"><line x1="37" y1="24" x2="37" y2="182"/><line x1="128" y1="24" x2="128" y2="182"/><line x1="215" y1="24" x2="215" y2="182"/><line x1="300" y1="24" x2="300" y2="182"/></g>
+  <g stroke="#3b4558">
+    <line x1="37" y1="40" x2="126" y2="40" marker-end="url(#m5)"/>
+    <line x1="128" y1="62" x2="213" y2="62" marker-end="url(#m5)"/>
+    <line x1="215" y1="82" x2="130" y2="82" marker-end="url(#m5)" stroke-dasharray="3 2"/>
+    <line x1="128" y1="104" x2="298" y2="104" marker-end="url(#m5)"/>
+    <line x1="300" y1="124" x2="130" y2="124" marker-end="url(#m5)" stroke-dasharray="3 2"/>
+    <line x1="128" y1="166" x2="39" y2="166" marker-end="url(#m5)" stroke-dasharray="3 2"/>
+  </g>
+  <g font-size="7.6">
+    <text x="82" y="36" text-anchor="middle">1 GET /feed</text>
+    <text x="170" y="58" text-anchor="middle">2 SELECT posts</text>
+    <text x="172" y="78" text-anchor="middle">rows + user_id</text>
+    <text x="214" y="100" text-anchor="middle">3 GET users?ids=7,9,12 (one batch)</text>
+    <text x="214" y="120" text-anchor="middle">name, avatar…</text>
+    <rect x="96" y="134" width="132" height="20" rx="4" fill="#fff1d6" stroke="#c88a00"/>
+    <text x="162" y="147" text-anchor="middle" font-weight="700">4 join by user_id in code</text>
+    <text x="82" y="162" text-anchor="middle">5 posts + authors</text>
+  </g>
+</svg>
+<figcaption><b>Fig 6.</b> An application-level join (07:42 – 08:05), drawn as a sequence <span class="added">added</span>.</figcaption>
+</figure>
+</div>
+<div class="key"><span class="added">added</span> <b>Making it work in practice.</b> (1) <b>Batch</b> the lookup (one call for all ids, step 3), never one call per post (the N+1 problem). (2) Or keep a <b>local read copy</b>: the auth service publishes <code>UserCreated</code> / <code>UserUpdated</code> events and the notification service stores the name and email it needs, so sending a notification doesn't depend on auth being up. (3) Writes that span services can't use one DB transaction; use a <b>Saga</b> (a chain of local transactions with compensating steps) and the <b>transactional outbox</b> to publish events reliably. (4) A cheaper middle ground than separate DB servers: one DB server with a <b>schema per service</b> and DB users that can only touch their own schema, which already blocks the "notification deletes users" bug.</div>
+<p class="small"><span class="added">added</span> On the example choices: <b>ClickHouse</b> is a column store built for analytics (open rates, click counts), which matches the reason given. It is a weaker fit for frequently updated rows such as each notification's read/unread flag, so real systems often pair an OLTP store for the notifications themselves with ClickHouse for the analytics events.</p>
+
+<!-- ============ 5 ============ -->
+<h2><span class="num">5</span>The problem: cascading failure <span class="ts">08:55 – 10:23</span></h2>
+<p>Microservices are only useful if they <b>communicate</b> ("if these services didn't communicate, there would be no meaning to them"). So service 1 asks service 2 for data, 2 asks 3, 3 asks 4. Now, <b>by chance, service 4 is down</b>.</p>
+<figure>
+<svg viewBox="0 0 700 132" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="9">
+  <defs><marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+  <marker id="m6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+  <g text-anchor="middle" font-weight="800">
+    <rect x="20" y="22" width="120" height="44" rx="7" fill="#fdeeee" stroke="#d64545"/><text x="80" y="41">Service 1</text><text x="80" y="56" font-size="7.8" fill="#a12b2b">crashes (4th)</text>
+    <rect x="200" y="22" width="120" height="44" rx="7" fill="#fdeeee" stroke="#d64545"/><text x="260" y="41">Service 2</text><text x="260" y="56" font-size="7.8" fill="#a12b2b">crashes (3rd)</text>
+    <rect x="380" y="22" width="120" height="44" rx="7" fill="#fdeeee" stroke="#d64545"/><text x="440" y="41">Service 3</text><text x="440" y="56" font-size="7.8" fill="#a12b2b">crashes (2nd)</text>
+    <rect x="560" y="22" width="120" height="44" rx="7" fill="#d64545" stroke="#a12b2b"/><text x="620" y="41" fill="#fff">Service 4</text><text x="620" y="56" font-size="7.8" fill="#fff">DOWN ✗ (1st)</text>
+  </g>
+  <g stroke="#3b4558"><line x1="140" y1="36" x2="198" y2="36" marker-end="url(#m6)"/><line x1="320" y1="36" x2="378" y2="36" marker-end="url(#m6)"/><line x1="500" y1="36" x2="558" y2="36" marker-end="url(#m6)"/></g>
+  <g font-size="7.6" fill="#3b4558" text-anchor="middle"><text x="170" y="17">needs data</text><text x="350" y="17">needs data</text><text x="530" y="17">needs data</text></g>
+  <g stroke="#d64545" stroke-width="1.6"><line x1="558" y1="56" x2="502" y2="56" marker-end="url(#m6r)"/><line x1="378" y1="56" x2="322" y2="56" marker-end="url(#m6r)"/><line x1="198" y1="56" x2="142" y2="56" marker-end="url(#m6r)"/></g>
+  <text x="350" y="88" text-anchor="middle" font-size="8.4" font-weight="700" fill="#a12b2b">failure travels back up the call chain: "see how it cascaded"</text>
+  <rect x="120" y="98" width="460" height="28" rx="5" fill="#fff1d6" stroke="#c88a00"/>
+  <text x="350" y="110" text-anchor="middle" font-size="7.8" fill="#8a5a00"><tspan font-weight="700">How it really spreads</tspan> <tspan font-weight="700">added</tspan>: each caller waits on timeouts; its threads and connections pile up</text>
+  <text x="350" y="121" text-anchor="middle" font-size="7.8" fill="#8a5a00">waiting, retries add more load, and soon it can't serve anyone, not even requests that never touch service 4.</text>
+</svg>
+<figcaption><b>Fig 7.</b> Cascade failure effect (09:42 – 10:23): one dead service takes down everything that depends on it, directly or indirectly.</figcaption>
+</figure>
+<p>"Even though it was a microservice architecture", the services were <b>dependent on each other</b>, so one going down took its dependents down too. The isolation microservices promised is lost. "This is where the <b>circuit breaker pattern</b> comes into the picture."</p>
+
+<!-- ============ 6 ============ -->
+<h2><span class="num">6</span>Pattern 3: circuit breaker <span class="ts">10:23 – 13:48</span></h2>
+<p><b>The physics analogy (10:41):</b> a circuit has a switch. <b>Open</b> switch = <b>no current flows</b>; <b>closed</b> switch = current flows. In software the "current" is <b>requests</b>.</p>
+<div class="row top">
+<figure>
+<svg viewBox="0 0 340 128" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.5">
+  <g fill="none" stroke="#0f1e3d" stroke-width="1.5">
+    <path d="M20,40 L80,40"/><path d="M110,30 L130,40" stroke="#d64545" stroke-width="2"/><path d="M130,40 L150,40"/><circle cx="82" cy="40" r="2.5" fill="#0f1e3d"/><circle cx="128" cy="40" r="2.5" fill="#0f1e3d"/>
+    <path d="M82,40 L106,22" stroke="#d64545" stroke-width="2"/>
+    <path d="M20,40 L20,70 L150,70 L150,40"/>
+  </g>
+  <rect x="62" y="62" width="46" height="16" rx="3" fill="#fff" stroke="#0f1e3d"/><text x="85" y="74" text-anchor="middle" font-size="7.6">bulb off</text>
+  <text x="85" y="14" text-anchor="middle" font-weight="800" fill="#a12b2b">OPEN</text>
+  <text x="85" y="98" text-anchor="middle" font-size="7.8">switch open → no current</text>
+  <text x="85" y="110" text-anchor="middle" font-size="7.8" fill="#a12b2b">requests blocked</text>
+  <g fill="none" stroke="#0f1e3d" stroke-width="1.5">
+    <path d="M190,40 L320,40" /><path d="M190,40 L190,70 L320,70 L320,40"/><circle cx="252" cy="40" r="2.5" fill="#0f1e3d"/><circle cx="298" cy="40" r="2.5" fill="#0f1e3d"/>
+  </g>
+  <line x1="252" y1="40" x2="298" y2="40" stroke="#2c9a6a" stroke-width="2.4"/>
+  <rect x="232" y="62" width="46" height="16" rx="3" fill="#fff6c9" stroke="#c88a00"/><text x="255" y="74" text-anchor="middle" font-size="7.6">bulb on</text>
+  <text x="255" y="14" text-anchor="middle" font-weight="800" fill="#146b45">CLOSED</text>
+  <text x="255" y="98" text-anchor="middle" font-size="7.8">switch closed → current flows</text>
+  <text x="255" y="110" text-anchor="middle" font-size="7.8" fill="#146b45">requests pass through</text>
+</svg>
+<figcaption><b>Fig 8a.</b> Open vs closed (10:56 – 11:19). The naming is the electrical one: <b>closed = healthy</b>.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 340 128" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.5">
+  <defs><marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+  <marker id="m7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+  <rect x="6" y="30" width="74" height="40" rx="6" fill="#e2f5ec" stroke="#2c9a6a"/><text x="43" y="48" text-anchor="middle" font-weight="800">Service A</text><text x="43" y="60" text-anchor="middle" font-size="7.4">(caller)</text>
+  <rect x="124" y="22" width="92" height="56" rx="6" fill="#fff1d6" stroke="#c88a00" stroke-width="1.4"/><text x="170" y="40" text-anchor="middle" font-weight="800">Circuit breaker</text><text x="170" y="52" text-anchor="middle" font-weight="800">proxy</text><text x="170" y="66" text-anchor="middle" font-size="7.2">monitors every call</text>
+  <rect x="262" y="30" width="72" height="40" rx="6" fill="#fdeeee" stroke="#d64545"/><text x="298" y="48" text-anchor="middle" font-weight="800">Service B</text><text x="298" y="60" text-anchor="middle" font-size="7.4" fill="#a12b2b">failing</text>
+  <line x1="80" y1="42" x2="122" y2="42" stroke="#3b4558" marker-end="url(#m7)"/>
+  <line x1="216" y1="42" x2="260" y2="42" stroke="#d64545" stroke-dasharray="3 3"/>
+  <text x="238" y="37" text-anchor="middle" font-size="10" fill="#d64545" font-weight="800">✗</text>
+  <path d="M124,62 C104,74 100,74 82,62" fill="none" stroke="#d64545" stroke-width="1.3" marker-end="url(#m7r)"/>
+  <text x="104" y="92" text-anchor="middle" font-size="7.6" fill="#a12b2b" font-weight="700">open: answers at once</text>
+  <text x="104" y="103" text-anchor="middle" font-size="7.6" fill="#a12b2b">(error or fallback), B not called</text>
+  <text x="250" y="96" text-anchor="middle" font-size="7.6">"you always talk to it, and it talks</text>
+  <text x="250" y="107" text-anchor="middle" font-size="7.6">to the service on your behalf"</text>
+</svg>
+<figcaption><b>Fig 8b.</b> The breaker is a proxy layer between caller and callee (11:22 – 12:06).</figcaption>
+</figure>
+</div>
+<h3>How the proxy behaves (11:41 – 12:28)</h3>
+<ol class="num-list">
+  <li><b>Closed (default):</b> the service is active and answering, so requests are let through.</li>
+  <li><b>Open:</b> it sees requests "gradually failing" (it is <b>monitoring</b> the service), so it <b>opens</b> the circuit: no request reaches the failing service, and the proxy "returns the response from right here".</li>
+  <li><b>Half-open:</b> after the <b>set interval</b>, it closes the circuit "a little" to test, basically a <b>ping</b>: has the service come back?</li>
+  <li>If the service is back, it <b>fully closes</b> the circuit again and traffic flows. If not, it stays open.</li>
+</ol>
+<figure>
+<svg viewBox="0 0 700 164" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.6">
+  <defs><marker id="m8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+  <circle cx="110" cy="70" r="44" fill="#e2f5ec" stroke="#2c9a6a" stroke-width="1.6"/>
+  <text x="110" y="64" text-anchor="middle" font-weight="800" font-size="10" fill="#146b45">CLOSED</text>
+  <text x="110" y="78" text-anchor="middle" font-size="7.4">requests pass,</text><text x="110" y="88" text-anchor="middle" font-size="7.4">failures counted</text>
+  <circle cx="350" cy="70" r="44" fill="#fdeeee" stroke="#d64545" stroke-width="1.6"/>
+  <text x="350" y="64" text-anchor="middle" font-weight="800" font-size="10" fill="#a12b2b">OPEN</text>
+  <text x="350" y="78" text-anchor="middle" font-size="7.4">every call rejected</text><text x="350" y="88" text-anchor="middle" font-size="7.4">instantly (fail fast)</text>
+  <circle cx="590" cy="70" r="44" fill="#fff1d6" stroke="#c88a00" stroke-width="1.6"/>
+  <text x="590" y="64" text-anchor="middle" font-weight="800" font-size="10" fill="#8a5a00">HALF-OPEN</text>
+  <text x="590" y="78" text-anchor="middle" font-size="7.4">a few trial calls</text><text x="590" y="88" text-anchor="middle" font-size="7.4">allowed through</text>
+  <g fill="none" stroke="#3b4558" stroke-width="1.2">
+    <path d="M150,52 C210,30 250,30 308,52" marker-end="url(#m8)"/>
+    <path d="M390,52 C450,30 490,30 548,52" marker-end="url(#m8)"/>
+    <path d="M548,90 C480,115 420,115 392,92" marker-end="url(#m8)"/>
+    <path d="M574,111 C520,150 180,150 128,112" marker-end="url(#m8)"/>
+  </g>
+  <g text-anchor="middle" font-size="7.8">
+    <text x="229" y="24" font-weight="700">failures cross the threshold</text>
+    <text x="469" y="24" font-weight="700">wait timer (set interval) ends</text>
+    <text x="470" y="104" fill="#a12b2b" font-weight="700">trial call fails</text>
+    <text x="350" y="160" fill="#146b45" font-weight="700">trial calls succeed: service is back</text>
+  </g>
+</svg>
+<figcaption><b>Fig 9.</b> The three states named at 13:37 (closed, open, half-open) and the transitions between them.</figcaption>
+</figure>
+<p><b>Why it helps (the Microsoft article he reads, 12:40):</b> the pattern "helps handle faults that might take varying amounts of time to recover from when an application connects to a remote service or resource. A circuit breaker <b>temporarily blocks access to a faulty service</b> after it detects failures. This action <b>prevents repeated unsuccessful attempts</b> so that the system can recover efficiently." Without it, callers keep hitting the dead service "again and again", which makes its recovery harder. <span class="added">added</span> The article is the Azure Architecture Center's "Circuit Breaker pattern" page.</p>
+<div class="warn"><b>Correction</b> <span class="added">added</span> "So that the request doesn't fail; it returns the response from right here" (12:01): while open, the request <b>still fails</b>, but it fails <b>fast and cheaply</b> (an immediate error) instead of hanging until a timeout, or the proxy returns a <b>fallback</b> (cached data, a default, "try again later"). The win is that callers free their threads at once and the sick service gets breathing room. Also, the breaker usually doesn't run on a fixed "interval check" while closed: it counts results of real calls in a <b>sliding window</b> (last N calls or last N seconds) and trips when the <b>failure rate</b> (or slow-call rate) crosses a threshold.</div>
+<table>
+  <tr><th>Setting <span class="added">added</span></th><th>What it controls</th><th>Typical example</th></tr>
+  <tr><td>Failure-rate threshold</td><td>When CLOSED trips to OPEN</td><td>≥ 50% of calls failed or were too slow</td></tr>
+  <tr><td>Window + minimum calls</td><td>How many recent calls are judged; avoids tripping on 1 of 2</td><td>last 100 calls, at least 20</td></tr>
+  <tr><td>Open duration</td><td>The "set interval" before HALF-OPEN</td><td>30 s (often grows with each failure)</td></tr>
+  <tr><td>Trial calls in half-open</td><td>The "ping" that decides close vs reopen</td><td>5 calls; all must succeed</td></tr>
+  <tr><td>Fallback</td><td>What the caller gets while OPEN</td><td>cached feed, default value, 503 + Retry-After</td></tr>
+</table>
+<p class="small"><span class="added">added</span> Where it lives: a library in the caller (<b>Resilience4j</b> for Java, <b>Polly</b> for .NET, <b>opossum</b> for Node.js) or the network layer (<b>Envoy / Istio</b> outlier detection in a service mesh). Pair it with <b>timeouts</b> on every call, <b>retries with exponential backoff and jitter</b> (only while closed), and <b>bulkheads</b> (separate connection pools per dependency) so one slow dependency can't use up every thread.</p>
+
+<!-- ============ 7 ============ -->
+<h2><span class="num">7</span>Pattern 4: event sourcing <span class="ts">13:48 – 17:12</span></h2>
+<p>Context: microservices plus a <b>high-throughput system</b>, where "data is flowing very fast": a <b>banking</b> system with lots of transactions, or an <b>e-commerce</b> app with lots of orders being placed.</p>
+<div class="row top">
+<figure>
+<svg viewBox="0 0 340 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.4">
+  <text x="170" y="12" text-anchor="middle" font-weight="800" fill="#a12b2b">WITHOUT: mutate one state column</text>
+  <rect x="20" y="22" width="300" height="20" rx="3" fill="#0f1e3d"/>
+  <text x="40" y="36" fill="#fff" font-weight="700">orders</text><text x="110" y="36" fill="#fff" font-weight="700">order_id</text><text x="210" y="36" fill="#fff" font-weight="700">state</text>
+  <rect x="20" y="42" width="300" height="96" fill="#fff" stroke="#dfe4ec"/>
+  <text x="110" y="60">101</text>
+  <g font-size="8.2">
+    <text x="210" y="60" fill="#8a94a6" text-decoration="line-through">placed</text>
+    <text x="210" y="74" fill="#8a94a6" text-decoration="line-through">out for delivery</text>
+    <text x="210" y="88" fill="#8a94a6" text-decoration="line-through">shipping</text>
+    <text x="210" y="102" fill="#8a94a6" text-decoration="line-through">shipped</text>
+    <text x="210" y="118" font-weight="800">delivered</text>
+  </g>
+  <rect x="188" y="48" width="16" height="74" rx="3" fill="#fdeeee" stroke="#d64545"/>
+  <text x="196" y="132" text-anchor="middle" font-size="7" fill="#a12b2b" font-weight="700">UPDATE ×5</text>
+  <text x="40" y="76" font-size="7.6" fill="#5b6578">same row,</text><text x="40" y="87" font-size="7.6" fill="#5b6578">overwritten</text><text x="40" y="98" font-size="7.6" fill="#5b6578">each step</text>
+  <text x="170" y="158" text-anchor="middle" font-size="8" fill="#a12b2b" font-weight="700">each change = lock + overwrite</text>
+  <text x="170" y="170" text-anchor="middle" font-size="8" fill="#a12b2b">"a bottleneck at Amazon scale"</text>
+  <text x="170" y="184" text-anchor="middle" font-size="7.6" fill="#5b6578">only the latest value survives; history is gone</text>
+</svg>
+<figcaption><b>Fig 10a.</b> Mutable state (14:20 – 15:03).</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 340 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.4">
+  <defs><marker id="m9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker></defs>
+  <text x="170" y="12" text-anchor="middle" font-weight="800" fill="#146b45">WITH: append-only event log (immutable)</text>
+  <g font-size="8.2">
+    <rect x="30" y="22" width="220" height="22" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="40" y="37" font-weight="700">12:00</text><text x="80" y="37">OrderPlaced #101</text>
+    <rect x="30" y="48" width="220" height="22" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="40" y="63" font-weight="700">12:10</text><text x="80" y="63">ReadyToBeShipped</text>
+    <rect x="30" y="74" width="220" height="22" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="40" y="89" font-weight="700">12:30</text><text x="80" y="89">Shipping</text>
+    <rect x="30" y="100" width="220" height="22" rx="4" fill="#e2f5ec" stroke="#2c9a6a"/><text x="40" y="115" font-weight="700">…</text><text x="80" y="115">Shipped</text>
+    <rect x="30" y="126" width="220" height="22" rx="4" fill="#fff" stroke="#2c9a6a" stroke-width="1.6"/><text x="40" y="141" font-weight="700">…</text><text x="80" y="141" font-weight="800">Delivered (latest)</text>
+    <rect x="30" y="152" width="220" height="18" rx="4" fill="#fff" stroke="#9aa5b8" stroke-dasharray="3 2"/><text x="140" y="164" text-anchor="middle" fill="#5b6578">next event is appended here</text>
+  </g>
+  <line x1="266" y1="160" x2="266" y2="30" stroke="#146b45" stroke-width="1.3" marker-end="url(#m9)"/>
+  <text x="300" y="80" text-anchor="middle" font-size="7.6" fill="#146b45">read all,</text><text x="300" y="91" text-anchor="middle" font-size="7.6" fill="#146b45">latest =</text><text x="300" y="102" text-anchor="middle" font-size="7.6" fill="#146b45">current</text><text x="300" y="113" text-anchor="middle" font-size="7.6" fill="#146b45">status</text>
+  <text x="140" y="188" text-anchor="middle" font-size="7.8" fill="#146b45" font-weight="700">"you cannot remove it": only append, never edit</text>
+</svg>
+<figcaption><b>Fig 10b.</b> Event log (15:03 – 16:08): <b>events are the source of truth</b>.</figcaption>
+</figure>
+</div>
+<div class="def"><b class="term">Event sourcing:</b> instead of storing the <b>current state</b> and overwriting it, store an <b>immutable, append-only event stream</b> of everything that happened (timestamped). To answer "what is my order's status?", <b>read the events</b> and take where they end up. "Because you use your <b>events as the source of truth</b>, that's where the name comes from."</div>
+<div class="row top">
+<figure>
+<svg viewBox="0 0 340 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.4">
+  <defs><marker id="m10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+  <text x="170" y="12" text-anchor="middle" font-weight="800" fill="#0f1e3d">Bank: list of transactions, not one number</text>
+  <rect x="14" y="20" width="170" height="20" rx="3" fill="#0f1e3d"/><text x="24" y="34" fill="#fff" font-weight="700">#</text><text x="44" y="34" fill="#fff" font-weight="700">transaction</text><text x="174" y="34" fill="#fff" font-weight="700" text-anchor="end">amount</text>
+  <g font-size="8.2">
+    <text x="24" y="55">1</text><text x="44" y="55">salary credited</text><text x="174" y="55" text-anchor="end" fill="#146b45" font-weight="700">+ $500</text>
+    <text x="24" y="72">2</text><text x="44" y="72">rent paid</text><text x="174" y="72" text-anchor="end" fill="#a12b2b" font-weight="700">− $150</text>
+    <text x="24" y="89">3</text><text x="44" y="89">refund in</text><text x="174" y="89" text-anchor="end" fill="#146b45" font-weight="700">+ $20</text>
+    <text x="24" y="106">4</text><text x="44" y="106">card payment</text><text x="174" y="106" text-anchor="end" fill="#a12b2b" font-weight="700">− $70</text>
+  </g>
+  <rect x="14" y="40" width="170" height="74" fill="none" stroke="#dfe4ec"/>
+  <line x1="186" y1="78" x2="222" y2="78" stroke="#3b4558" marker-end="url(#m10)"/>
+  <text x="204" y="70" text-anchor="middle" font-size="7.2">replay</text>
+  <rect x="226" y="56" width="104" height="44" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+  <text x="278" y="74" text-anchor="middle" font-size="7.8">current balance</text><text x="278" y="91" text-anchor="middle" font-weight="800" font-size="11">$300</text>
+  <rect x="14" y="124" width="316" height="40" rx="5" fill="#f1ebfb" stroke="#c9b5ee"/>
+  <text x="172" y="139" text-anchor="middle" font-size="7.8" fill="#6a3fb5"><tspan font-weight="800">added</tspan> Snapshot: save "balance = $300 after #4" every N events,</text>
+  <text x="172" y="152" text-anchor="middle" font-size="7.8" fill="#6a3fb5">then replay only the newer events instead of the whole history.</text>
+</svg>
+<figcaption><b>Fig 11.</b> The banking example (16:19 – 16:54): banks keep plus/minus transactions and "run through these logs" to get your balance.</figcaption>
+</figure>
+<div>
+<p><b>The video's claims:</b> event sourcing is used a lot in <b>high-throughput systems</b> because "you don't need to acquire any locks", it is "much simpler", and "gives much more consistency".</p>
+<div class="warn"><b>Correction</b> <span class="added">added</span> Appends still need <b>concurrency control</b>: if two withdrawals for the same account run at once, both may see $300 and both succeed. Event stores use <b>optimistic concurrency</b> per stream ("append only if the stream is still at version 4"), so there are no long row locks, but there <i>are</i> conflict checks. And reads built from events are usually <b>eventually consistent</b> (section 8), so "more consistency" is not the gain.</div>
+<p class="small"><span class="added">added</span> The real gains: a <b>full audit trail</b> (nothing is lost), <b>replay</b> to rebuild state or debug "how did we get here?", answers about the past ("balance on 1 March"), and new read views built later from old events. Costs: replays get slow (use <b>snapshots</b>), event formats must evolve carefully (versioning), and deleting personal data (GDPR) is harder in an immutable log. Real banks keep the transaction ledger as the record, plus a stored running balance for fast reads.</p>
+</div>
+</div>
+
+<!-- ============ 8 ============ -->
+<h2><span class="num">8</span>Pattern 5: CQRS (Command Query Responsibility Segregation) <span class="ts">17:12 – 18:56</span></h2>
+<p>"Since you already have these event streams in place", you can optimize further. At Amazon scale one database can't take every write <i>and</i> every read ("someone is always placing an order, someone is always reading"), so <b>one database becomes a bottleneck</b>.</p>
+<div class="def"><b class="term">CQRS:</b> keep a <b>separate side for commands</b> (mutations: create, update, delete) and a <b>separate side for queries</b> (reads). Writes go to the command side and become <b>events</b>; those events are read, <b>denormalized</b>, and used to update a <b>read database</b> that serves queries directly "because the data is readily available".</div>
+<figure>
+<svg viewBox="0 0 700 176" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif" font-size="8.8">
+  <defs><marker id="m11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+  <marker id="m11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1c4fb0"/></marker>
+  <marker id="m11o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c88a00"/></marker></defs>
+  <rect x="200" y="4" width="290" height="80" rx="8" fill="#fff8e6" stroke="#f0a500" stroke-dasharray="4 3"/>
+  <text x="345" y="17" text-anchor="middle" font-weight="800" fill="#8a5a00" font-size="8">COMMAND (WRITE) SIDE</text>
+  <rect x="200" y="96" width="290" height="76" rx="8" fill="#eef4ff" stroke="#2f6fdf" stroke-dasharray="4 3"/>
+  <text x="345" y="167" text-anchor="middle" font-weight="800" fill="#1c4fb0" font-size="8">QUERY (READ) SIDE</text>
+  <rect x="10" y="26" width="100" height="40" rx="6" fill="#fff" stroke="#3b4558"/><text x="60" y="43" text-anchor="middle" font-weight="800">User</text><text x="60" y="56" text-anchor="middle" font-size="7.6">place order / update</text>
+  <rect x="10" y="112" width="100" height="40" rx="6" fill="#fff" stroke="#3b4558"/><text x="60" y="129" text-anchor="middle" font-weight="800">User</text><text x="60" y="142" text-anchor="middle" font-size="7.6">view orders / product</text>
+  <rect x="212" y="26" width="110" height="44" rx="6" fill="#fff" stroke="#c88a00"/><text x="267" y="44" text-anchor="middle" font-weight="800">Command handler</text><text x="267" y="58" text-anchor="middle" font-size="7.4">validate, decide</text>
+  <rect x="364" y="26" width="114" height="44" rx="6" fill="#fff" stroke="#c88a00"/><text x="421" y="44" text-anchor="middle" font-weight="800">Event store</text><text x="421" y="58" text-anchor="middle" font-size="7.4">every command → an event</text>
+  <rect x="540" y="58" width="150" height="56" rx="6" fill="#fff1d6" stroke="#c88a00"/><text x="615" y="78" text-anchor="middle" font-weight="800">Projector</text><text x="615" y="92" text-anchor="middle" font-size="7.6">reads events, denormalizes,</text><text x="615" y="103" text-anchor="middle" font-size="7.6">updates the read DB</text>
+  <rect x="364" y="108" width="114" height="44" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="421" y="126" text-anchor="middle" font-weight="800">Read DB</text><text x="421" y="140" text-anchor="middle" font-size="7.4">ready-made views</text>
+  <rect x="212" y="108" width="110" height="44" rx="6" fill="#fff" stroke="#2f6fdf"/><text x="267" y="126" text-anchor="middle" font-weight="800">Query handler</text><text x="267" y="140" text-anchor="middle" font-size="7.4">no joins, just fetch</text>
+  <g stroke="#3b4558"><line x1="110" y1="46" x2="210" y2="46" marker-end="url(#m11)"/><line x1="322" y1="48" x2="362" y2="48" marker-end="url(#m11)"/></g>
+  <path d="M478,48 C520,48 540,58 560,60" fill="none" stroke="#c88a00" stroke-width="1.3" stroke-dasharray="4 2" marker-end="url(#m11o)"/>
+  <path d="M560,112 C530,128 500,130 480,130" fill="none" stroke="#c88a00" stroke-width="1.3" stroke-dasharray="4 2" marker-end="url(#m11o)"/>
+  <text x="615" y="132" text-anchor="middle" font-size="7.6" fill="#8a5a00" font-weight="700">async: a short lag</text>
+  <text x="615" y="143" text-anchor="middle" font-size="7.6" fill="#8a5a00">= eventual consistency</text>
+  <g stroke="#1c4fb0"><line x1="210" y1="132" x2="112" y2="132" marker-end="url(#m11b)"/><line x1="362" y1="130" x2="324" y2="130" marker-end="url(#m11b)"/></g>
+</svg>
+<figcaption><b>Fig 12.</b> CQRS on top of event sourcing (17:43 – 18:30): writes become events, a projector builds read-optimized views, queries hit only the read side.</figcaption>
+</figure>
+<div class="row top">
+<div class="key"><b>The catch (18:30):</b> "the only problem with this architecture is that it works on <b>eventual consistency</b>". The read side updates a moment after the write. "If eventual consistency is OK in your system, you can use the CQRS pattern." For depth he points to his dedicated CQRS video (video 4 in this playlist).</div>
+<div class="warn"><b>Nuance</b> <span class="added">added</span> CQRS <b>doesn't require</b> event sourcing (19:37 presents them as a pair): you can split read and write models over one database, or sync a read replica / search index with change data capture. And a command is a <b>request</b> that can be rejected; only accepted commands become events (facts). To hide the lag from the user who just wrote, return the new state in the command's response or read <b>their own</b> data from the write side for a few seconds.</div>
+</div>
+
+<!-- ============ 9 ============ -->
+<h2><span class="num">9</span>Recap: the patterns side by side <span class="ts">18:56 – 20:23</span></h2>
+<p>His overview (19:05): microservices vs monolith → once in microservices, <b>database per service</b> or not, and if yes, <b>joins move to the application</b> → <b>circuit breaker</b>, because of cascading effects → <b>event sourcing</b>, what it is and what it solves → with event sourcing, <b>CQRS</b>. "There are many more patterns", and a dedicated circuit-breaker video with the full implementation was in progress.</p>
+<table>
+  <tr><th>Pattern</th><th>Problem it solves</th><th>What it costs</th><th>Use it when</th></tr>
+  <tr><td>Microservices</td><td>Monolith scales as one; one bug takes all down</td><td>Many servers, network calls, harder ops</td><td>Large app, many teams, parts with very different load</td></tr>
+  <tr><td>Monolith</td><td>Complexity of a distributed system</td><td>Coarse scaling, no fault isolation</td><td>Small team, early product <span class="added">added</span></td></tr>
+  <tr><td>Database per service</td><td>Shared DB = no true isolation, bottleneck, coupling</td><td>More cost; application-level joins; no cross-service transactions</td><td>You are already in microservices and need independent scaling</td></tr>
+  <tr><td>Circuit breaker</td><td>Cascading failure when a dependency dies</td><td>Tuning thresholds; callers must handle "open" (fallback)</td><td>Any synchronous call to another service or remote resource</td></tr>
+  <tr><td>Event sourcing</td><td>Mutating one row under heavy writes; lost history</td><td>Replays, snapshots, event versioning, harder deletes</td><td>High-throughput, audit-heavy domains: banking, orders</td></tr>
+  <tr><td>CQRS</td><td>One DB serving both heavy writes and heavy reads</td><td>Eventual consistency; two models to keep in sync</td><td>Read and write load differ a lot and a short lag is OK</td></tr>
+</table>
+
+<!-- ============ 10 ============ -->
+<h2><span class="num">10</span>Related patterns to learn next <span class="added">added</span></h2>
+<p class="small">Not in the video. The patterns that come up right after these five in interviews and real microservice systems; several have their own chapters in these notes.</p>
+<table>
+  <tr><th>Pattern</th><th>One-line idea</th><th>Connects to</th></tr>
+  <tr><td>API gateway</td><td>One entry point that routes, authenticates and rate-limits calls to many services</td><td>Microservices; API gateway and rate-limiting chapters</td></tr>
+  <tr><td>Saga</td><td>A multi-service transaction as a chain of local steps, each with a compensating undo</td><td>Database per service (no shared transactions)</td></tr>
+  <tr><td>Transactional outbox</td><td>Write the event to an outbox table in the same DB transaction, then publish it</td><td>Event sourcing, CQRS, sagas (no lost events)</td></tr>
+  <tr><td>Retry + backoff, timeout</td><td>Retry transient errors with growing, jittered waits; never wait forever</td><td>Circuit breaker (retries only while closed)</td></tr>
+  <tr><td>Bulkhead</td><td>Separate thread/connection pools per dependency so one can't drain all</td><td>Cascading failure</td></tr>
+  <tr><td>Strangler fig</td><td>Move a monolith to services one route at a time behind a proxy</td><td>Monolith → microservices</td></tr>
+  <tr><td>Message queue / pub-sub</td><td>Async communication so services don't wait on each other</td><td>"How will services talk?"; Queues chapter</td></tr>
+</table>
+
+<!-- ============ 11 ============ -->
+<h2><span class="num">11</span>Quick revision: points to remember</h2>
+<ol class="num-list blue twocol">
+  <li>First decision: <b>monolith</b> (one big server, whole code base) or <b>microservices</b> (one independent service per job, own stack/cloud).</li>
+  <li>Microservices: code, deploy, <b>scale independently</b>; a crashed service doesn't take others down. Cost: <b>many servers</b>, <b>inter-service communication</b>.</li>
+  <li>Monolith: easy to manage, scales only <b>as a whole</b>; one bug (e.g. notifications) can <b>take the whole instance down</b>.</li>
+  <li><b>Shared DB</b> across services = code split but data coupled: not true isolation, DB becomes the <b>bottleneck</b>, any service can delete others' data.</li>
+  <li><b>Database per service</b>: each service owns its DB and picks the best type (MongoDB, ClickHouse, Postgres in the example).</li>
+  <li>Its trade-offs: <b>higher cost</b>, <b>application-level joins</b> (ask the owning service, then join in code). <span class="added">added</span> Batch lookups, local read copies via events, sagas for multi-service writes.</li>
+  <li><b>Cascading failure</b>: one service down → its callers fail → their callers fail.</li>
+  <li><b>Circuit breaker</b> = proxy between caller and callee that monitors calls. <b>Closed</b> = requests flow; <b>open</b> = blocked, answered at once; <b>half-open</b> = a few test calls.</li>
+  <li>It stops <b>repeated unsuccessful attempts</b> so the failing service can recover, and callers <b>fail fast</b> (or use a fallback) instead of hanging.</li>
+  <li><b>Event sourcing</b>: store an <b>immutable, append-only</b> log of events; current state = replay/latest. Events are the <b>source of truth</b> (bank ledger, order history).</li>
+  <li><span class="added">added</span> Still needs optimistic concurrency per stream; use <b>snapshots</b> for long streams.</li>
+  <li><b>CQRS</b>: separate <b>command</b> (create/update/delete) and <b>query</b> (read) sides; events are projected into a <b>denormalized read DB</b>.</li>
+  <li>CQRS's cost: <b>eventual consistency</b>; use it only if that's acceptable. <span class="added">added</span> It doesn't require event sourcing.</li>
+</ol>
+
+</body>
+</html>
