@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Database Fundamentals: Disk, Pages &amp; Indexing (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Database Fundamentals · Disk, Pages, Indexing · Distributed Databases notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 2 · Lecture notes</div>
+  <h1>Database Fundamentals: Disk, Pages &amp; Indexing</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length 8:30</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> The four questions</div>
+    <div><b>00:22</b> Where is data stored?</div>
+    <div><b>02:08</b> How is data stored?</div>
+    <div><b>05:17</b> Why is retrieval slow?</div>
+    <div><b>07:31</b> Why index?</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> databases keep data on <b>disk</b> (SSD/HDD), not RAM, because RAM is <b>expensive</b> and <b>volatile</b>; on disk a table is split into fixed-size <b>pages</b> (e.g. 4 KB holding 20 rows of 200 bytes), so a query without help must read <b>every page</b> (a <b>full table scan</b>, about 50 µs per page), and an <b>index</b> fixes this by pointing straight to the page that holds the row.</div>
+
+<!-- ============ 1. THE FOUR QUESTIONS ============ -->
+<h2><span class="num">1</span>The four questions this video answers <span class="ts">00:00 – 00:22</span></h2>
+<div class="row">
+  <div class="card">
+    <ol class="num-list blue">
+      <li><b>Where</b> does the database store the data? <i>(disk, section 2)</i></li>
+      <li><b>How</b> is the data stored? <i>(rows packed into pages, section 3)</i></li>
+      <li><b>Why</b> is data retrieval slow? <i>(full table scan, section 4)</i></li>
+      <li><b>How</b> can we make it faster? <i>(index, section 5)</i></li>
+    </ol>
+  </div>
+  <div class="key" style="margin:0;">
+    <b>Why this matters <span class="added">added</span>:</b> this is video 2 of a course on <b>distributed databases</b>. Sharding, replication, MVCC and write-ahead logs later in the course all build on two ideas from here: <b>the disk is the source of truth</b> and <b>the page is the unit of I/O</b>.
+  </div>
+</div>
+
+<!-- ============ 2. WHERE ============ -->
+<h2><span class="num">2</span>Where is the data stored? Memory vs disk <span class="ts">00:22 – 02:08</span></h2>
+<p>The video starts from a latency animation: a <b>round trip from the CPU to memory (RAM)</b> takes about <b>100 nanoseconds</b>, while a round trip from the <b>CPU to an SSD</b> takes about <b>50,000 nanoseconds</b> (= 50 µs). So reading from memory is roughly <b>500× faster</b> than reading from an SSD.</p>
+<figure>
+  <svg viewBox="0 0 720 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    </defs>
+    <!-- CPU -->
+    <rect x="10" y="44" width="70" height="56" rx="7" fill="#0f1e3d"/>
+    <text x="45" y="77" font-size="13" text-anchor="middle" font-weight="800" fill="#ffcf6b">CPU</text>
+    <!-- RAM row -->
+    <line x1="82" y1="56" x2="128" y2="40" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b1)"/>
+    <rect x="132" y="22" width="78" height="32" rx="6" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="171" y="42" font-size="10.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">RAM</text>
+    <rect x="226" y="30" width="5" height="16" rx="1" fill="#2f6fdf"/>
+    <text x="238" y="42" font-size="10" font-weight="700" fill="#1c4fb0">≈ 100 ns</text>
+    <!-- SSD row -->
+    <line x1="82" y1="88" x2="128" y2="104" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b1)"/>
+    <rect x="132" y="90" width="78" height="32" rx="6" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+    <text x="171" y="110" font-size="10.5" text-anchor="middle" font-weight="700" fill="#8a5a00">SSD</text>
+    <rect x="226" y="98" width="470" height="16" rx="2" fill="#f0a500"/>
+    <text x="461" y="110" font-size="10" text-anchor="middle" font-weight="700" fill="#3a2600">≈ 50,000 ns  =  50 µs</text>
+    <text x="226" y="137" font-size="8.6" fill="#5b6578">bar length to scale: the RAM bar is 1/500 of the SSD bar (≈ 0.9 px vs 470 px; drawn 5 px so it is visible)</text>
+    <rect x="470" y="18" width="226" height="40" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+    <text x="583" y="35" font-size="11" text-anchor="middle" font-weight="800" fill="#0f1e3d">50,000 ÷ 100 = 500×</text>
+    <text x="583" y="50" font-size="8.6" text-anchor="middle" fill="#3b4558">RAM is ~500 times faster to read from</text>
+  </svg>
+  <figcaption><b>Fig 1.</b> Round-trip latency from the CPU: memory ≈ 100 ns, SSD ≈ 50 µs.</figcaption>
+</figure>
+<p>So why not keep everything in memory? Because memory has <b>two major drawbacks</b>:</p>
+<div class="row">
+  <div class="card">
+    <span class="tag t-fwd">Drawback 1 · Expensive (and small)</span>
+    <p>Buy <b>64 GB of RAM</b> and, separately, a <b>1 TB hard disk</b>: the RAM costs <b>more</b>, and you also get <b>less</b> storage (64 GB vs 1 TB). You <b>pay more and get less</b>.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-rev" style="background:#fdeeee;color:#a12b2b;">Drawback 2 · Volatile</span>
+    <p>Memory is <b>volatile storage</b>: whatever is in RAM is <b>lost when the computer shuts down</b>. A database cannot afford to lose data.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-rev">So the database uses disk</span>
+    <p>Databases <b>store data on disk for durability</b>: either an <b>SSD</b> (solid state drive) or an <b>HDD</b> (hard disk drive).</p>
+  </div>
+</div>
+<table>
+  <tr><th>Property</th><th>Memory (RAM)</th><th>Disk (SSD / HDD)</th></tr>
+  <tr><td>Read latency</td><td>≈ <b>100 ns</b> (fast)</td><td>SSD ≈ <b>50 µs</b>, 500× slower <span class="added">added</span> an HDD random read is slower again, in the milliseconds</td></tr>
+  <tr><td>Cost per GB</td><td><b>High</b> (64 GB RAM costs more than a 1 TB disk)</td><td><b>Low</b></td></tr>
+  <tr><td>Capacity you get</td><td>Small (e.g. 64 GB)</td><td>Large (e.g. 1 TB)</td></tr>
+  <tr><td>Survives power off?</td><td><b>No</b> (volatile)</td><td><b>Yes</b> (durable)</td></tr>
+  <tr><td>Role in a database</td><td><span class="added">added</span> a <b>cache</b> of hot pages (buffer pool) and the place where a query works on rows</td><td>The <b>permanent home</b> of the data</td></tr>
+</table>
+<div class="warn"><b>Nuance <span class="added">added</span>:</b> the video says databases "avoid storing data in memory". More precisely, the <b>durable copy</b> lives on disk, but real databases still keep frequently used pages in RAM (PostgreSQL's <i>shared buffers</i>, MySQL InnoDB's <i>buffer pool</i>) so repeat reads skip the disk. Pure in-memory stores (e.g. Redis) exist, but they add snapshots or logs on disk to survive restarts.</div>
+
+<!-- ============ 3. HOW ============ -->
+<h2><span class="num">3</span>How is the data stored? Rows packed into pages <span class="ts">02:08 – 05:17</span></h2>
+<h3>Step 1 · Size of one row and of the whole table</h3>
+<p>Take a <code>users</code> table with four columns, <code>id</code>, <code>name</code>, <code>status</code>, <code>age</code>, and <b>1,000 users</b>. To find the table's size, first find the size of each field: <code>id</code> and <code>age</code> are <b>integers = 4 bytes each</b>; assume <code>name</code> takes <b>38 bytes</b> and <code>status</code> <b>150 bytes</b>. One row ≈ <b>200 bytes</b>, so the table = 200 B × 1,000 = <b>200 KB = 0.2 MB</b>.</p>
+<figure>
+  <svg viewBox="0 0 720 128" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <text x="10" y="16" font-size="10.5" font-weight="700" fill="#0f1e3d">ONE ROW of users (bar width ∝ bytes)</text>
+    <!-- 196 bytes across 588 px => 3 px per byte -->
+    <rect x="10" y="26" width="12" height="34" fill="#2f6fdf"/>
+    <rect x="22" y="26" width="114" height="34" fill="#7fa8ef"/>
+    <rect x="136" y="26" width="450" height="34" fill="#ffd772"/>
+    <rect x="586" y="26" width="12" height="34" fill="#2f6fdf"/>
+    <rect x="10" y="26" width="588" height="34" fill="none" stroke="#0f1e3d" stroke-width="1.2"/>
+    <text x="16" y="76" font-size="9" text-anchor="middle" font-weight="700">id</text>
+    <text x="16" y="88" font-size="8.3" text-anchor="middle">4 B</text>
+    <text x="79" y="47" font-size="10" text-anchor="middle" font-weight="700" fill="#fff">name · 38 B</text>
+    <text x="361" y="47" font-size="10" text-anchor="middle" font-weight="700" fill="#5a3b00">status · 150 B</text>
+    <text x="592" y="76" font-size="9" text-anchor="middle" font-weight="700">age</text>
+    <text x="592" y="88" font-size="8.3" text-anchor="middle">4 B</text>
+    <text x="612" y="40" font-size="10" font-weight="800" fill="#0f1e3d">= 196 B</text>
+    <text x="612" y="54" font-size="9" fill="#8a5a00" font-weight="700">≈ 200 B</text>
+    <!-- table -->
+    <rect x="120" y="98" width="480" height="24" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+    <text x="360" y="114" font-size="10" text-anchor="middle" font-weight="700" fill="#1c4fb0">Whole table: 200 B × 1,000 rows = 200,000 B = 200 KB = 0.2 MB</text>
+  </svg>
+  <figcaption><b>Fig 2.</b> Row size from field sizes. The video rounds the row to 200 bytes (see the correction below).</figcaption>
+</figure>
+<div class="warn"><b>Correction <span class="added">added</span>:</b> 4 + 38 + 150 + 4 = <b>196 bytes</b>, not 200. The video calls it "the addition of all these numbers"; treat 200 B as a <b>rounded</b> figure chosen to make the later maths easy. None of the conclusions change.</div>
+
+<h3>Step 2 · The disk is divided into pages</h3>
+<p>On disk the table lives in <b>pages</b>, labelled in the video's diagram like <code>A1</code>, <code>A2</code>, <code>A3</code>, <code>B5</code>, <code>C7</code>. (Some people call them <b>blocks</b>; the course calls them pages.) Each page has a <b>maximum size</b>, say <b>4 KB</b>, so a 0.2 MB table <b>cannot fit in one page</b>; it must be <b>broken into parts</b>.</p>
+<p><b>The maths:</b> if 1 row = 200 bytes, how many rows fit in 4,000 bytes? <b>4,000 ÷ 200 = 20 rows per page</b>. Take the first 20 rows → put them in a page (any page, say <code>A1</code>); next 20 rows → <code>A2</code>; next 20 → <code>A3</code>; and so on. <b>Point to note: one page holds multiple rows</b> (here, 20).</p>
+<figure>
+  <svg viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    </defs>
+    <!-- table -->
+    <text x="80" y="14" font-size="10.5" text-anchor="middle" font-weight="700" fill="#0f1e3d">users table (1,000 rows)</text>
+    <rect x="10" y="22" width="140" height="170" rx="5" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+    <rect x="10" y="22" width="140" height="18" rx="5" fill="#0f1e3d"/>
+    <text x="80" y="35" font-size="8.5" text-anchor="middle" fill="#fff" font-weight="700">id · name · status · age</text>
+    <rect x="14" y="44" width="132" height="34" fill="#e3edff"/><text x="80" y="65" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">rows 1–20</text>
+    <rect x="14" y="80" width="132" height="34" fill="#e2f5ec"/><text x="80" y="101" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">rows 21–40</text>
+    <rect x="14" y="116" width="132" height="34" fill="#fff1cc"/><text x="80" y="137" font-size="9" text-anchor="middle" font-weight="700" fill="#8a5a00">rows 41–60</text>
+    <text x="80" y="166" font-size="9" text-anchor="middle" fill="#5b6578">⋮</text>
+    <text x="80" y="184" font-size="8.5" text-anchor="middle" fill="#5b6578">… rows 981–1000</text>
+    <!-- arrows -->
+    <line x1="150" y1="61" x2="300" y2="61" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b2)"/>
+    <line x1="150" y1="97" x2="380" y2="61" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b2)"/>
+    <line x1="150" y1="133" x2="458" y2="61" stroke="#3b4558" stroke-width="1.3" marker-end="url(#b2)"/>
+    <text x="220" y="54" font-size="8.5" fill="#3b4558">20 rows each</text>
+    <!-- disk -->
+    <rect x="290" y="22" width="420" height="170" rx="8" fill="#f6f8fb" stroke="#8a94a6" stroke-dasharray="4 3"/>
+    <text x="700" y="186" font-size="9" text-anchor="end" fill="#5b6578" font-weight="700">DISK (SSD / HDD)</text>
+    <!-- pages grid: cols x=300,380,460,540,620 ; rows y=36,100 -->
+    <g font-size="10" font-weight="700" text-anchor="middle">
+      <rect x="302" y="64" width="70" height="44" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="337" y="83" fill="#1c4fb0">A1</text><text x="337" y="98" font-size="7.8" font-weight="400" fill="#1c4fb0">rows 1–20</text>
+      <rect x="382" y="64" width="70" height="44" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="417" y="83" fill="#146b45">A2</text><text x="417" y="98" font-size="7.8" font-weight="400" fill="#146b45">rows 21–40</text>
+      <rect x="462" y="64" width="70" height="44" rx="4" fill="#fff1cc" stroke="#c88a00"/><text x="497" y="83" fill="#8a5a00">A3</text><text x="497" y="98" font-size="7.8" font-weight="400" fill="#8a5a00">rows 41–60</text>
+      <rect x="542" y="64" width="70" height="44" rx="4" fill="#fff" stroke="#8a94a6"/><text x="577" y="83" fill="#3b4558">B5</text><text x="577" y="98" font-size="7.8" font-weight="400" fill="#3b4558">rows 61–80</text>
+      <rect x="622" y="64" width="70" height="44" rx="4" fill="#fff" stroke="#8a94a6"/><text x="657" y="83" fill="#3b4558">C7</text><text x="657" y="98" font-size="7.8" font-weight="400" fill="#3b4558">…</text>
+      <rect x="302" y="118" width="70" height="44" rx="4" fill="#fff" stroke="#c7cdd8" stroke-dasharray="3 2"/><text x="337" y="144" fill="#8a94a6" font-weight="400" font-size="8.5">free page</text>
+      <rect x="382" y="118" width="70" height="44" rx="4" fill="#fff" stroke="#c7cdd8" stroke-dasharray="3 2"/><text x="417" y="144" fill="#8a94a6" font-weight="400" font-size="8.5">free page</text>
+      <rect x="462" y="118" width="230" height="44" rx="4" fill="#fff8e6" stroke="#f0a500"/>
+    </g>
+    <text x="577" y="136" font-size="9" text-anchor="middle" font-weight="700" fill="#6b4500">each page ≤ 4 KB → 4,000 ÷ 200 = 20 rows</text>
+    <text x="577" y="150" font-size="9" text-anchor="middle" fill="#6b4500">1,000 rows ÷ 20 = 50 pages for this table</text>
+    <text x="500" y="40" font-size="9" text-anchor="middle" fill="#3b4558">pages are fixed-size slots; "it can be any page"</text>
+  </svg>
+  <figcaption><b>Fig 3.</b> The table is cut into chunks of 20 rows and each chunk is written to one page (A1, A2, A3, B5, C7…). The "50 pages" total is my arithmetic from the video's numbers.</figcaption>
+</figure>
+<div class="key"><b>Real page sizes <span class="added">added</span>:</b> 4 KB is "let's say". 4 KB is really 4,096 bytes, and every page also carries a small <b>header</b> and slot pointers, so slightly fewer rows fit. Common defaults: <b>PostgreSQL 8 KB</b>, <b>MySQL InnoDB 16 KB</b>, SQLite 4 KB. The database always reads and writes <b>whole pages</b>, never a single row.</div>
+
+<!-- ============ 4. WHY SLOW ============ -->
+<h2><span class="num">4</span>Why is data retrieval slow? The full table scan <span class="ts">05:17 – 07:31</span></h2>
+<p>Query: <code>SELECT * FROM users WHERE name = 'Bob';</code> (select all columns of the users whose name is Bob). Remember: each page holds <b>20 rows</b>. Without any help the database does this:</p>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <ol class="num-list">
+      <li>Take <b>one page at a time</b> from the disk.</li>
+      <li>Go through its <b>20 rows</b> and check <code>name = 'Bob'</code>.</li>
+      <li><b>No Bob?</b> Put the page back and take the next page.</li>
+      <li><b>Found Bob?</b> ("lucky enough") Keep that row aside in <b>RAM</b> (the result), then move on.</li>
+      <li><b>Don't stop</b> at the first match: repeat for every page until the last one.</li>
+    </ol>
+    <p>Because it goes through <b>all the pages</b> where the table is stored in chunks, this is called a <b>full table scan</b>.</p>
+  </div>
+  <figure style="margin:0;">
+    <svg viewBox="0 0 430 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="b3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="b3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <!-- disk pages column -->
+      <rect x="6" y="8" width="112" height="196" rx="7" fill="#f6f8fb" stroke="#8a94a6" stroke-dasharray="4 3"/>
+      <text x="62" y="22" font-size="9" text-anchor="middle" font-weight="700" fill="#5b6578">DISK</text>
+      <rect x="18" y="30" width="88" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="62" y="46" font-size="9" text-anchor="middle">A1 · no Bob</text>
+      <rect x="18" y="60" width="88" height="24" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.5"/><text x="62" y="76" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">A2 · Bob ✓</text>
+      <rect x="18" y="90" width="88" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="62" y="106" font-size="9" text-anchor="middle">A3 · no Bob</text>
+      <rect x="18" y="120" width="88" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="62" y="136" font-size="9" text-anchor="middle">B5 · …</text>
+      <text x="62" y="160" font-size="10" text-anchor="middle" fill="#5b6578">⋮</text>
+      <rect x="18" y="170" width="88" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="62" y="186" font-size="9" text-anchor="middle">last page</text>
+      <!-- CPU/RAM -->
+      <rect x="190" y="30" width="130" height="80" rx="7" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.3"/>
+      <text x="255" y="47" font-size="10" text-anchor="middle" font-weight="800" fill="#1c4fb0">RAM / CPU</text>
+      <text x="255" y="64" font-size="8.6" text-anchor="middle">scan 20 rows:</text>
+      <text x="255" y="77" font-size="8.6" text-anchor="middle"><tspan font-family="DejaVu Sans Mono, monospace">name = 'Bob'?</tspan></text>
+      <text x="255" y="98" font-size="8.3" text-anchor="middle" fill="#5b6578">one page at a time</text>
+      <line x1="106" y1="42" x2="188" y2="56" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b3)"/>
+      <text x="146" y="42" font-size="8" text-anchor="middle" fill="#3b4558">① load</text>
+      <path d="M188 84 C 160 96, 140 100, 108 102" fill="none" stroke="#8a94a6" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#b3)"/>
+      <text x="150" y="116" font-size="8" text-anchor="middle" fill="#5b6578">② no match → next</text>
+      <!-- result -->
+      <rect x="190" y="140" width="130" height="44" rx="7" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="255" y="158" font-size="9.5" text-anchor="middle" font-weight="800" fill="#146b45">Result set (RAM)</text>
+      <text x="255" y="173" font-size="8.5" text-anchor="middle" fill="#146b45">Bob's row kept aside</text>
+      <line x1="255" y1="110" x2="255" y2="138" stroke="#1f8a57" stroke-width="1.4" marker-end="url(#b3g)"/>
+      <text x="262" y="128" font-size="8" fill="#1f8a57">③ match</text>
+      <!-- loop note -->
+      <rect x="334" y="30" width="90" height="154" rx="6" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="379" y="50" font-size="9" text-anchor="middle" font-weight="800" fill="#8a5a00">④ repeat</text>
+      <text x="379" y="66" font-size="8.3" text-anchor="middle" fill="#6b4500">for EVERY page,</text>
+      <text x="379" y="79" font-size="8.3" text-anchor="middle" fill="#6b4500">even after a</text>
+      <text x="379" y="92" font-size="8.3" text-anchor="middle" fill="#6b4500">match</text>
+      <line x1="346" y1="104" x2="412" y2="104" stroke="#f0d18a"/>
+      <text x="379" y="122" font-size="8.3" text-anchor="middle" fill="#6b4500">pages read =</text>
+      <text x="379" y="137" font-size="10" text-anchor="middle" font-weight="800" fill="#8a5a00">all of them</text>
+      <text x="379" y="156" font-size="8.3" text-anchor="middle" fill="#6b4500">→ full table</text>
+      <text x="379" y="169" font-size="8.3" text-anchor="middle" fill="#6b4500">scan</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Full table scan: every page is loaded and all its rows checked.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Why not stop at the first Bob? <span class="added">added</span></b> <code>name</code> is not unique, so there may be <b>more Bobs</b> on later pages; the query asked for <i>all</i> of them. A scan can stop early only when the query allows it, e.g. <code>LIMIT 1</code>, or when it searches a unique column.</div>
+
+<h3>Cost of a full table scan</h3>
+<figure>
+  <svg viewBox="0 0 720 104" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <text x="10" y="16" font-size="10.5" font-weight="700" fill="#0f1e3d">One page from SSD ≈ 50 µs → 100 pages:</text>
+    <!-- 100 blocks? draw 20 groups of 5 pages, each group 30px wide -->
+    <g>
+      <rect x="10" y="26" width="600" height="26" rx="3" fill="#fff8e6" stroke="#c88a00"/>
+    </g>
+    <g stroke="#e0b34a" stroke-width="0.8">
+      <line x1="40" y1="26" x2="40" y2="52"/><line x1="70" y1="26" x2="70" y2="52"/><line x1="100" y1="26" x2="100" y2="52"/><line x1="130" y1="26" x2="130" y2="52"/><line x1="160" y1="26" x2="160" y2="52"/><line x1="190" y1="26" x2="190" y2="52"/><line x1="220" y1="26" x2="220" y2="52"/><line x1="250" y1="26" x2="250" y2="52"/><line x1="280" y1="26" x2="280" y2="52"/><line x1="310" y1="26" x2="310" y2="52"/><line x1="340" y1="26" x2="340" y2="52"/><line x1="370" y1="26" x2="370" y2="52"/><line x1="400" y1="26" x2="400" y2="52"/><line x1="430" y1="26" x2="430" y2="52"/><line x1="460" y1="26" x2="460" y2="52"/><line x1="490" y1="26" x2="490" y2="52"/><line x1="520" y1="26" x2="520" y2="52"/><line x1="550" y1="26" x2="550" y2="52"/><line x1="580" y1="26" x2="580" y2="52"/>
+    </g>
+    <rect x="10" y="26" width="6" height="26" fill="#f0a500"/>
+    <text x="13" y="66" font-size="8" fill="#8a5a00">1 page = 50 µs</text>
+    <text x="310" y="43" font-size="10" text-anchor="middle" font-weight="700" fill="#5a3b00">100 pages × 50 µs = 5,000 µs</text>
+    <rect x="622" y="22" width="92" height="34" rx="6" fill="#d64545"/>
+    <text x="668" y="44" font-size="13" text-anchor="middle" font-weight="800" fill="#fff">= 5 ms</text>
+    <text x="10" y="86" font-size="8.8" fill="#3b4558">… just to find one specific row. Grows linearly with table size: 10× more pages → 10× more time.</text>
+    <text x="10" y="99" font-size="8.3" fill="#6a3fb5">(added) our 1,000-row table is 50 pages → ≈ 2.5 ms; a 1-million-row table at 20 rows/page = 50,000 pages → ≈ 2.5 s</text>
+  </svg>
+  <figcaption><b>Fig 5.</b> The video's maths: a full scan of 100 pages ≈ 5 ms, "quite bad" for finding one row.</figcaption>
+</figure>
+<p>A full table scan is <b>very slow</b> because each page is a CPU-to-SSD round trip of about <b>50 µs</b>. Retrieving <b>100 pages</b> costs 50 × 100 = <b>5,000 µs = 5 ms</b>, just to find a specific row. So <b>we cannot rely on full table scans</b>; we need a way to improve retrieval.</p>
+<div class="warn"><b>Two precision notes <span class="added">added</span>:</b> (1) for a <i>read</i>, nothing is written back: "put the page back on the disk" just means the in-memory copy is dropped or left in the cache. (2) Real scans read pages <b>sequentially</b> and in batches (read-ahead), which is cheaper per page than 50 µs random reads, and cached pages cost no disk I/O at all; but the cost still <b>grows with the whole table</b>, which is the real problem.</div>
+
+<!-- ============ 5. WHY INDEX ============ -->
+<h2><span class="num">5</span>Why an index? Jump straight to the page <span class="ts">07:31 – 08:30</span></h2>
+<p>Is there a way to improve retrieval efficiency? <b>Yes: use a "black box"</b> that, given what you're looking for, <b>directly tells you which page holds the data</b>. Instead of going through each and every page, you fetch <b>only that page</b>. This black box is called an <b>index</b>, and there are <b>many types of indexes</b>, covered in the <b>next video</b>.</p>
+<figure>
+  <svg viewBox="0 0 720 176" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="b4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+    </defs>
+    <!-- Without index -->
+    <text x="10" y="16" font-size="10.5" font-weight="700" fill="#a12b2b">WITHOUT INDEX · full table scan</text>
+    <rect x="10" y="26" width="120" height="32" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+    <text x="70" y="46" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">name='Bob'</text>
+    <line x1="130" y1="42" x2="166" y2="42" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <g font-size="8.5" text-anchor="middle" font-weight="700">
+      <rect x="170" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="192" y="46">A1</text>
+      <rect x="218" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="240" y="46">A2</text>
+      <rect x="266" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="288" y="46">A3</text>
+      <rect x="314" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="336" y="46">B5</text>
+      <rect x="362" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="384" y="46">C7</text>
+      <text x="426" y="46" fill="#a12b2b">…</text>
+      <rect x="444" y="28" width="44" height="28" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="466" y="46">last</text>
+    </g>
+    <rect x="510" y="26" width="200" height="32" rx="6" fill="#fdeeee" stroke="#d64545"/>
+    <text x="610" y="46" font-size="9.5" text-anchor="middle" font-weight="700" fill="#a12b2b">reads ALL pages (e.g. 100 → 5 ms)</text>
+    <!-- With index -->
+    <text x="10" y="94" font-size="10.5" font-weight="700" fill="#146b45">WITH INDEX · the "black box"</text>
+    <rect x="10" y="104" width="120" height="32" rx="6" fill="#fff" stroke="#0f1e3d" stroke-width="1.2"/>
+    <text x="70" y="124" font-size="9" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">name='Bob'</text>
+    <line x1="130" y1="120" x2="166" y2="120" stroke="#3b4558" stroke-width="1.4" marker-end="url(#b4)"/>
+    <rect x="170" y="98" width="140" height="44" rx="6" fill="#0f1e3d"/>
+    <text x="240" y="117" font-size="11" text-anchor="middle" font-weight="800" fill="#ffcf6b">INDEX</text>
+    <text x="240" y="132" font-size="8.3" text-anchor="middle" fill="#c9d4ea">Bob → page A2</text>
+    <line x1="310" y1="120" x2="356" y2="120" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#b4g)"/>
+    <g font-size="8.5" text-anchor="middle" font-weight="700">
+      <rect x="360" y="106" width="44" height="28" rx="3" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.6"/><text x="382" y="124" fill="#146b45">A2</text>
+    </g>
+    <text x="414" y="124" font-size="8.5" fill="#5b6578">other pages untouched</text>
+    <rect x="510" y="104" width="200" height="32" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+    <text x="610" y="124" font-size="9.5" text-anchor="middle" font-weight="700" fill="#146b45">reads only the page(s) needed</text>
+    <text x="10" y="164" font-size="8.3" fill="#6a3fb5">(added) A B+ tree index reaches the key in ~3–4 page reads even for millions of rows; the index's own pages are usually cached in RAM.</text>
+  </svg>
+  <figcaption><b>Fig 6.</b> Full table scan vs index lookup: the index maps a search value to the page that stores it.</figcaption>
+</figure>
+<div class="key"><b>The trade-off <span class="added">added</span>:</b> an index is extra data the database must <b>store</b> and <b>keep up to date on every INSERT, UPDATE and DELETE</b>, so it speeds up reads but makes writes a little slower. Index the columns you search or join on, not every column. The next video in the course covers index types (its title names B+ tree, geohashing and inverted indexes).</div>
+
+<!-- ============ 6. NUMBERS ============ -->
+<h2><span class="num">6</span>All the numbers in one place</h2>
+<table>
+  <tr><th>Quantity</th><th>Value used in the video</th><th>How it's derived</th></tr>
+  <tr><td>CPU → RAM round trip</td><td><b>≈ 100 ns</b></td><td>latency animation</td></tr>
+  <tr><td>CPU → SSD round trip</td><td><b>≈ 50,000 ns = 50 µs</b></td><td>latency animation</td></tr>
+  <tr><td>RAM vs SSD speed</td><td><b>500×</b> faster</td><td>50,000 ÷ 100</td></tr>
+  <tr><td>Row size</td><td><b>200 B</b> (exact sum 196 B)</td><td>id 4 + name 38 + status 150 + age 4</td></tr>
+  <tr><td>Table size</td><td><b>200 KB = 0.2 MB</b></td><td>200 B × 1,000 rows</td></tr>
+  <tr><td>Page size</td><td><b>4 KB</b> (≈ 4,000 B)</td><td>"let's say"</td></tr>
+  <tr><td>Rows per page</td><td><b>20</b></td><td>4,000 ÷ 200</td></tr>
+  <tr><td>Pages for the table <span class="added">added</span></td><td><b>50</b></td><td>1,000 ÷ 20</td></tr>
+  <tr><td>Full scan of 100 pages</td><td><b>5 ms</b></td><td>100 × 50 µs = 5,000 µs</td></tr>
+</table>
+
+<!-- ============ 7. REVISION ============ -->
+<h2><span class="num">7</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>RAM is ~<b>500× faster</b> than SSD (100 ns vs 50 µs), but it is <b>expensive</b> (64 GB RAM costs more than 1 TB disk) and <b>volatile</b>.</li>
+      <li>So databases store data on <b>disk (SSD or HDD) for durability</b>.</li>
+      <li>On disk, data lives in fixed-size <b>pages</b> (a.k.a. <b>blocks</b>), e.g. 4 KB.</li>
+      <li>A table is <b>split into chunks</b> that fit a page: <b>rows per page = page size ÷ row size</b> (4,000 ÷ 200 = 20).</li>
+      <li><b>One page holds many rows.</b></li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Full table scan</b> = load every page, check every row, keep matches in RAM, <b>don't stop at the first match</b>.</li>
+      <li>Cost ≈ <b>pages × 50 µs</b> → 100 pages ≈ <b>5 ms</b> for one row: too slow.</li>
+      <li>An <b>index</b> is the "black box" that points <b>straight to the page</b> holding the row.</li>
+      <li>Many index types exist → <b>next video</b>.</li>
+      <li><span class="added">added</span> Indexes cost storage and slow down writes; databases cache hot pages in RAM.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

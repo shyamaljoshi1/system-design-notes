@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-Leader Replication: Write Conflicts, Last Write Wins and CRDT Counters (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Multi-Leader Replication · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+  figure.fr { float: right; width: 58%; margin: 0 0 6pt 10pt; }
+  figure.fl { float: left; width: 55%; margin: 0 10pt 6pt 0; }
+  .clr { clear: both; }
+  h2 { clear: both; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 12 · Lecture notes</div>
+  <h1>Multi-Leader Replication: Write Conflicts, Last Write Wins and CRDT Counters</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 13.8 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:15</b> Why multi-leaders?</div>
+    <div><b>02:33</b> Write conflict (major challenge)</div>
+    <div><b>02:47</b> Example 1: WhatsApp group name</div>
+    <div><b>06:30</b> Example 2: YouTube likes count</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> with <b>more than one leader</b> (for example one in India and one in the US), every user writes to a <b>nearby leader</b>, which gives <b>low write latency</b> and <b>spreads the write load</b>; the price is <b>write conflicts</b>, when two leaders accept different changes to the same data. A plain value like a group name can be settled with <b>last write wins</b> (keep the newest timestamp), but a counter like YouTube likes needs a <b>per-leader count merged by taking the maximum</b> and summing, which is what the <b>CRDT G-Counter / PN-Counter</b> does.</div>
+
+<p>This is the last video of the course. It picks up right after <b>single-leader replication</b> (video 11), where one leader takes every write and followers serve reads, and answers two questions: <b>why would you ever want several leaders</b>, and <b>what do you do when two leaders disagree</b>.</p>
+
+<!-- ============ 1. WHY MULTI-LEADER ============ -->
+<h2><span class="num">1</span>The problem with one leader for a worldwide app <span class="ts">00:16 – 01:35</span></h2>
+<figure class="fr">
+    <svg viewBox="0 0 470 214" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="m1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+        <marker id="m1g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <!-- US region -->
+      <rect x="6" y="6" width="170" height="200" rx="7" fill="#eef4ff" stroke="#2f6fdf" stroke-dasharray="5 3"/>
+      <text x="91" y="23" font-size="9.5" text-anchor="middle" font-weight="800" fill="#1c4fb0">USA</text>
+      <circle cx="46" cy="62" r="13" fill="#fff" stroke="#2f6fdf"/><text x="46" y="66" font-size="9" text-anchor="middle">👤</text>
+      <text x="46" y="88" font-size="7.6" text-anchor="middle" fill="#1c4fb0">US user</text>
+      <rect x="92" y="130" width="74" height="34" rx="5" fill="#fff" stroke="#1f8a57"/>
+      <text x="129" y="145" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">Follower</text>
+      <text x="129" y="157" font-size="7" text-anchor="middle" fill="#5b6578">added in US</text>
+      <!-- ocean -->
+      <text x="235" y="200" font-size="7.6" text-anchor="middle" fill="#8a94a6">≈ half the world away</text>
+      <!-- India region -->
+      <rect x="294" y="6" width="170" height="200" rx="7" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="5 3"/>
+      <text x="379" y="23" font-size="9.5" text-anchor="middle" font-weight="800" fill="#8a5a00">INDIA</text>
+      <rect x="342" y="40" width="80" height="36" rx="5" fill="#0f1e3d"/>
+      <text x="382" y="56" font-size="9" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER</text>
+      <text x="382" y="69" font-size="7" text-anchor="middle" fill="#c9d4ea">all writes</text>
+      <rect x="342" y="130" width="80" height="34" rx="5" fill="#fff" stroke="#1f8a57"/>
+      <text x="382" y="145" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">Follower</text>
+      <text x="382" y="157" font-size="7" text-anchor="middle" fill="#5b6578">reads</text>
+      <line x1="382" y1="76" x2="382" y2="128" stroke="#3b4558" stroke-width="1.2" marker-end="url(#m1)"/>
+      <text x="388" y="106" font-size="7" fill="#5b6578">replicate</text>
+      <!-- write path -->
+      <line x1="60" y1="56" x2="340" y2="56" stroke="#d64545" stroke-width="1.8" marker-end="url(#m1r)"/>
+      <text x="200" y="49" font-size="8" text-anchor="middle" font-weight="700" fill="#a12b2b">WRITE: still crosses the world → high latency</text>
+      <!-- read path -->
+      <line x1="52" y1="74" x2="104" y2="128" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#m1g)"/>
+      <text x="38" y="112" font-size="7.8" font-weight="700" fill="#146b45">READ:</text>
+      <text x="38" y="122" font-size="7.6" fill="#146b45">nearby, fast</text>
+      <!-- leader to US follower -->
+      <path d="M342,70 C280,100 230,140 168,146" fill="none" stroke="#8a94a6" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#m1)"/>
+      <text x="252" y="128" font-size="7" text-anchor="middle" fill="#5b6578">replicate</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> One leader in India. A follower in the US fixes <b>reads</b> for US users, but every <b>write</b> still has to travel to the leader in India.</figcaption>
+  </figure>
+    <p><b>Starting point:</b> the single-leader setup from the last video. The <b>leader handles all writes</b>, the <b>followers handle all reads</b>, and everything sits in India because the app was launched for Indian users.</p>
+    <p><b>Then the app goes worldwide.</b> Users in the <b>US</b> start reading and writing. Every one of their requests goes <b>all the way to the leader or follower in India</b>, so the app feels slow: <b>very high latency</b>.</p>
+    <p><b>Fixing reads is easy:</b> add a <b>follower in the US</b>. US users now read from the nearby follower.</p>
+    <p><b>Writes are still slow:</b> only the leader may accept a write, and the leader is in India, so every US write still makes the long trip.</p>
+    <p style="font-size:8pt;"><span class="added">added</span> Light in fibre covers about 200 km per millisecond, so India ↔ US east coast (≈ 13,000 km) costs roughly <b>130 ms one way</b> before any processing. No amount of faster hardware removes that; only moving the leader closer does.</p>
+<div class="clr"></div>
+
+<!-- ============ 2. MULTI-LEADER ============ -->
+<h2><span class="num">2</span>Multi-leader: a leader in every region <span class="ts">01:35 – 02:33</span></h2>
+<figure class="fr" style="width:56%;">
+    <svg viewBox="0 0 450 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="m2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+        <marker id="m2bs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <rect x="6" y="6" width="180" height="188" rx="7" fill="#eef4ff" stroke="#2f6fdf" stroke-dasharray="5 3"/>
+      <text x="96" y="23" font-size="9.5" text-anchor="middle" font-weight="800" fill="#1c4fb0">USA</text>
+      <rect x="264" y="6" width="180" height="188" rx="7" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="5 3"/>
+      <text x="354" y="23" font-size="9.5" text-anchor="middle" font-weight="800" fill="#8a5a00">INDIA</text>
+      <!-- leaders -->
+      <rect x="96" y="40" width="80" height="36" rx="5" fill="#0f1e3d"/>
+      <text x="136" y="56" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER US</text>
+      <text x="136" y="69" font-size="7" text-anchor="middle" fill="#c9d4ea">US writes</text>
+      <rect x="274" y="40" width="80" height="36" rx="5" fill="#0f1e3d"/>
+      <text x="314" y="56" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER IN</text>
+      <text x="314" y="69" font-size="7" text-anchor="middle" fill="#c9d4ea">India writes</text>
+      <line x1="180" y1="58" x2="270" y2="58" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#m2b)" marker-start="url(#m2bs)"/>
+      <text x="225" y="50" font-size="7.6" text-anchor="middle" font-weight="700" fill="#6a3fb5">sync writes</text>
+      <text x="225" y="72" font-size="7" text-anchor="middle" fill="#6a3fb5">(async, both ways)</text>
+      <!-- followers -->
+      <rect x="96" y="130" width="80" height="30" rx="5" fill="#fff" stroke="#1f8a57"/>
+      <text x="136" y="149" font-size="8.2" text-anchor="middle" font-weight="700" fill="#146b45">Followers</text>
+      <rect x="274" y="130" width="80" height="30" rx="5" fill="#fff" stroke="#1f8a57"/>
+      <text x="314" y="149" font-size="8.2" text-anchor="middle" font-weight="700" fill="#146b45">Followers</text>
+      <line x1="136" y1="76" x2="136" y2="128" stroke="#3b4558" stroke-width="1.1" marker-end="url(#m2)"/>
+      <line x1="314" y1="76" x2="314" y2="128" stroke="#3b4558" stroke-width="1.1" marker-end="url(#m2)"/>
+      <!-- users -->
+      <circle cx="36" cy="70" r="12" fill="#fff" stroke="#2f6fdf"/><text x="36" y="74" font-size="9" text-anchor="middle">👤</text>
+      <line x1="48" y1="64" x2="94" y2="58" stroke="#d64545" stroke-width="1.4" marker-end="url(#m2)"/>
+      <text x="58" y="52" font-size="7" fill="#a12b2b">write</text>
+      <line x1="48" y1="78" x2="94" y2="140" stroke="#1f8a57" stroke-width="1.4" marker-end="url(#m2)"/>
+      <text x="40" y="118" font-size="7" fill="#146b45">read</text>
+      <circle cx="414" cy="70" r="12" fill="#fff" stroke="#f0a500"/><text x="414" y="74" font-size="9" text-anchor="middle">👤</text>
+      <line x1="402" y1="64" x2="356" y2="58" stroke="#d64545" stroke-width="1.4" marker-end="url(#m2)"/>
+      <line x1="402" y1="78" x2="356" y2="140" stroke="#1f8a57" stroke-width="1.4" marker-end="url(#m2)"/>
+      <text x="225" y="186" font-size="7.8" text-anchor="middle" fill="#3b4558">every user reads <tspan font-weight="800">and writes</tspan> nearby</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Multi-leader: each region has its own leader (plus followers). Writes go to the local leader; the leaders then send each other their changes.</figcaption>
+  </figure>
+    <p>Add a <b>second leader in the US</b>. Now <b>US writes go to the nearby US leader</b> and US reads go to nearby followers; Indian users keep using the Indian leader. The leaders then <b>replicate their changes to each other</b>.</p>
+    <h3>Two reasons to use it</h3>
+    <ol class="num-list">
+      <li><b>Low latency</b> for writes, not only reads: every user writes to a leader near them.</li>
+      <li><b>Load distribution:</b> with one leader, millions of writers hit one machine, which becomes a <b>bottleneck</b>. A second leader splits that load.</li>
+    </ol>
+    <p style="font-size:8pt;"><span class="added">added</span> Other common reasons: a whole <b>datacenter can go down</b> and the other region keeps taking writes; <b>offline clients</b> (a calendar or notes app on your phone acts as its own "leader" while offline); and <b>collaborative editing</b> (Google Docs style).</p>
+<div class="clr"></div>
+<div class="warn"><b>Correction / caveat</b> <span class="added">added</span>: multi-leader spreads <b>where writes are accepted</b>, but every write still has to be <b>applied on every leader</b> once it replicates. So it does not cut the total write work each node does. If one node truly cannot keep up with all writes, the fix is <b>sharding</b> (video 9), not more leaders. Most databases use multi-leader across datacenters, with <b>one leader per region</b> and normal single-leader replication inside each region, as in Fig 2.</div>
+
+<figure>
+    <svg viewBox="0 0 560 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <!-- circular -->
+      <text x="90" y="14" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">Circular</text>
+      <circle cx="90" cy="34" r="12" fill="#0f1e3d"/><text x="90" y="38" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">A</text>
+      <circle cx="130" cy="86" r="12" fill="#0f1e3d"/><text x="130" y="90" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">B</text>
+      <circle cx="50" cy="86" r="12" fill="#0f1e3d"/><text x="50" y="90" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">C</text>
+      <line x1="98" y1="44" x2="122" y2="74" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m3)"/>
+      <line x1="118" y1="86" x2="64" y2="86" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m3)"/>
+      <line x1="58" y1="74" x2="82" y2="44" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m3)"/>
+      <text x="90" y="114" font-size="7.4" text-anchor="middle" fill="#a12b2b">one node down breaks the ring</text>
+      <!-- star -->
+      <text x="280" y="14" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">Star</text>
+      <circle cx="280" cy="60" r="12" fill="#0f1e3d"/><text x="280" y="64" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">A</text>
+      <circle cx="230" cy="34" r="11" fill="#2f4a7a"/><text x="230" y="38" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">B</text>
+      <circle cx="330" cy="34" r="11" fill="#2f4a7a"/><text x="330" y="38" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">C</text>
+      <circle cx="230" cy="88" r="11" fill="#2f4a7a"/><text x="230" y="92" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">D</text>
+      <circle cx="330" cy="88" r="11" fill="#2f4a7a"/><text x="330" y="92" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">E</text>
+      <line x1="240" y1="40" x2="269" y2="54" stroke="#6a3fb5" stroke-width="1.3"/>
+      <line x1="320" y1="40" x2="291" y2="54" stroke="#6a3fb5" stroke-width="1.3"/>
+      <line x1="240" y1="82" x2="269" y2="66" stroke="#6a3fb5" stroke-width="1.3"/>
+      <line x1="320" y1="82" x2="291" y2="66" stroke="#6a3fb5" stroke-width="1.3"/>
+      <text x="280" y="114" font-size="7.4" text-anchor="middle" fill="#a12b2b">hub A is a single point of failure</text>
+      <!-- all to all -->
+      <text x="470" y="14" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">All-to-all (most common)</text>
+      <circle cx="440" cy="36" r="12" fill="#0f1e3d"/><text x="440" y="40" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">A</text>
+      <circle cx="500" cy="36" r="12" fill="#0f1e3d"/><text x="500" y="40" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">B</text>
+      <circle cx="440" cy="88" r="12" fill="#0f1e3d"/><text x="440" y="92" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">C</text>
+      <circle cx="500" cy="88" r="12" fill="#0f1e3d"/><text x="500" y="92" font-size="8" text-anchor="middle" fill="#ffcf6b" font-weight="700">D</text>
+      <g stroke="#6a3fb5" stroke-width="1.3">
+        <line x1="452" y1="36" x2="488" y2="36"/><line x1="452" y1="88" x2="488" y2="88"/>
+        <line x1="440" y1="48" x2="440" y2="76"/><line x1="500" y1="48" x2="500" y2="76"/>
+        <line x1="449" y1="45" x2="491" y2="79"/><line x1="491" y1="45" x2="449" y2="79"/>
+      </g>
+      <text x="470" y="114" font-size="7.4" text-anchor="middle" fill="#146b45">no single point of failure</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> <span class="added">added</span> How leaders can be wired to each other (replication topologies). The video uses two or three leaders that all talk to each other, i.e. all-to-all.</figcaption>
+  </figure>
+<!-- ============ 3. WRITE CONFLICT ============ -->
+<h2><span class="num">3</span>The big challenge: write conflicts <span class="ts">02:33 – 03:53</span></h2>
+<p>Because two leaders accept writes <b>independently</b> and only later tell each other, both can change <b>the same piece of data</b> at nearly the same time. That is a <b>write conflict</b>. The video shows it with two examples, each needing a different fix.</p>
+<figure>
+    <svg viewBox="0 0 560 176" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- time axis -->
+      <line x1="110" y1="164" x2="548" y2="164" stroke="#8a94a6" stroke-width="1" marker-end="url(#m4)"/>
+      <text x="548" y="158" font-size="7.4" text-anchor="end" fill="#5b6578">time</text>
+      <!-- lanes -->
+      <rect x="6" y="22" width="96" height="40" rx="5" fill="#0f1e3d"/>
+      <text x="54" y="39" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER IN</text>
+      <text x="54" y="53" font-size="7" text-anchor="middle" fill="#c9d4ea">India</text>
+      <rect x="6" y="100" width="96" height="40" rx="5" fill="#0f1e3d"/>
+      <text x="54" y="117" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER US</text>
+      <text x="54" y="131" font-size="7" text-anchor="middle" fill="#c9d4ea">USA</text>
+      <line x1="102" y1="42" x2="548" y2="42" stroke="#dfe4ec" stroke-width="6"/>
+      <line x1="102" y1="120" x2="548" y2="120" stroke="#dfe4ec" stroke-width="6"/>
+      <!-- initial state -->
+      <rect x="114" y="30" width="86" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="157" y="46" font-size="8" text-anchor="middle">"Study Group"</text>
+      <rect x="114" y="108" width="86" height="24" rx="4" fill="#fff" stroke="#8a94a6"/><text x="157" y="124" font-size="8" text-anchor="middle">"Study Group"</text>
+      <!-- writes -->
+      <rect x="226" y="30" width="112" height="24" rx="4" fill="#fdf0dc" stroke="#f0a500"/><text x="282" y="46" font-size="8" text-anchor="middle" font-weight="700">rename → "DSA Group"</text>
+      <text x="282" y="72" font-size="7.4" text-anchor="middle" fill="#8a5a00">Indian user · 10:01:03</text>
+      <rect x="262" y="108" width="128" height="24" rx="4" fill="#eef4ff" stroke="#2f6fdf"/><text x="326" y="124" font-size="8" text-anchor="middle" font-weight="700">rename → "LeetCode Group"</text>
+      <text x="326" y="150" font-size="7.4" text-anchor="middle" fill="#1c4fb0">US user, a few seconds later · 10:01:04</text>
+      <!-- divergent -->
+      <rect x="414" y="18" width="134" height="124" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="481" y="36" font-size="9" text-anchor="middle" font-weight="800" fill="#a12b2b">WRITE CONFLICT</text>
+      <text x="481" y="52" font-size="7.8" text-anchor="middle">India users see</text>
+      <text x="481" y="64" font-size="8.4" text-anchor="middle" font-weight="700">"DSA Group"</text>
+      <text x="481" y="94" font-size="7.8" text-anchor="middle">US users see</text>
+      <text x="481" y="106" font-size="8.4" text-anchor="middle" font-weight="700">"LeetCode Group"</text>
+      <text x="481" y="128" font-size="7.2" text-anchor="middle" fill="#a12b2b">same group, two names</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Example 1 (02:47). Both leaders accept a rename of the same WhatsApp group before either has heard about the other one's rename.</figcaption>
+  </figure>
+<p><b>Example 1, WhatsApp group name (02:47):</b> a group called <b>"Study Group"</b> has one member in India and one in the US. The Indian member renames it to <b>"DSA Group"</b> (on the Indian leader); a few seconds later the US member renames it to <b>"LeetCode Group"</b> (on the US leader). Now <b>one database says "LeetCode Group", the other says "DSA Group"</b>, and users in each country see a different name. This is caused by the multi-leader setup itself, and it <b>has to be resolved</b>.</p>
+<p style="font-size:8pt;"><span class="added">added</span> In a single-leader database this cannot happen: the second rename would simply run after the first on the same leader (or wait for its lock, video 6). Multi-leader trades that away for latency. Until the conflict is settled the leaders disagree, which is why multi-leader systems are <b>eventually consistent</b> <span class="src">description</span>.</p>
+
+<!-- ============ 4. LWW ============ -->
+<h2><span class="num">4</span>Fix 1: last write wins (LWW) <span class="ts">03:53 – 06:30</span></h2>
+<figure class="fr" style="width:52%;">
+    <svg viewBox="0 0 400 238" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <rect x="10" y="6" width="150" height="40" rx="5" fill="#0f1e3d"/>
+      <text x="85" y="22" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER IN</text>
+      <text x="85" y="37" font-size="7.6" text-anchor="middle" fill="#fff">"DSA Group" @ 10:01:03</text>
+      <rect x="240" y="6" width="150" height="40" rx="5" fill="#0f1e3d"/>
+      <text x="315" y="22" font-size="8.6" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER US</text>
+      <text x="315" y="37" font-size="7.6" text-anchor="middle" fill="#fff">"LeetCode Group" @ 10:01:04</text>
+      <line x1="85" y1="46" x2="85" y2="196" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <line x1="315" y1="46" x2="315" y2="196" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <!-- msgs -->
+      <line x1="87" y1="66" x2="311" y2="112" stroke="#6a3fb5" stroke-width="1.4" marker-end="url(#m5)"/>
+      <text x="92" y="60" font-size="7.2" fill="#6a3fb5" font-weight="700">("DSA Group", :03) →</text>
+      <line x1="313" y1="66" x2="89" y2="112" stroke="#6a3fb5" stroke-width="1.4" marker-end="url(#m5)"/>
+      <text x="308" y="60" font-size="7.2" fill="#6a3fb5" font-weight="700" text-anchor="end">← ("LeetCode Group", :04)</text>
+      <!-- decisions -->
+      <rect x="8" y="118" width="154" height="42" rx="4" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="85" y="133" font-size="7.6" text-anchor="middle">:04 is newer than my :03</text>
+      <text x="85" y="148" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">→ overwrite</text>
+      <rect x="238" y="118" width="154" height="42" rx="4" fill="#f6f8fb" stroke="#8a94a6"/>
+      <text x="315" y="133" font-size="7.6" text-anchor="middle">:03 is older than my :04</text>
+      <text x="315" y="148" font-size="8" text-anchor="middle" font-weight="700" fill="#5b6578">→ ignore ("nothing happens")</text>
+      <!-- final -->
+      <rect x="8" y="170" width="154" height="26" rx="4" fill="#fff" stroke="#1f8a57"/><text x="85" y="187" font-size="8.2" text-anchor="middle" font-weight="700">"LeetCode Group"</text>
+      <rect x="238" y="170" width="154" height="26" rx="4" fill="#fff" stroke="#1f8a57"/><text x="315" y="187" font-size="8.2" text-anchor="middle" font-weight="700">"LeetCode Group"</text>
+      <text x="200" y="216" font-size="8" text-anchor="middle" font-weight="800" fill="#146b45">both leaders agree again</text>
+      <text x="200" y="230" font-size="7.4" text-anchor="middle" fill="#a12b2b">"DSA Group" is thrown away</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> LWW: each leader sends its value <b>with its timestamp</b>; the receiver keeps whichever is newer. In the demo the timestamps are simply <b>1</b> and <b>2</b>.</figcaption>
+  </figure>
+    <p>There are many ways to resolve a conflict; one of the most famous is <b>last write wins (LWW)</b>.</p>
+    <ol class="num-list blue">
+      <li>Each write carries a <b>timestamp</b>: India's rename at <b>10:01:03</b>, the US rename at <b>10:01:04</b>.</li>
+      <li>When a leader replicates a change to the other leader, it <b>sends the timestamp along</b> with the value.</li>
+      <li>The receiving leader notices the conflict and <b>keeps the update with the latest timestamp</b>.</li>
+    </ol>
+    <p><b>Demo (05:12):</b> India writes "DSA Group" with timestamp <b>1</b>, the US writes "LeetCode Group" with timestamp <b>2</b>. When India's change reaches the US leader, <b>nothing happens</b>: its own value is newer. When the US change reaches India, India's name is <b>overwritten</b>. Both now show "LeetCode Group".</p>
+    <p>For a group name this is fine: one of the two names had to win, and both members asked for a full replacement.</p>
+<div class="clr"></div>
+<div class="warn"><b>Know the catches of LWW</b> <span class="added">added</span>
+  <ul style="margin-top:2pt;">
+    <li><b>Clocks on different machines drift.</b> If the US server's clock is 2 s behind, the US rename (really later) gets an <b>earlier</b> timestamp and loses. LWW keeps the <i>highest timestamp</i>, not necessarily the <i>real</i> last write.</li>
+    <li><b>Data loss is silent.</b> "DSA Group" just disappears, and nobody is told. That is acceptable for a name, not for money or orders.</li>
+    <li><b>Ties</b> (equal timestamps) need a fixed tie-break, e.g. the higher leader id wins, so that every leader picks the same winner.</li>
+    <li>Real use: <b>Cassandra</b> resolves every column with LWW by write timestamp; DynamoDB global tables also use last writer wins.</li>
+  </ul>
+</div>
+
+<!-- ============ 5. LIKES ============ -->
+<h2><span class="num">5</span>Example 2: where LWW loses data (YouTube likes) <span class="ts">06:30 – 08:09</span></h2>
+<figure class="fl" style="width:50%;">
+    <svg viewBox="0 0 330 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="8" y="6" width="140" height="62" rx="5" fill="#0f1e3d"/>
+      <text x="78" y="22" font-size="8.4" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER IN</text>
+      <text x="78" y="38" font-size="7.4" text-anchor="middle" fill="#c9d4ea">10 Indian likes</text>
+      <text x="78" y="58" font-size="12" text-anchor="middle" font-weight="800" fill="#fff">likes = 10</text>
+      <rect x="182" y="6" width="140" height="62" rx="5" fill="#0f1e3d"/>
+      <text x="252" y="22" font-size="8.4" text-anchor="middle" font-weight="800" fill="#ffcf6b">LEADER US</text>
+      <text x="252" y="38" font-size="7.4" text-anchor="middle" fill="#c9d4ea">8 US likes</text>
+      <text x="252" y="58" font-size="12" text-anchor="middle" font-weight="800" fill="#fff">likes = 8</text>
+      <line x1="78" y1="68" x2="150" y2="100" stroke="#3b4558" stroke-width="1.2" marker-end="url(#m6)"/>
+      <line x1="252" y1="68" x2="180" y2="100" stroke="#3b4558" stroke-width="1.2" marker-end="url(#m6)"/>
+      <rect x="92" y="102" width="146" height="30" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="165" y="116" font-size="8" text-anchor="middle" font-weight="700" fill="#a12b2b">LWW keeps ONE value</text>
+      <text x="165" y="127" font-size="7.6" text-anchor="middle" fill="#a12b2b">→ 10 (or 8)</text>
+      <rect x="92" y="144" width="146" height="34" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="165" y="158" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">what we want: 10 + 8</text>
+      <text x="165" y="171" font-size="9" text-anchor="middle" font-weight="800" fill="#146b45">= 18 likes</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> Both counters started at 0. LWW picks one leader's number and throws the other's likes away.</figcaption>
+  </figure>
+<p>Leaders in the <b>USA</b> and <b>India</b>; a new video has <b>0 likes</b>. <b>10 people in India</b> like it, so their writes go to the Indian leader: <b>0 → 10</b>. <b>8 people in the US</b> like it: the US leader goes <b>0 → 8</b>.</p>
+<p>Another write conflict: one leader shows <b>8</b>, the other <b>10</b>. If we use <b>LWW</b>, only one of the two values survives and the other is <b>rejected</b>, which is <b>data loss</b>: we want the <b>sum of both</b>, 18, not one of them.</p>
+<div class="key"><b>Lesson:</b> LWW was good for the group name, but it is <b>not a good resolution</b> for this kind of conflict. A group name is a value you <b>replace</b>; a like count is built from many small <b>increments</b>, and every one of them must count.</div>
+<p style="font-size:8pt;"><span class="added">added</span> Sending "+10" and "+8" as increments instead of totals is not enough on its own either: if a replication message is <b>retried</b> after a timeout, the same "+10" is applied twice and the count is wrong. The merge rule must be safe to repeat, which is what the next section gives.</p>
+<div class="clr"></div>
+<!-- ============ 6. PER-LEADER COUNTS ============ -->
+<h2><span class="num">6</span>Fix 2: keep one count per leader, merge with max <span class="ts">08:09 – 10:34</span></h2>
+<p>Instead of storing <b>one like counter</b>, every leader stores a small vector with <b>one slot per leader</b>: "how many likes has <i>each</i> leader received?" The video calls this a <b>version vector</b> (see the correction below). Each leader <b>only increments its own slot</b>.</p>
+<figure>
+    <svg viewBox="0 0 560 206" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="m7p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <!-- column headers -->
+      <text x="70" y="14" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">START (both)</text>
+      <text x="230" y="14" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">NEW LIKES (conflict)</text>
+      <text x="400" y="14" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">MERGE: max per slot</text>
+      <!-- start vector -->
+      <g font-size="8.4">
+        <rect x="14" y="70" width="56" height="34" fill="#eef4ff" stroke="#2f6fdf"/><text x="42" y="84" text-anchor="middle" font-size="7" fill="#1c4fb0">US slot</text><text x="42" y="98" text-anchor="middle" font-weight="800">8</text>
+        <rect x="70" y="70" width="56" height="34" fill="#fdf0dc" stroke="#f0a500"/><text x="98" y="84" text-anchor="middle" font-size="7" fill="#8a5a00">IN slot</text><text x="98" y="98" text-anchor="middle" font-weight="800">10</text>
+      </g>
+      <text x="70" y="122" font-size="7.6" text-anchor="middle" fill="#3b4558">total 18</text>
+      <line x1="128" y1="80" x2="170" y2="44" stroke="#3b4558" stroke-width="1.1" marker-end="url(#m7)"/>
+      <line x1="128" y1="94" x2="170" y2="140" stroke="#3b4558" stroke-width="1.1" marker-end="url(#m7)"/>
+      <!-- leader US -->
+      <text x="230" y="30" font-size="8" text-anchor="middle" font-weight="800" fill="#1c4fb0">Leader US: +5 likes</text>
+      <rect x="174" y="36" width="56" height="30" fill="#eef4ff" stroke="#2f6fdf" stroke-width="1.8"/><text x="202" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#1c4fb0">13</text>
+      <rect x="230" y="36" width="56" height="30" fill="#fdf0dc" stroke="#f0a500"/><text x="258" y="56" text-anchor="middle" font-size="9" font-weight="800">10</text>
+      <!-- leader IN -->
+      <text x="230" y="126" font-size="8" text-anchor="middle" font-weight="800" fill="#8a5a00">Leader IN: +10 likes</text>
+      <rect x="174" y="132" width="56" height="30" fill="#eef4ff" stroke="#2f6fdf"/><text x="202" y="152" text-anchor="middle" font-size="9" font-weight="800">8</text>
+      <rect x="230" y="132" width="56" height="30" fill="#fdf0dc" stroke="#f0a500" stroke-width="1.8"/><text x="258" y="152" text-anchor="middle" font-size="9" font-weight="800" fill="#8a5a00">20</text>
+      <text x="230" y="178" font-size="7.4" text-anchor="middle" fill="#a12b2b">leaders disagree: 23 vs 28</text>
+      <!-- send -->
+      <line x1="288" y1="52" x2="344" y2="86" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#m7p)"/>
+      <line x1="288" y1="146" x2="344" y2="112" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#m7p)"/>
+      <text x="312" y="102" font-size="7" fill="#6a3fb5" text-anchor="middle">send whole vector</text>
+      <!-- merged -->
+      <rect x="346" y="80" width="54" height="38" fill="#eef4ff" stroke="#2f6fdf"/><text x="373" y="93" text-anchor="middle" font-size="6.8" fill="#1c4fb0">max(13, 8)</text><text x="373" y="110" text-anchor="middle" font-size="10" font-weight="800">13</text>
+      <rect x="400" y="80" width="54" height="38" fill="#fdf0dc" stroke="#f0a500"/><text x="427" y="93" text-anchor="middle" font-size="6.8" fill="#8a5a00">max(10, 20)</text><text x="427" y="110" text-anchor="middle" font-size="10" font-weight="800">20</text>
+      <line x1="456" y1="99" x2="482" y2="99" stroke="#3b4558" stroke-width="1.2" marker-end="url(#m7)"/>
+      <rect x="484" y="76" width="70" height="46" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="519" y="92" font-size="7.4" text-anchor="middle" fill="#146b45">sum = 13 + 20</text>
+      <text x="519" y="112" font-size="13" text-anchor="middle" font-weight="800" fill="#146b45">33</text>
+      <text x="450" y="146" font-size="7.6" text-anchor="middle" fill="#3b4558">sent back the other way too,</text>
+      <text x="450" y="158" font-size="7.6" text-anchor="middle" fill="#3b4558">so <tspan font-weight="800">both</tspan> leaders show 33 likes</text>
+      <text x="280" y="198" font-size="7.6" text-anchor="middle" fill="#5b6578">No like is lost: 8 + 10 + 5 + 10 = 33 ✔</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> The video's example. Each leader bumps only its own slot; on replication the receiver takes the <b>maximum of each slot</b>, then the like count is the <b>sum of all slots</b>.</figcaption>
+  </figure>
+<div class="row top">
+  <div>
+    <p><b>Walkthrough (08:49):</b> both leaders start at <code>[US 8, IN 10]</code>. <b>5 more US likes</b>: the US leader's own slot goes 8 → <b>13</b>. <b>10 more Indian likes</b>: India's slot goes 10 → <b>20</b>. Conflict again: the leaders show different vectors.</p>
+    <p><b>Merging:</b> a leader sends its <b>entire vector</b> to the other, which keeps the <b>max of each slot</b>: max(8, 13) = <b>13</b>, max(20, 10) = <b>20</b>. The like count shown to users is the <b>sum</b>: 13 + 20 = <b>33</b>. The vector then goes back the other way and the second leader also shows 33.</p>
+    <p>How to merge depends on the <b>feature</b>: for likes it is "max per leader, then add them up".</p>
+  </div>
+  <div class="card" style="font-size:8.2pt;">
+    <h3>Why "max" is the right merge <span class="added">added</span></h3>
+    <ul>
+      <li>Only the <b>owner</b> of a slot ever changes it, and only <b>upwards</b>. So the bigger number is simply the newer one: no likes can be lost by taking it.</li>
+      <li><b>max</b> gives the same result in any order (<b>commutative</b>, <b>associative</b>) and when applied twice (<b>idempotent</b>). So late, reordered or <b>duplicated</b> messages are harmless, unlike adding "+10" twice.</li>
+      <li>Any two leaders that have seen the same vectors end with the <b>same value</b>, with no coordination: this is <b>strong eventual consistency</b>.</li>
+    </ul>
+  </div>
+</div>
+<div class="warn"><b>Correction</b> <span class="added">added</span>: what the video draws is, strictly, the state of a <b>G-Counter</b> (grow-only counter): one <b>count of likes</b> per leader. A <b>version vector</b> has the same shape (one number per leader) but counts <b>updates to an item</b>, and is used to tell whether two versions are <b>concurrent</b> (a real conflict) or one simply <b>happened after</b> the other. The merge rule (max per slot) is the same, which is why the names get mixed up; the video's own wording at 12:59, "version vectors are used by the G-Counter", points at the same link.</div>
+
+<!-- ============ 7. CRDT ============ -->
+<h2><span class="num">7</span>CRDTs: G-Counter and PN-Counter <span class="ts">10:34 – 11:08</span></h2>
+<p>In practice you do not build this by hand. You use a <b>CRDT</b>, a <b>conflict-free replicated data type</b>: a data type whose merge rule is built in, so replicas can accept writes independently and <b>always converge</b> without conflicts. CRDTs come in several types; the <b>PN-Counter</b> is used as a <b>distributed counter</b> in many systems, and the per-leader vector above is what it uses <b>under the hood</b>.</p>
+<div class="row top">
+<div style="flex:1.3 1 0;"><table>
+  <tr><th>Type</th><th>Stores</th><th>Value</th><th>Good for</th></tr>
+  <tr><td>G-Counter</td><td>one count per node, only goes <b>up</b></td><td>sum of all slots</td><td>views, likes with no unlike, analytics</td></tr>
+  <tr><td>PN-Counter</td><td>two G-Counters: <b>P</b> (increments) and <b>N</b> (decrements)</td><td>sum(P) − sum(N)</td><td>likes with unlike, stock levels, votes</td></tr>
+</table></div>
+<figure style="flex:1 1 0; margin-top:4pt;">
+    <svg viewBox="0 0 250 118" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="10" y="16" font-size="8" font-weight="800" fill="#146b45">P (likes)</text>
+      <rect x="70" y="4" width="50" height="18" fill="#eef4ff" stroke="#2f6fdf"/><text x="95" y="17" font-size="8.4" text-anchor="middle" font-weight="700">US 13</text>
+      <rect x="120" y="4" width="50" height="18" fill="#fdf0dc" stroke="#f0a500"/><text x="145" y="17" font-size="8.4" text-anchor="middle" font-weight="700">IN 20</text>
+      <text x="200" y="17" font-size="8.4" font-weight="700" fill="#146b45">= 33</text>
+      <text x="10" y="44" font-size="8" font-weight="800" fill="#a12b2b">N (unlikes)</text>
+      <rect x="70" y="32" width="50" height="18" fill="#eef4ff" stroke="#2f6fdf"/><text x="95" y="45" font-size="8.4" text-anchor="middle" font-weight="700">US 1</text>
+      <rect x="120" y="32" width="50" height="18" fill="#fdf0dc" stroke="#f0a500"/><text x="145" y="45" font-size="8.4" text-anchor="middle" font-weight="700">IN 2</text>
+      <text x="200" y="45" font-size="8.4" font-weight="700" fill="#a12b2b">= 3</text>
+      <line x1="10" y1="60" x2="240" y2="60" stroke="#dfe4ec"/>
+      <text x="125" y="78" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">likes shown = 33 − 3 = 30</text>
+      <text x="125" y="96" font-size="7.4" text-anchor="middle" fill="#5b6578">merge P and N separately, each with max per slot</text>
+      <text x="125" y="110" font-size="7.4" text-anchor="middle" fill="#5b6578">(numbers for N are made up for illustration)</text>
+    </svg>
+    <figcaption><b>Fig 8.</b> <span class="added">added</span> A PN-Counter is two G-Counters, so "unlike" never makes a slot go down.</figcaption>
+  </figure>
+</div>
+<p style="font-size:8pt;"><span class="added">added</span> Why not just decrement a G-Counter slot on "unlike"? Because then the bigger number is no longer the newer one, and "max" would bring an old, higher count back. Keeping decrements in their own grow-only vector fixes that. Other well-known CRDTs: <b>LWW-Register</b> (a value with LWW built in, like the group name), <b>OR-Set</b> (add/remove items in a set), and <b>sequence CRDTs</b> for collaborative text editing.</p>
+<p style="font-size:8pt;"><span class="added">added</span> The captions say "one of the use case of <i>radius</i> is distributed counter"; this is <b>Redis</b>. Redis Enterprise / Redis Cloud <b>Active-Active</b> databases (multi-leader across regions) are built on CRDTs, and counters there merge this way. Riak and Azure Cosmos DB (multi-region writes) also offer CRDT-style conflict handling.</p>
+<!-- ============ 8. DEMO ============ -->
+<h2><span class="num">8</span>Demo: three leaders (USA, Australia, India) <span class="ts">11:08 – 13:24</span></h2>
+<figure>
+    <svg viewBox="0 0 560 180" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <!-- column labels -->
+      <text x="78" y="13" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">① LOCAL LIKES</text>
+      <text x="270" y="13" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">② MERGE A ⇄ B</text>
+      <text x="460" y="13" font-size="8" text-anchor="middle" font-weight="800" fill="#5b6578">③ MERGE WITH C</text>
+      <!-- helper: vectors [A B C] -->
+      <g font-size="8.2" font-weight="700" text-anchor="middle">
+        <!-- column 1 -->
+        <text x="10" y="44" text-anchor="start" font-size="7.6" fill="#1c4fb0">A · USA</text>
+        <rect x="62" y="30" width="26" height="20" fill="#eef4ff" stroke="#2f6fdf"/><text x="75" y="44">10</text>
+        <rect x="88" y="30" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="101" y="44">0</text>
+        <rect x="114" y="30" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="127" y="44">0</text>
+        <text x="158" y="44" fill="#0f1e3d">10</text>
+        <text x="10" y="94" text-anchor="start" font-size="7.6" fill="#136b4c">B · Australia</text>
+        <rect x="62" y="80" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="75" y="94">0</text>
+        <rect x="88" y="80" width="26" height="20" fill="#e2f5ec" stroke="#1f8a57"/><text x="101" y="94">7</text>
+        <rect x="114" y="80" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="127" y="94">0</text>
+        <text x="158" y="94" fill="#0f1e3d">7</text>
+        <text x="10" y="144" text-anchor="start" font-size="7.6" fill="#8a5a00">C · India</text>
+        <rect x="62" y="130" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="75" y="144">0</text>
+        <rect x="88" y="130" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="101" y="144">0</text>
+        <rect x="114" y="130" width="26" height="20" fill="#fdf0dc" stroke="#f0a500"/><text x="127" y="144">5</text>
+        <text x="158" y="144" fill="#0f1e3d">5</text>
+        <!-- column 2 -->
+        <rect x="216" y="30" width="26" height="20" fill="#eef4ff" stroke="#2f6fdf"/><text x="229" y="44">10</text>
+        <rect x="242" y="30" width="26" height="20" fill="#e2f5ec" stroke="#1f8a57"/><text x="255" y="44">7</text>
+        <rect x="268" y="30" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="281" y="44">0</text>
+        <text x="318" y="44" fill="#146b45">17</text>
+        <text x="270" y="68" font-size="7" font-weight="400" fill="#5b6578">max(10,0) · max(0,7) · max(0,0)</text>
+        <rect x="216" y="80" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="229" y="94">0</text>
+        <rect x="242" y="80" width="26" height="20" fill="#e2f5ec" stroke="#1f8a57"/><text x="255" y="94">7</text>
+        <rect x="268" y="80" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="281" y="94">0</text>
+        <text x="318" y="94" fill="#0f1e3d">7</text>
+        <text x="270" y="116" font-size="7" font-weight="400" fill="#5b6578">(until A's vector reaches it)</text>
+        <rect x="216" y="130" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="229" y="144">0</text>
+        <rect x="242" y="130" width="26" height="20" fill="#fff" stroke="#8a94a6"/><text x="255" y="144">0</text>
+        <rect x="268" y="130" width="26" height="20" fill="#fdf0dc" stroke="#f0a500"/><text x="281" y="144">5</text>
+        <text x="318" y="144" fill="#0f1e3d">5</text>
+        <!-- column 3 -->
+        <rect x="406" y="30" width="26" height="20" fill="#eef4ff" stroke="#2f6fdf"/><text x="419" y="44">10</text>
+        <rect x="432" y="30" width="26" height="20" fill="#e2f5ec" stroke="#1f8a57"/><text x="445" y="44">7</text>
+        <rect x="458" y="30" width="26" height="20" fill="#fdf0dc" stroke="#f0a500"/><text x="471" y="44">5</text>
+        <text x="510" y="44" fill="#146b45">22</text>
+        <rect x="406" y="130" width="26" height="20" fill="#eef4ff" stroke="#2f6fdf"/><text x="419" y="144">10</text>
+        <rect x="432" y="130" width="26" height="20" fill="#e2f5ec" stroke="#1f8a57"/><text x="445" y="144">7</text>
+        <rect x="458" y="130" width="26" height="20" fill="#fdf0dc" stroke="#f0a500"/><text x="471" y="144">5</text>
+        <text x="510" y="144" fill="#146b45">22</text>
+        <text x="460" y="166" font-size="7" font-weight="400" fill="#5b6578">A → C: max(10,0) · max(7,0) · max(5,5)</text>
+      </g>
+      <line x1="178" y1="88" x2="212" y2="46" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m9)"/>
+      <line x1="340" y1="40" x2="402" y2="40" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m9)"/>
+      <line x1="340" y1="138" x2="402" y2="48" stroke="#6a3fb5" stroke-width="1.3" marker-end="url(#m9)"/>
+      <line x1="434" y1="52" x2="434" y2="126" stroke="#6a3fb5" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#m9)"/>
+      <text x="62" y="172" font-size="7" fill="#5b6578">slots: [A, B, C] · number at right = likes shown</text>
+    </svg>
+    <figcaption><b>Fig 9.</b> The interactive demo. Each leader stores all three slots A, B and C. After merging with B, A shows <b>17</b>; after merging with C, A shows <b>22</b>; sending A's vector to C makes C show <b>22</b> too.</figcaption>
+  </figure>
+<p><b>Setup:</b> leader <b>A in the USA</b>, <b>B in Australia</b>, <b>C in India</b>. <b>10</b> US likes, <b>7</b> Australian likes, <b>5</b> Indian likes. Every leader stores <b>all three values</b> A, B, C, but at first only knows its own.</p>
+<ol class="num-list blue">
+  <li><b>Merge A and B:</b> the vector is sent over and each slot takes the max: max(10, 0) = 10, max(0, 7) = 7, max(0, 0) = 0 → <b>17 likes</b>.</li>
+  <li><b>Merge A and C:</b> now all three slots are known → 10 + 7 + 5 = <b>22 likes</b>.</li>
+  <li><b>Send A's vector to C:</b> max(10, 0) = 10, max(7, 0) = 7, max(5, 5) = 5 → C also shows <b>22</b>.</li>
+</ol>
+<p>These per-leader vectors are used by the <b>G-Counter</b> and the <b>PN-Counter</b> in CRDTs, which are very useful in distributed systems with features like <b>analytics counters, like counters and view counters</b>.</p>
+<p style="font-size:8pt;"><span class="added">added</span> B is not in the video's last step, so it still shows its old value until a merge reaches it. Leaders that have not heard from each other can show different totals for a while, but once every vector has reached every leader they all show 22. That is <b>eventual consistency</b> in action.</p>
+
+<!-- ============ 9. STRATEGIES ============ -->
+<h2><span class="num">9</span>Choosing how to handle conflicts, at a glance</h2>
+<p>The video covers the first two rows; the rest are other standard options <span class="added">added</span>.</p>
+<table>
+  <tr><th>Strategy</th><th>How it works</th><th>Good for</th><th>Watch out for</th></tr>
+  <tr><td>Last write wins</td><td>Every write has a timestamp; keep the newest</td><td>Values you replace: group name, profile photo, settings</td><td>Silent data loss; clock skew picks the wrong winner</td></tr>
+  <tr><td>CRDT merge</td><td>Data type with a built-in merge (max per slot for counters)</td><td>Counters (likes, views), sets, shared text</td><td>Only works for data that fits a CRDT type; more storage (one slot per leader)</td></tr>
+  <tr><td>Avoid conflicts <span class="added">added</span></td><td>Each record has a <b>home leader</b>; all its writes go there (e.g. a user's region)</td><td>Per-user data</td><td>Breaks down when the home leader fails or the user moves</td></tr>
+  <tr><td>Keep both, resolve later <span class="added">added</span></td><td>Store both versions ("siblings"); app or user merges on read</td><td>Shopping carts (Amazon Dynamo), documents</td><td>Extra app logic; the user may see a conflict screen</td></tr>
+</table>
+
+<!-- ============ 10. REVISION ============ -->
+<h2><span class="num">10</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Single leader</b> for a worldwide app: a nearby <b>follower</b> fixes reads, but <b>writes still cross the world</b> to the one leader → high latency.</li>
+      <li><b>Multi-leader:</b> a leader per region; users <b>write to the nearby leader</b>, leaders replicate to each other.</li>
+      <li>Two reasons: <b>low latency</b> and <b>load distribution</b> (one leader is a write bottleneck).</li>
+      <li>Main challenge: <b>write conflicts</b>, two leaders accept different changes to the same data (WhatsApp group renamed to "DSA Group" in India and "LeetCode Group" in the US).</li>
+      <li><b>Last write wins:</b> send the <b>timestamp</b> with each change, keep the latest. Fine for a group name.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>LWW on a <b>counter</b> loses data: 10 Indian likes vs 8 US likes → keeps one, but we want <b>18</b>.</li>
+      <li>Fix: store <b>one count per leader</b>; each leader bumps only its own slot; merge = <b>max per slot</b>, total = <b>sum</b> (13 + 20 = 33).</li>
+      <li>This is a <b>CRDT</b> (conflict-free replicated data type): <b>G-Counter</b> (grow only), <b>PN-Counter</b> (P minus N, allows unlike). Used for likes, views, analytics; e.g. <b>Redis</b> Active-Active.</li>
+      <li><span class="added">added</span> Strictly this vector is a G-Counter; a <b>version vector</b> has the same shape but detects <b>concurrent</b> updates.</li>
+      <li><span class="added">added</span> LWW trusts clocks (skew!) and drops data silently; max-merge is safe to repeat and reorder.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">The auto-generated captions write multi-leader as "multileer / multile / multiler", write as "right", LeetCode as "lead code", Redis as "radius" and CRDT as "CRD"; they are read as intended here. The video's three-leader demo labels the slots A, B and C (and once calls them replicas); "leader" and "replica" mean the same node there. Timestamps in section headings link to the video; chapter times come from the YouTube description.</p>
+
+</body>
+</html>

@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write-Ahead Logging (WAL): How Databases Survive a Crash (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Write-Ahead Logging (WAL) · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+  figure.fr { float: right; width: 58%; margin: 0 0 6pt 10pt; }
+  figure.fl { float: left; width: 55%; margin: 0 10pt 6pt 0; }
+  .clr { clear: both; }
+  h2 { clear: both; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 8 · Lecture notes</div>
+  <h1>Write-Ahead Logging (WAL): How Databases Survive a Crash</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 11.5 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:20</b> Without WAL</div>
+    <div><b>04:19</b> With WAL</div>
+    <div><b>10:09</b> How the logs look like</div>
+    <div><b>11:19</b> Conclusion</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a database changes rows in <b>pages copied into RAM</b>, and RAM is wiped by a crash, so before it tells the client "success" it <b>appends the change to the write-ahead log and flushes that log to disk</b>; after a crash it <b>replays the log from the last checkpoint</b>, which is how it keeps the <b>D (durability)</b> in ACID. Real databases like PostgreSQL and MySQL log <b>low-level binary changes</b> (page + row + bytes), not SQL text, because that replays much faster.</div>
+
+<p>The video answers two questions: <b>why does a database use a write-ahead log at all</b>, and <b>what does the log file look like</b> on a high level. It builds on the <b>pages</b> idea from video 2 (Database fundamentals) and finishes the <b>durability</b> story that the ACID video (video 4) only sketched.</p>
+
+<!-- ============ 1. PAGES RECAP ============ -->
+<h2><span class="num">1</span>Recap: a table lives in pages on disk <span class="ts">00:22 – 01:05</span></h2>
+<figure class="fr">
+    <svg viewBox="0 0 470 222" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- disk -->
+      <rect x="6" y="6" width="178" height="210" rx="7" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="95" y="24" font-size="9.5" text-anchor="middle" font-weight="800" fill="#146b45">DISK (durable)</text>
+      <rect x="18" y="34" width="154" height="44" rx="4" fill="#fff" stroke="#1f8a57"/>
+      <text x="28" y="50" font-size="8.6" font-weight="700" fill="#0f1e3d">Page 1</text>
+      <text x="28" y="66" font-size="8" fill="#3b4558">rows id 1, 2, 3</text>
+      <rect x="18" y="86" width="154" height="44" rx="4" fill="#fff" stroke="#1f8a57"/>
+      <text x="28" y="102" font-size="8.6" font-weight="700" fill="#0f1e3d">Page 2</text>
+      <text x="28" y="118" font-size="8" fill="#3b4558">rows id 4, 5, <tspan font-weight="700" fill="#a12b2b">6</tspan></text>
+      <rect x="18" y="138" width="154" height="44" rx="4" fill="#fff" stroke="#1f8a57"/>
+      <text x="28" y="154" font-size="8.6" font-weight="700" fill="#0f1e3d">Page 3</text>
+      <text x="28" y="170" font-size="8" fill="#3b4558">rows id 7, 8, 9</text>
+      <text x="95" y="204" font-size="10" text-anchor="middle" fill="#146b45">· · ·</text>
+      <!-- ram -->
+      <rect x="286" y="6" width="178" height="210" rx="7" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="5 3"/>
+      <text x="375" y="24" font-size="9.5" text-anchor="middle" font-weight="800" fill="#8a5a00">RAM (volatile)</text>
+      <rect x="298" y="34" width="154" height="44" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="308" y="50" font-size="8.6" font-weight="700">copy of Page 1</text>
+      <text x="308" y="66" font-size="8" fill="#a12b2b">id = 6? no → discard</text>
+      <rect x="298" y="86" width="154" height="96" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="308" y="102" font-size="8.6" font-weight="700">copy of Page 2</text>
+      <rect x="308" y="110" width="134" height="16" fill="#f6f8fb" stroke="#dfe4ec"/><text x="316" y="122" font-size="7.8">id 4 · …</text>
+      <rect x="308" y="126" width="134" height="16" fill="#f6f8fb" stroke="#dfe4ec"/><text x="316" y="138" font-size="7.8">id 5 · …</text>
+      <rect x="308" y="142" width="134" height="16" fill="#fff8e6" stroke="#f0a500"/><text x="316" y="154" font-size="7.8" font-weight="700">id 6 · name → 'Shubh'</text>
+      <!-- lock -->
+      <rect x="424" y="146" width="10" height="8" rx="1" fill="#d64545"/>
+      <path d="M426,146 L426,143 A3,3 0 0 1 432,143 L432,146" fill="none" stroke="#d64545" stroke-width="1.3"/>
+      <text x="375" y="174" font-size="7.6" text-anchor="middle" fill="#a12b2b">row 6 locked, then updated</text>
+      <text x="375" y="204" font-size="7.6" text-anchor="middle" fill="#8a5a00">pages copied in one by one</text>
+      <!-- arrows -->
+      <line x1="172" y1="56" x2="296" y2="56" stroke="#3b4558" stroke-width="1.4" marker-end="url(#a1)"/>
+      <text x="234" y="50" font-size="7.8" text-anchor="middle" fill="#3b4558">① copy</text>
+      <line x1="172" y1="108" x2="296" y2="108" stroke="#3b4558" stroke-width="1.4" marker-end="url(#a1)"/>
+      <text x="234" y="102" font-size="7.8" text-anchor="middle" fill="#3b4558">② copy</text>
+      <line x1="296" y1="150" x2="174" y2="150" stroke="#8a94a6" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#a1)"/>
+      <text x="234" y="144" font-size="7.6" text-anchor="middle" fill="#5b6578">written back later</text>
+      <text x="234" y="162" font-size="7.6" text-anchor="middle" fill="#5b6578">(not right away)</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> To change the row with <code>id = 6</code>, page copies are brought into RAM one by one; the matching row is locked and updated <b>in RAM only</b>.</figcaption>
+  </figure>
+    <p>A database table is not stored as one big blob. Its rows are packed into <b>pages</b>: some rows of the <code>users</code> table sit in <b>page 1</b>, some in <b>page 2</b>, and so on. These pages are stored <b>on the disk</b>.</p>
+    <p>To read or change a row, the database cannot work on the disk directly. It <b>brings a copy of the page into RAM</b>, works on that copy, and only later writes the page back.</p>
+    <div class="key"><b>Two places, two speeds:</b> <b>disk</b> = slow but <b>durable</b> (survives power loss); <b>RAM</b> = fast but <b>volatile</b> (wiped by a crash or shutdown). The whole video is about the gap between them.</div>
+    <p style="font-size:8pt;"><span class="added">added</span> Page size is fixed: <b>8 KB</b> in PostgreSQL, <b>16 KB</b> in MySQL InnoDB. The RAM area that holds page copies is the <b>buffer pool</b> (<code>shared_buffers</code> in PostgreSQL, <code>innodb_buffer_pool_size</code> in MySQL).</p>
+<div class="clr"></div>
+
+<!-- ============ 2. WITHOUT WAL ============ -->
+<h2><span class="num">2</span>Updating a row without a WAL <span class="ts">01:05 – 02:58</span></h2>
+<p>The running example: <code>UPDATE users SET name = 'Shubh' WHERE id = 6;</code></p>
+<figure class="fr">
+    <svg viewBox="0 0 440 262" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+      </defs>
+      <rect x="6" y="6" width="110" height="24" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="61" y="22" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">Client</text>
+      <rect x="165" y="6" width="110" height="24" rx="5" fill="#fdf0dc" stroke="#f0a500"/>
+      <text x="220" y="22" font-size="9" text-anchor="middle" font-weight="700" fill="#8a5a00">DB · RAM</text>
+      <rect x="324" y="6" width="110" height="24" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="379" y="22" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">Disk</text>
+      <line x1="61" y1="30" x2="61" y2="214" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <line x1="220" y1="30" x2="220" y2="214" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <line x1="379" y1="30" x2="379" y2="214" stroke="#8a94a6" stroke-dasharray="3 3"/>
+      <!-- request -->
+      <line x1="61" y1="46" x2="216" y2="46" stroke="#3b4558" stroke-width="1.4" marker-end="url(#a2)"/>
+      <text x="138" y="41" font-size="7.8" text-anchor="middle">UPDATE … WHERE id = 6</text>
+      <!-- read page -->
+      <line x1="379" y1="66" x2="224" y2="66" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a2)"/>
+      <text x="300" y="61" font-size="7.6" text-anchor="middle">copy page 2 into RAM</text>
+      <rect x="166" y="76" width="108" height="34" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="220" y="90" font-size="7.8" text-anchor="middle">lock row 6</text>
+      <text x="220" y="103" font-size="7.8" text-anchor="middle" font-weight="700">name = 'Shubh'</text>
+      <!-- ack -->
+      <line x1="216" y1="126" x2="65" y2="126" stroke="#1f8a57" stroke-width="1.4" marker-end="url(#a2)"/>
+      <text x="138" y="121" font-size="7.8" text-anchor="middle" fill="#146b45" font-weight="700">"success"</text>
+      <!-- disk state -->
+      <rect x="330" y="80" width="98" height="30" rx="4" fill="#fff" stroke="#1f8a57"/>
+      <text x="379" y="93" font-size="7.6" text-anchor="middle">page 2 on disk</text>
+      <text x="379" y="105" font-size="7.6" text-anchor="middle">still OLD name</text>
+      <!-- crash -->
+      <rect x="150" y="146" width="140" height="44" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="220" y="164" font-size="9.5" text-anchor="middle" font-weight="800" fill="#a12b2b">⚡ CRASH</text>
+      <text x="220" y="180" font-size="7.8" text-anchor="middle" fill="#a12b2b">RAM wiped: update gone</text>
+      <rect x="6" y="146" width="112" height="44" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="62" y="164" font-size="7.8" text-anchor="middle" fill="#1c4fb0" font-weight="700">client believes</text>
+      <text x="62" y="178" font-size="7.8" text-anchor="middle" fill="#1c4fb0">the update is saved</text>
+      <!-- verdict -->
+      <rect x="6" y="222" width="428" height="34" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="220" y="237" font-size="9" text-anchor="middle" font-weight="800" fill="#a12b2b">"Success" was promised, but the change never reached disk</text>
+      <text x="220" y="250" font-size="8" text-anchor="middle" fill="#a12b2b">→ Durability (the D in ACID) is violated</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Without a WAL, the only copy of the new value lives in volatile RAM when the client is told "success".</figcaption>
+  </figure>
+    <ol class="num-list blue">
+      <li><b>Find the page</b> that holds the row with <code>id = 6</code>. Pages are brought into RAM <b>one by one</b>; strictly, a <b>copy</b> of each page is brought in, not the page itself.</li>
+      <li><b>Page 1</b> has no row with id 6 → the copy is <b>discarded</b>.</li>
+      <li><b>Page 2</b> does have it. Before changing it, the database puts a <b>lock on that row</b>, so <b>no other transaction can update the row</b> while this one is updating it.</li>
+      <li><b>Update the name</b> in the RAM copy. Done.</li>
+      <li>Send a <b>success response</b> to the client: "your statement was executed".</li>
+    </ol>
+    <p style="font-size:8pt;"><span class="added">added</span> Checking every page is a <b>full table scan</b>. Since <code>id</code> is normally the primary key, a real database uses its <b>index</b> to jump straight to page 2 (video 3). In PostgreSQL an <code>UPDATE</code> also writes a <b>new row version</b> instead of overwriting in place (MVCC, video 7). Neither changes the durability problem below.</p>
+<div class="clr"></div>
+
+<!-- ============ 3. PROBLEM ============ -->
+<h2><span class="num">3</span>The problem: RAM is volatile, so durability breaks <span class="ts">02:58 – 04:19</span></h2>
+<p>At the moment the client hears "success", the update exists <b>only in RAM</b>; it is <b>not yet flushed to the disk</b>. RAM is <b>volatile storage</b>: if the machine <b>crashes</b> or is <b>shut down</b>, everything in RAM is <b>wiped off</b>. So if the database server crashes right then, <b>the client thinks its update succeeded, but the data is lost</b>.</p>
+<div class="row top">
+  <div class="key"><b>Durability (the D in ACID):</b> whatever you <b>create, insert, update or delete</b> and commit must be <b>permanent</b>, even across crashes. In the flow above it is not, and the reason is simple: <b>we are not using a write-ahead log</b>. The WAL is the thing that prevents this problem.</div>
+  <div class="warn" style="margin-top:5pt;"><span class="added">added</span> <b>Why not just write the page to disk before saying "success"?</b> That works but is slow: one commit can touch many pages <b>scattered across the disk</b> (random writes), each page is <b>8–16 KB</b> even if only a few bytes changed, and a power cut mid-write can leave a <b>torn page</b>. The WAL replaces all that with <b>one small, sequential append</b> to a single file.</div>
+</div>
+
+<!-- ============ 4. WITH WAL ============ -->
+<h2><span class="num">4</span>With a WAL: log every change as you make it <span class="ts">04:19 – 06:02</span></h2>
+<p>Same statement, same first steps: bring page copies into RAM one by one, discard page 1, find row 6 in page 2, <b>lock</b> it and <b>update</b> it in RAM. The new part: <b>as the statement runs, it is also copied into the write-ahead log</b>.</p>
+<figure class="fr">
+    <svg viewBox="0 0 460 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <text x="230" y="14" font-size="9.5" text-anchor="middle" font-weight="800" fill="#6a3fb5">Write-ahead log = a sequence of fixed-size files</text>
+      <!-- file 1 -->
+      <rect x="6" y="24" width="140" height="118" rx="6" fill="#f1ebfb" stroke="#6a3fb5"/>
+      <text x="76" y="40" font-size="8.4" text-anchor="middle" font-weight="700" fill="#6a3fb5">file 1 · FULL (16 MB)</text>
+      <rect x="16" y="48" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="22" y="60" font-size="7.4">UPDATE … id = 2</text>
+      <rect x="16" y="66" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="22" y="78" font-size="7.4">COMMIT</text>
+      <rect x="16" y="84" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="22" y="96" font-size="7.4">INSERT …</text>
+      <rect x="16" y="102" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="22" y="114" font-size="7.4">· · ·</text>
+      <rect x="16" y="122" width="120" height="12" rx="2" fill="#6a3fb5"/>
+      <!-- file 2 -->
+      <rect x="160" y="24" width="140" height="118" rx="6" fill="#f1ebfb" stroke="#6a3fb5"/>
+      <text x="230" y="40" font-size="8.4" text-anchor="middle" font-weight="700" fill="#6a3fb5">file 2 · FULL (16 MB)</text>
+      <rect x="170" y="48" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="176" y="60" font-size="7.4">DELETE …</text>
+      <rect x="170" y="66" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="176" y="78" font-size="7.4">COMMIT</text>
+      <rect x="170" y="84" width="120" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="176" y="96" font-size="7.4">· · ·</text>
+      <rect x="170" y="122" width="120" height="12" rx="2" fill="#6a3fb5"/>
+      <!-- file 3 -->
+      <rect x="314" y="24" width="140" height="118" rx="6" fill="#fff" stroke="#6a3fb5" stroke-dasharray="5 3"/>
+      <text x="384" y="40" font-size="8.4" text-anchor="middle" font-weight="700" fill="#6a3fb5">file 3 · being written</text>
+      <rect x="324" y="48" width="120" height="16" rx="2" fill="#fff8e6" stroke="#f0a500"/><text x="330" y="60" font-size="7.4" font-weight="700">UPDATE … id = 6</text>
+      <rect x="324" y="66" width="120" height="16" rx="2" fill="#fff8e6" stroke="#f0a500"/><text x="330" y="78" font-size="7.4" font-weight="700">COMMIT</text>
+      <rect x="324" y="84" width="120" height="16" rx="2" fill="none" stroke="#c9b5ee" stroke-dasharray="3 2"/><text x="330" y="96" font-size="7.4" fill="#8a94a6">next record goes here</text>
+      <rect x="324" y="122" width="40" height="12" rx="2" fill="#6a3fb5"/>
+      <line x1="146" y1="83" x2="158" y2="83" stroke="#6a3fb5" stroke-width="1.4" marker-end="url(#a4)"/>
+      <line x1="300" y1="83" x2="312" y2="83" stroke="#6a3fb5" stroke-width="1.4" marker-end="url(#a4)"/>
+      <!-- lsn axis -->
+      <line x1="10" y1="160" x2="448" y2="160" stroke="#6a3fb5" stroke-width="1.5" marker-end="url(#a4)"/>
+      <text x="10" y="176" font-size="7.6" fill="#6a3fb5">older records</text>
+      <text x="230" y="176" font-size="7.6" text-anchor="middle" fill="#6a3fb5">append only · LSN keeps growing (added)</text>
+      <text x="448" y="176" font-size="7.6" text-anchor="end" fill="#6a3fb5">newest</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Records are appended to the current file; when it reaches its limit (16 MB in the video) the database rolls over to the next file.</figcaption>
+  </figure>
+    <ul>
+      <li>The write-ahead log is <b>not a single file</b>; it is a <b>sequence of files</b>, because each file has a <b>size limit</b>.</li>
+      <li>The creator says the limit is (he thinks) <b>16 MB</b>: once one file reaches 16 MB, the database moves to the <b>second</b> file, then the <b>third</b>, and so on.</li>
+      <li>If the transaction has <b>several statements</b>, they are executed one by one and <b>each is appended</b> to the log in order.</li>
+      <li>The log is <b>append-only</b>: new records always go at the end.</li>
+    </ul>
+    <p style="font-size:8pt;"><span class="added">added</span> 16 MB is <b>PostgreSQL's</b> default WAL <b>segment</b> size (changeable when the cluster is created, <code>initdb --wal-segsize</code>); the files live in <code>pg_wal/</code> with 24-hex-digit names. MySQL InnoDB's <b>redo log</b> is organised differently (total size set by <code>innodb_redo_log_capacity</code>). Every record has a position called the <b>LSN</b> (log sequence number), which only grows.</p>
+<div class="clr"></div>
+
+<!-- ============ 5. COMMIT ============ -->
+<h2><span class="num">5</span>COMMIT: flush the log to disk, then say "success" <span class="ts">06:02 – 08:31</span></h2>
+<figure class="fr">
+    <svg viewBox="0 0 470 288" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+        <marker id="a5p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fb5"/></marker>
+      </defs>
+      <!-- client -->
+      <rect x="150" y="4" width="170" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="235" y="21" font-size="8.6" text-anchor="middle" font-weight="700" fill="#1c4fb0">UPDATE … ; COMMIT;</text>
+      <!-- RAM -->
+      <rect x="6" y="44" width="458" height="96" rx="7" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="5 3"/>
+      <text x="16" y="60" font-size="9" font-weight="800" fill="#8a5a00">RAM</text>
+      <rect x="24" y="68" width="180" height="60" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="114" y="86" font-size="8.4" text-anchor="middle" font-weight="700">page 2 (buffer copy)</text>
+      <text x="114" y="100" font-size="8" text-anchor="middle">row 6: name = 'Shubh'</text>
+      <text x="114" y="116" font-size="7.6" text-anchor="middle" fill="#a12b2b">dirty: newer than disk</text>
+      <rect x="264" y="68" width="186" height="60" rx="4" fill="#fff" stroke="#6a3fb5"/>
+      <text x="357" y="84" font-size="8.4" text-anchor="middle" font-weight="700" fill="#6a3fb5">log records (WAL buffer)</text>
+      <rect x="276" y="90" width="162" height="14" rx="2" fill="#f1ebfb"/><text x="282" y="101" font-size="7.4">UPDATE users … id = 6</text>
+      <rect x="276" y="106" width="162" height="14" rx="2" fill="#f1ebfb"/><text x="282" y="117" font-size="7.4">COMMIT</text>
+      <line x1="190" y1="30" x2="140" y2="66" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+      <text x="150" y="44" font-size="8" font-weight="700" fill="#3b4558">①</text>
+      <line x1="280" y1="30" x2="330" y2="66" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a5)"/>
+      <text x="312" y="44" font-size="8" font-weight="700" fill="#3b4558">②</text>
+      <!-- disk -->
+      <rect x="6" y="176" width="458" height="66" rx="7" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="16" y="192" font-size="9" font-weight="800" fill="#146b45">DISK</text>
+      <rect x="24" y="198" width="180" height="34" rx="4" fill="#fff" stroke="#1f8a57"/>
+      <text x="114" y="213" font-size="8.2" text-anchor="middle" font-weight="700">data files (pages)</text>
+      <text x="114" y="226" font-size="7.6" text-anchor="middle">page 2 still has old name</text>
+      <rect x="264" y="198" width="186" height="34" rx="4" fill="#fff" stroke="#6a3fb5"/>
+      <text x="357" y="213" font-size="8.2" text-anchor="middle" font-weight="700" fill="#6a3fb5">WAL files</text>
+      <text x="357" y="226" font-size="7.6" text-anchor="middle">UPDATE + COMMIT now safe</text>
+      <!-- flush wal -->
+      <line x1="357" y1="128" x2="357" y2="196" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#a5p)"/>
+      <text x="364" y="152" font-size="8" font-weight="700" fill="#6a3fb5">③ flush at COMMIT</text>
+      <text x="364" y="164" font-size="7.4" fill="#6a3fb5">(fsync, added)</text>
+      <!-- data later -->
+      <line x1="114" y1="128" x2="114" y2="196" stroke="#8a94a6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#a5)"/>
+      <text x="120" y="152" font-size="7.8" fill="#5b6578">⑤ written later</text>
+      <text x="120" y="164" font-size="7.4" fill="#5b6578">(checkpoint, added)</text>
+      <!-- ack -->
+      <rect x="6" y="252" width="458" height="30" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="235" y="266" font-size="8.8" text-anchor="middle" font-weight="800" fill="#146b45">④ only after ③ succeeds: release locks, send "success" to the client</text>
+      <text x="235" y="277" font-size="7.6" text-anchor="middle" fill="#146b45">a crash after this point loses RAM, but never the committed change</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> ① change the page in RAM, ② append log records, ③ flush the log at COMMIT, ④ acknowledge, ⑤ the data page reaches disk whenever convenient.</figcaption>
+  </figure>
+    <p>At the end of the transaction comes a <b>commit</b>. Either <b>you write</b> <code>COMMIT</code> yourself, or the database's <b>autocommit</b> option (generally <b>on</b> by default in many databases) runs a commit <b>after every single SQL statement</b> under the hood.</p>
+    <p>When the commit fires:</p>
+    <ul>
+      <li>a <b>commit record</b> goes into the log file;</li>
+      <li>the <b>locks</b> on the row are <b>released</b>;</li>
+      <li>most important: the log must be <b>flushed to disk</b> ("saved").</li>
+    </ul>
+    <p><b>Notepad analogy:</b> when you type in Notepad and try to close it, you get "you have not saved the file", because your edits are still <b>in RAM</b>; <b>Ctrl+S</b> puts them on disk. Log records written so far also sit in RAM, and the commit is the database's Ctrl+S for the log. <b>Only after the flush</b> is the success response sent, so the client's acknowledgement now means the change is safe.</p>
+<div class="clr"></div>
+<div class="warn"><span class="added">added</span> <b>Precision on ordering (the video simplifies this):</b>
+  <ul style="margin:2pt 0 0;">
+    <li><b>The write-ahead rule, which gives the log its name:</b> a changed data page may be written to disk <b>only after</b> the log records describing that change are on disk. Log first, data later. This is also the answer to the video's YouTube quiz question <span class="src">video quiz</span> "Why must a database write a WAL record before updating the actual data page on disk?": if the page reached disk first and the server crashed before the log did, there would be no record to finish or undo a half-done change.</li>
+    <li><b>Locks:</b> the video lists "release the locks" before the flush. Safe databases do it the other way round: the commit record is made durable <b>first</b> and the locks are released <b>after</b>, so no other transaction can see or build on a change that a crash could still erase (PostgreSQL releases locks at the end of commit, after the WAL flush).</li>
+    <li><b>Group commit:</b> one <code>fsync</code> can flush the commit records of many concurrent transactions at once, which is how databases reach thousands of commits per second. PostgreSQL's <code>synchronous_commit = off</code> skips waiting for the flush: faster, but the last few "successful" commits can be lost in a crash (no corruption).</li>
+  </ul>
+</div>
+
+<!-- ============ 6. RECOVERY ============ -->
+<h2><span class="num">6</span>Crash recovery and checkpoints <span class="ts">08:31 – 10:07</span></h2>
+<figure class="fr">
+    <svg viewBox="0 0 460 254" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <text x="230" y="14" font-size="9.5" text-anchor="middle" font-weight="800" fill="#0f1e3d">The log on disk at the moment of the crash</text>
+      <!-- records before checkpoint -->
+      <rect x="6" y="24" width="250" height="60" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <rect x="14" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#1f8a57"/>
+      <rect x="62" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#1f8a57"/>
+      <rect x="110" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#1f8a57"/>
+      <rect x="158" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#1f8a57"/>
+      <rect x="206" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#1f8a57"/>
+      <text x="131" y="72" font-size="7.8" text-anchor="middle" fill="#146b45" font-weight="700">executed AND data already on disk → skip</text>
+      <!-- checkpoint -->
+      <line x1="262" y1="20" x2="262" y2="92" stroke="#0f1e3d" stroke-width="2.4"/>
+      <rect x="226" y="94" width="72" height="18" rx="9" fill="#0f1e3d"/>
+      <text x="262" y="106" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">checkpoint</text>
+      <!-- records after -->
+      <rect x="268" y="24" width="186" height="60" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <rect x="276" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#c88a00"/>
+      <rect x="324" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#c88a00"/>
+      <rect x="372" y="32" width="44" height="22" rx="2" fill="#fff" stroke="#c88a00"/>
+      <text x="394" y="48" font-size="7" text-anchor="middle" font-weight="700">COMMIT</text>
+      <text x="438" y="48" font-size="13" text-anchor="middle" fill="#d64545" font-weight="800">⚡</text>
+      <text x="361" y="72" font-size="7.8" text-anchor="middle" fill="#8a5a00" font-weight="700">executed, data was only in RAM</text>
+      <!-- restart -->
+      <rect x="6" y="128" width="448" height="30" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="230" y="147" font-size="8.8" text-anchor="middle" font-weight="700" fill="#1c4fb0">Server restarts → read the latest checkpoint → replay the log forward from there</text>
+      <line x1="270" y1="160" x2="448" y2="160" stroke="#f0a500" stroke-width="2" marker-end="url(#a6)"/>
+      <text x="358" y="174" font-size="7.8" text-anchor="middle" fill="#8a5a00" font-weight="700">REDO zone</text>
+      <!-- added notes -->
+      <rect x="6" y="184" width="448" height="66" rx="6" fill="#f1ebfb" stroke="#c9b5ee"/>
+      <text x="16" y="199" font-size="7.8" fill="#6a3fb5" font-weight="700">added:</text>
+      <text x="54" y="199" font-size="7.8" fill="#3b4558">a checkpoint = flush every dirty page, then write a checkpoint record.</text>
+      <text x="54" y="213" font-size="7.8" fill="#3b4558">WAL older than the checkpoint is no longer needed for recovery and gets</text>
+      <text x="54" y="227" font-size="7.8" fill="#3b4558">recycled, so the log does not grow forever. Changes with no COMMIT record</text>
+      <text x="54" y="241" font-size="7.8" fill="#3b4558">are not kept: treated as aborted (PostgreSQL) or undone (InnoDB undo log).</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> The checkpoint splits the log: the part before it is already reflected in the data files; only the part after it is replayed on restart.</figcaption>
+  </figure>
+    <p>Now suppose the server crashes <b>after</b> the success response. The data in RAM is lost, of course, but the change was <b>already noted down in the log</b> on disk. When the server starts again (say after 5 minutes), it <b>re-applies the statements listed in the log</b>, and the committed update is back.</p>
+    <p>It does <b>not</b> replay the whole log: there can be <b>millions</b> of entries. Instead it uses a <b>checkpoint</b>:</p>
+    <ul>
+      <li><b>Before the checkpoint:</b> statements were executed <b>and</b> their data was <b>flushed to disk</b>. Nothing to do.</li>
+      <li><b>After the checkpoint:</b> statements were executed, but their data was <b>still only in memory</b> when the crash hit.</li>
+      <li>On restart, the database re-executes <b>only the entries after the latest checkpoint</b>.</li>
+    </ul>
+    <div class="key">This is how the write-ahead log lets a database <b>achieve durability</b>: committed = in the log on disk = recoverable.</div>
+<div class="clr"></div>
+<p style="font-size:8pt;"><span class="added">added</span> <b>Replay must be safe to repeat.</b> If the server crashes again during recovery, the same records are replayed again. Each page stores the LSN of the last log record applied to it (the <b>page LSN</b>), so a record that is already reflected in the page is skipped. PostgreSQL defaults: a checkpoint at least every <code>checkpoint_timeout = 5min</code> or when about <code>max_wal_size = 1GB</code> of WAL has built up; more frequent checkpoints mean faster recovery but more write I/O.</p>
+
+<!-- ============ 7. LOG FORMAT ============ -->
+<h2><span class="num">7</span>What WAL records really look like <span class="ts">10:07 – 11:40</span></h2>
+<p>Storing the SQL statement, as drawn so far, is the easy picture. Databases like <b>PostgreSQL</b> and <b>MySQL</b> generally <b>do not write SQL statements</b> into the log. They write <b>low-level, raw binary data</b> together with the <b>page number</b> where the data belongs and the <b>row number</b> inside that page, e.g. "these bytes go to <b>page 132, row 48</b>".</p>
+<figure class="fl">
+    <svg viewBox="0 0 470 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- logical -->
+      <rect x="6" y="6" width="222" height="184" rx="7" fill="#fff" stroke="#8a94a6"/>
+      <text x="117" y="24" font-size="9.5" text-anchor="middle" font-weight="800" fill="#3b4558">Logical record (SQL text)</text>
+      <rect x="18" y="34" width="198" height="34" rx="4" fill="#0f1e3d"/>
+      <text x="28" y="48" font-size="7.6" fill="#ffcf6b" font-family="DejaVu Sans Mono, monospace">UPDATE users</text>
+      <text x="28" y="61" font-size="7.6" fill="#e3e9f5" font-family="DejaVu Sans Mono, monospace">SET name='Shubh' WHERE id=6</text>
+      <text x="117" y="86" font-size="8" text-anchor="middle" fill="#3b4558">on replay:</text>
+      <rect x="30" y="94" width="174" height="18" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="117" y="107" font-size="7.8" text-anchor="middle">parse + plan the statement</text>
+      <line x1="117" y1="112" x2="117" y2="120" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a7)"/>
+      <rect x="30" y="122" width="174" height="18" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="117" y="135" font-size="7.8" text-anchor="middle">find the row again (search pages)</text>
+      <line x1="117" y1="140" x2="117" y2="148" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a7)"/>
+      <rect x="30" y="150" width="174" height="18" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="117" y="163" font-size="7.8" text-anchor="middle">compute the new data, write it</text>
+      <text x="117" y="182" font-size="8" text-anchor="middle" font-weight="800" fill="#a12b2b">slow to replay</text>
+      <!-- physical -->
+      <rect x="242" y="6" width="222" height="184" rx="7" fill="#fff" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="353" y="24" font-size="9.5" text-anchor="middle" font-weight="800" fill="#146b45">Physical record (binary)</text>
+      <rect x="254" y="34" width="198" height="34" rx="4" fill="#0f1e3d"/>
+      <text x="264" y="48" font-size="7.6" fill="#ffcf6b" font-family="DejaVu Sans Mono, monospace">page 132 · row 48</text>
+      <text x="264" y="61" font-size="7.6" fill="#e3e9f5" font-family="DejaVu Sans Mono, monospace">data: 53 68 75 62 68 …</text>
+      <text x="353" y="86" font-size="8" text-anchor="middle" fill="#3b4558">on replay:</text>
+      <rect x="266" y="94" width="174" height="46" rx="3" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="353" y="112" font-size="7.8" text-anchor="middle">go to page 132, row 48,</text>
+      <text x="353" y="126" font-size="7.8" text-anchor="middle">put these bytes there. That's it.</text>
+      <text x="353" y="160" font-size="7.6" text-anchor="middle" fill="#5b6578">the data is already in the record:</text>
+      <text x="353" y="171" font-size="7.6" text-anchor="middle" fill="#5b6578">nothing to execute or search</text>
+      <text x="353" y="185" font-size="8" text-anchor="middle" font-weight="800" fill="#146b45">way faster · used by PostgreSQL, MySQL</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> A SQL statement must be executed again to get the data; a physical record already holds the data and its exact location. (Bytes shown are illustrative.)</figcaption>
+  </figure>
+    <p><b>Why the binary form wins:</b> to replay a SQL statement, the database first has to <b>execute it</b> to work out the new data. A physical record <b>already contains the data</b>; recovery just puts it at page 132, row 48. That is why it is <b>way faster</b> and generally preferred by most databases.</p>
+    <p style="font-size:8pt;"><span class="added">added</span> Two more reasons:</p>
+    <ul style="font-size:8pt; list-style-position:inside; padding-left:0;">
+      <li><b>Determinism:</b> re-running SQL can give a different answer (<code>NOW()</code>, <code>random()</code>, sequences, a different row order); bytes always replay the same.</li>
+      <li><b>Torn pages:</b> with <code>full_page_writes = on</code>, PostgreSQL logs a <b>full image</b> of a page the first time it changes after a checkpoint, so a half-written page can be rebuilt.</li>
+    </ul>
+    <p style="font-size:8pt;"><span class="added">added</span> MySQL keeps <b>two</b> logs: InnoDB's <b>redo log</b> (physical, used for crash recovery, what this video describes) and the <b>binlog</b> (logical: statement- or row-based, used for replication and point-in-time recovery). PostgreSQL ships its WAL to replicas for <b>streaming replication</b>, which connects to the replication videos later in this course.</p>
+<div class="clr"></div>
+<div class="key"><b>Conclusion (11:19):</b> databases use the write-ahead log so that they can <b>guarantee the D in ACID, durability</b>.</div>
+
+<!-- ============ 8. SUMMARY TABLE ============ -->
+<h2><span class="num">8</span>Without WAL vs with WAL, at a glance</h2>
+<table>
+  <tr><th>Step</th><th>Without a WAL</th><th>With a WAL</th></tr>
+  <tr><td>Find and change the row</td><td>Copy pages into RAM, lock row 6, update it in RAM</td><td>Same, <b>plus</b> append a record of the change to the log</td></tr>
+  <tr><td>At COMMIT</td><td>Nothing reaches disk</td><td>Commit record added; <b>log flushed to disk</b> (the database's Ctrl+S)</td></tr>
+  <tr><td>"Success" to the client</td><td>Sent while the change lives only in RAM</td><td>Sent <b>only after</b> the log flush</td></tr>
+  <tr><td>Data page on disk</td><td>Written whenever, maybe never before a crash</td><td>Written later (checkpoint); always <b>after</b> its log records <span class="added">added</span></td></tr>
+  <tr><td>After a crash</td><td><b>Committed update lost</b>; durability broken</td><td>Replay the log from the <b>last checkpoint</b>; update restored</td></tr>
+  <tr><td>What the log holds</td><td>(no log)</td><td>Simple picture: SQL statements. Real PostgreSQL / MySQL: <b>binary data + page + row</b></td></tr>
+</table>
+
+<!-- ============ 9. REVISION ============ -->
+<h2><span class="num">9</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Tables live in <b>pages on disk</b>; to change a row, a <b>copy of the page</b> is brought into <b>RAM</b>, the row is <b>locked</b> and updated there.</li>
+      <li><b>RAM is volatile.</b> If "success" is sent while the change is only in RAM, a crash loses a committed change → <b>durability violated</b>.</li>
+      <li>With a WAL, every change is also <b>appended to the log</b>. The log is a <b>sequence of files</b> (16 MB each in PostgreSQL), written <b>append-only</b>.</li>
+      <li><b>Autocommit</b> (on by default in many databases) runs <code>COMMIT</code> after every statement for you.</li>
+      <li>At <b>COMMIT</b> the log is <b>flushed to disk</b> (Notepad's Ctrl+S); <b>only then</b> does the client get "success".</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>After a crash, the database <b>replays the log</b>, but only from the <b>latest checkpoint</b>: before it, data is already on disk; after it, data was only in memory.</li>
+      <li>PostgreSQL and MySQL log <b>binary data + page number + row number</b>, not SQL: replay just writes bytes to e.g. <b>page 132, row 48</b>, so it is much <b>faster</b>.</li>
+      <li><span class="added">added</span> <b>Write-ahead rule:</b> log records hit disk <b>before</b> the data page they describe, which answers the video's quiz question.</li>
+      <li><span class="added">added</span> Checkpoints let old WAL be <b>recycled</b>; the <b>page LSN</b> makes replay safe to repeat; the same WAL feeds <b>replication</b>.</li>
+      <li>One line: <b>WAL = how a database keeps the D in ACID.</b></li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">The auto-generated transcript writes the new name as "shou"; it is shown here as <b>'Shubh'</b> (the creator's name) and is only illustrative. "Write deadad logging", "ride log" and "asset property" in the captions are read as write-ahead logging, write log and ACID property. The description lists a "Conclusion" chapter without a clear time; it starts around 11:19 in the transcript. The 16 MB figure was given by the creator with "I think"; it matches PostgreSQL's default.</p>
+
+</body>
+</html>

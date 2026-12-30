@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Info, Play } from "lucide-react";
 
-import { ChapterGrid } from "@/components/chapter-card";
+import { CreatorChapters } from "@/components/creator-chapters";
 import { CreatorAvatar } from "@/components/creator-avatar";
 import { SiteFooter } from "@/components/site-footer";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -122,7 +122,7 @@ export default async function CreatorPage({
         </p>
       </nav>
 
-      <ChapterGrid chapters={chapters} />
+      <CreatorChapters chapters={chapters} />
 
       <Alert>
         <Info />

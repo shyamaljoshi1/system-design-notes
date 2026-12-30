@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consistent Hashing: Modulo Hashing, the Hash Ring and Virtual Nodes (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Consistent hashing · Distributed Databases course, video 10 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+  .db1{color:#2f6fdf;font-weight:700} .db2{color:#b07a00;font-weight:700} .db3{color:#1f8a57;font-weight:700} .db4{color:#6a3fb5;font-weight:700} .db5{color:#d64545;font-weight:700}
+  .formula { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; background:#0f1e3d; color:#ffcf6b; border-radius:4pt; padding:4pt 8pt; display:inline-block; margin:2pt 0 4pt; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 10 · Lecture notes</div>
+  <h1>Consistent Hashing: Modulo Hashing, the Hash Ring and Virtual Nodes</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length 11:30</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:10</b> Recap of previous video</div>
+    <div><b>02:38</b> Modulo hashing and its limitations</div>
+    <div><b>06:15</b> Consistent hashing explained</div>
+    <div><b>09:15</b> Virtual nodes and why they matter</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> <b>modulo hashing</b> (<code>hash(key) % N</code>) spreads rows across shards fine until <b>N changes</b>, then almost every row has to move; <b>consistent hashing</b> puts keys and servers on a <b>hash ring</b> and stores each key on the <b>first server clockwise</b>, so adding or removing a server only moves the data of <b>one neighbouring arc</b>; <b>virtual nodes</b> (many points per server) stop that neighbour from taking the whole extra load and keep the data spread <b>even</b>.</div>
+
+<p>This video picks up straight after the <b>sharding</b> video (video 9). There, <b>hash-based sharding</b> was covered at a high level; here the creator shows why the simple version of it breaks when you add or remove database servers, and how consistent hashing and virtual nodes fix it. The running example is a <code>users</code> table sharded on the <b>name</b> column, with a user called <b>Ben</b>.</p>
+
+<!-- ============ 1. RECAP ============ -->
+<h2><span class="num">1</span>Recap: why we shard at all <span class="ts">00:10 – 02:38</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 34%;">
+    <p>Your app gets lots of traffic, so the <b>database server</b> has to scale. Two options:</p>
+    <ul>
+      <li><b>Vertical scaling</b>: buy a bigger server (10 → 20 CPU cores, 16 → 64 GB RAM). <b>Limitation:</b> the specification <b>can't be increased infinitely</b>; there is no infinite CPU, RAM or storage.</li>
+      <li><b>Horizontal scaling</b>: use <b>many database servers</b> so the total load is <b>distributed</b> among them.</li>
+    </ul>
+    <p>To scale a database horizontally you <b>split every table</b>: some rows of <code>users</code> go to DB1, some to DB2, some to DB3. This is <b>sharding</b>. Splitting needs a <b>shard key</b> (the column you split on) and a <b>sharding strategy</b>: <b>directory-based</b>, <b>range-based</b> or <b>hash-based</b>. This video studies hash-based sharding in depth.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="10" y="13" font-size="9.5" font-weight="800" fill="#0f1e3d">VERTICAL SCALING</text>
+<text x="10" y="25" font-size="7.8" fill="#5b6578">make the one server bigger</text>
+<rect x="12" y="44" width="62" height="50" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+<text x="43" y="64" font-size="8.4" font-weight="700" text-anchor="middle" fill="#0f1e3d">DB</text>
+<text x="43" y="76" font-size="7.4" text-anchor="middle">10 cores</text><text x="43" y="86" font-size="7.4" text-anchor="middle">16 GB RAM</text>
+<line x1="80" y1="69" x2="108" y2="69" stroke="#3b4558" stroke-width="1.5" marker-end="url(#ag)"/>
+<rect x="114" y="34" width="86" height="70" rx="6" fill="#dbe7ff" stroke="#2f6fdf" stroke-width="1.6"/>
+<text x="157" y="58" font-size="9.5" font-weight="800" text-anchor="middle" fill="#0f1e3d">DB</text>
+<text x="157" y="72" font-size="7.8" text-anchor="middle">20 cores</text><text x="157" y="84" font-size="7.8" text-anchor="middle">64 GB RAM</text>
+<rect x="12" y="114" width="188" height="30" rx="4" fill="#fdeeee" stroke="#d64545"/>
+<text x="106" y="127" font-size="7.8" text-anchor="middle" font-weight="700" fill="#a12b2b">Limit: specs can't grow forever</text>
+<text x="106" y="138" font-size="7.4" text-anchor="middle" fill="#a12b2b">(no infinite CPU, RAM or storage)</text>
+<line x1="222" y1="8" x2="222" y2="150" stroke="#dfe4ec"/>
+<text x="236" y="13" font-size="9.5" font-weight="800" fill="#0f1e3d">HORIZONTAL SCALING = SHARDING</text>
+<text x="236" y="25" font-size="7.8" fill="#5b6578">many servers, each holds some rows of every table</text>
+<rect x="238" y="40" width="70" height="16" fill="#0f1e3d"/><text x="273" y="51" font-size="7.6" fill="#fff" text-anchor="middle" font-weight="700">users</text>
+<rect x="238" y="56" width="70" height="14" fill="#e3edff" stroke="#dfe4ec"/><text x="273" y="66" font-size="7.4" text-anchor="middle">row a</text>
+<rect x="238" y="70" width="70" height="14" fill="#e2f5ec" stroke="#dfe4ec"/><text x="273" y="80" font-size="7.4" text-anchor="middle">row b</text>
+<rect x="238" y="84" width="70" height="14" fill="#fff3d6" stroke="#dfe4ec"/><text x="273" y="94" font-size="7.4" text-anchor="middle">row c</text>
+<rect x="238" y="98" width="70" height="14" fill="#e3edff" stroke="#dfe4ec"/><text x="273" y="108" font-size="7.4" text-anchor="middle">row d</text>
+<line x1="312" y1="63" x2="372" y2="50" stroke="#3b4558" stroke-width="1.2" marker-end="url(#ag)"/>
+<line x1="312" y1="77" x2="372" y2="80" stroke="#3b4558" stroke-width="1.2" marker-end="url(#ag)"/>
+<line x1="312" y1="91" x2="372" y2="110" stroke="#3b4558" stroke-width="1.2" marker-end="url(#ag)"/>
+<rect x="376" y="38" width="84" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="418" y="52" font-size="8" text-anchor="middle" font-weight="700">DB1: rows a, d</text>
+<rect x="376" y="69" width="84" height="22" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="418" y="83" font-size="8" text-anchor="middle" font-weight="700">DB2: row b</text>
+<rect x="376" y="100" width="84" height="22" rx="4" fill="#fff3d6" stroke="#e8a317"/><text x="418" y="114" font-size="8" text-anchor="middle" font-weight="700">DB3: row c</text>
+<text x="348" y="140" font-size="7.6" text-anchor="middle" fill="#5b6578">total load spread across the servers</text>
+<rect x="10" y="156" width="450" height="34" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+<text x="20" y="170" font-size="8.2" font-weight="700" fill="#8a5a00">To split a table you choose two things:</text>
+<text x="20" y="183" font-size="8" fill="#1d2433">① a <tspan font-weight="700">shard key</tspan> (a column)  ② a <tspan font-weight="700">strategy</tspan>: directory · range · <tspan font-weight="800" fill="#d64545">hash ← this video</tspan></text>
+</svg>
+    <figcaption><b>Fig 1.</b> Vertical scaling hits a hardware ceiling; horizontal scaling (sharding) splits each table's rows across servers using a shard key and a strategy.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 2. MODULO HASHING ============ -->
+<h2><span class="num">2</span>Normal (modulo) hashing <span class="ts">02:38 – 03:57</span></h2>
+<div class="row top">
+  <div>
+    <p>Goal: split the <code>users</code> table across <b>3 database servers</b>.</p>
+    <ol class="num-list blue">
+      <li><b>Pick the shard key</b>: the <code>name</code> column. Rows are split on their name.</li>
+      <li><b>Apply the normal hash formula</b> with <b>N = 3</b> (number of servers):</li>
+    </ol>
+    <div class="formula">server = hash(shard key) % N</div>
+    <ul>
+      <li><code>hash("Ben") = 2235</code>, and <code>2235 % 3 = 0</code> → Ben's row is stored in <b>DB0</b>.</li>
+      <li>Another row lands in DB1, another in DB2, and so on.</li>
+      <li><b>Reads use the same formula</b>: "get Ben" → 2235 % 3 = 0 → the request goes to <b>DB0</b>, where the row really is.</li>
+    </ul>
+    <div class="key"><b>So far so good:</b> the formula works perfectly. The natural question is "then why do we need anything else?" The answer appears the moment <b>N changes</b>.</div>
+    <p style="font-size:7.6pt;color:#5b6578;">In Fig 2, Alice's and Carl's hash values are made up for the picture; only Ben's (2235) is from the video.</p>
+  </div>
+  <figure style="margin-top:0; flex: 0 0 52%;">
+    <svg viewBox="0 0 300 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<rect x="6" y="8" width="96" height="16" fill="#0f1e3d"/>
+<text x="36" y="19" font-size="7.6" fill="#fff" text-anchor="middle" font-weight="700">name (key)</text>
+<text x="80" y="19" font-size="7.6" fill="#fff" text-anchor="middle" font-weight="700">hash</text>
+<rect x="6" y="24" width="96" height="16" fill="#fff" stroke="#dfe4ec"/><text x="36" y="35" font-size="8" text-anchor="middle" font-weight="700">Ben</text><text x="80" y="35" font-size="8" text-anchor="middle">2235</text>
+<rect x="6" y="40" width="96" height="16" fill="#f6f8fb" stroke="#dfe4ec"/><text x="36" y="51" font-size="8" text-anchor="middle">Alice</text><text x="80" y="51" font-size="8" text-anchor="middle">1873</text>
+<rect x="6" y="56" width="96" height="16" fill="#fff" stroke="#dfe4ec"/><text x="36" y="67" font-size="8" text-anchor="middle">Carl</text><text x="80" y="67" font-size="8" text-anchor="middle">4022</text>
+<rect x="124" y="22" width="80" height="34" rx="5" fill="#0f1e3d"/>
+<text x="164" y="36" font-size="8" fill="#ffcf6b" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">hash(key)</text>
+<text x="164" y="49" font-size="8" fill="#ffcf6b" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">% N   (N=3)</text>
+<line x1="104" y1="40" x2="120" y2="40" stroke="#3b4558" stroke-width="1.3" marker-end="url(#ag)"/>
+<line x1="164" y1="58" x2="164" y2="78" stroke="#3b4558" stroke-width="1.3" marker-end="url(#ag)"/>
+<text x="210" y="34" font-size="7.2" fill="#5b6578">2235 % 3 = 0</text><text x="210" y="45" font-size="7.2" fill="#5b6578">1873 % 3 = 1</text><text x="210" y="56" font-size="7.2" fill="#5b6578">4022 % 3 = 2</text>
+<rect x="20" y="86" width="80" height="44" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="60" y="100" font-size="8.6" text-anchor="middle" font-weight="800">DB0</text><text x="60" y="114" font-size="8" text-anchor="middle">Ben</text>
+<rect x="110" y="86" width="80" height="44" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="150" y="100" font-size="8.6" text-anchor="middle" font-weight="800">DB1</text><text x="150" y="114" font-size="8" text-anchor="middle">Alice</text>
+<rect x="200" y="86" width="80" height="44" rx="5" fill="#fff3d6" stroke="#e8a317"/><text x="240" y="100" font-size="8.6" text-anchor="middle" font-weight="800">DB2</text><text x="240" y="114" font-size="8" text-anchor="middle">Carl</text>
+<rect x="6" y="142" width="288" height="38" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="150" y="156" font-size="7.9" text-anchor="middle" font-weight="700" fill="#146b45">Reads use the same formula: "get Ben" → 2235 % 3 = 0 → DB0 ✓</text>
+<text x="150" y="170" font-size="7.6" text-anchor="middle" fill="#146b45">Works perfectly … as long as N never changes</text>
+</svg>
+    <figcaption><b>Fig 2.</b> Modulo hashing: hash the shard key, take it mod N, and that number is the server, for writes and for reads.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 3. WHY MODULO BREAKS ============ -->
+<h2><span class="num">3</span>Why modulo hashing breaks when servers change <span class="ts">03:57 – 06:15</span></h2>
+<div class="row top">
+  <figure style="margin-top:0; flex: 0 0 52%;">
+    <svg viewBox="0 0 300 186" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<text x="6" y="12" font-size="8.6" font-weight="800" fill="#0f1e3d">Where does a read for Ben go?</text>
+<rect x="6" y="20" width="288" height="34" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="16" y="34" font-size="8.4" font-weight="800" fill="#0f1e3d">N = 3</text>
+<text x="16" y="47" font-size="7.4" fill="#5b6578">3 servers (Ben was written here)</text>
+<text x="120" y="40" font-size="8.2" font-family="DejaVu Sans Mono, monospace">2235 % 3 = 0</text>
+<text x="226" y="40" font-size="8.6" font-weight="800" fill="#1f8a57">→ DB0 ✓</text><rect x="6" y="60" width="288" height="34" rx="5" fill="#fdeeee" stroke="#d64545"/>
+<text x="16" y="74" font-size="8.4" font-weight="800" fill="#0f1e3d">N = 4</text>
+<text x="16" y="87" font-size="7.4" fill="#5b6578">added 1 server</text>
+<text x="120" y="80" font-size="8.2" font-family="DejaVu Sans Mono, monospace">2235 % 4 = 3</text>
+<text x="226" y="80" font-size="8.6" font-weight="800" fill="#d64545">→ DB3 ✗</text><rect x="6" y="100" width="288" height="34" rx="5" fill="#fdeeee" stroke="#d64545"/>
+<text x="16" y="114" font-size="8.4" font-weight="800" fill="#0f1e3d">N = 2</text>
+<text x="16" y="127" font-size="7.4" fill="#5b6578">removed 1 server</text>
+<text x="120" y="120" font-size="8.2" font-family="DejaVu Sans Mono, monospace">2235 % 2 = 1</text>
+<text x="226" y="120" font-size="8.6" font-weight="800" fill="#d64545">→ DB1 ✗</text>
+<rect x="6" y="142" width="288" height="38" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+<text x="150" y="156" font-size="7.9" text-anchor="middle" font-weight="700" fill="#8a5a00">Ben's row is still in DB0, so the read misses.</text>
+<text x="150" y="170" font-size="7.6" text-anchor="middle" fill="#8a5a00">Fix = move most rows to their new home (heavy, slow)</text>
+</svg>
+    <figcaption><b>Fig 3.</b> The same key maps to a different server as soon as N changes, but the data is still where the old N put it.</figcaption>
+  </figure>
+  <div>
+    <h3>Adding a server (3 → 4)</h3>
+    <p>N becomes 4. A read for Ben computes <code>2235 % 4 = 3</code> and goes to <b>DB3</b>, the new server. But Ben's row is <b>still in DB0</b>, so the read misses.</p>
+    <h3>Removing a server (3 → 2)</h3>
+    <p>Two servers are enough for the load, so N becomes 2. Now <code>2235 % 2 = 1</code> sends Ben's read to <b>DB1</b>, while the row is in <b>DB0</b>.</p>
+    <div class="warn"><b>The major drawback:</b> every time you <b>add or remove</b> a database server, you must <b>redistribute the data</b> of DB0, DB1 and DB2 to match the new N. That redistribution is <b>computationally heavy</b> and hurts <b>performance and network bandwidth</b>.</div>
+    <p>How much really moves? Not literally all of it, but most <span class="added">added</span>: a key stays only if <code>h % 3 == h % 4</code>, which is true for about 1 key in 4. Measured on 200,000 random keys: <b>3 → 4 moves 75%</b>, <b>3 → 2 moves 67%</b>, 10 → 11 moves 91%, 100 → 101 moves 99%. The bigger the cluster, the worse it gets.</p>
+  </div>
+</div>
+
+<!-- ============ 4. CONSISTENT HASHING ============ -->
+<h2><span class="num">4</span>Consistent hashing: the hash ring <span class="ts">06:15 – 07:48</span></h2>
+<p>Consistent hashing prevents those problems. Picture an <b>imaginary ring</b>. It is not a machine or a service; it <b>only exists in your code</b> (the routing logic that decides which server to call). Points on the ring are <b>hash values</b>: a hash function returns an integer from <b>0 to 2³²</b>, so the ring's points run from 0 to 2³² as well. For the explanation the video uses a small ring of <b>0 to 100</b>.</p>
+<div class="row top">
+  <div style="flex: 0 0 38%;">
+    <ul>
+      <li><b>Servers sit at points on the ring.</b> In the example: DB1 at 0, DB2 at 25, DB3 at 50, DB4 at 75.</li>
+      <li><b>Write:</b> take <code>hash("Ben")</code> as before, but <b>do not mod it by the number of servers</b>. Say it gives <b>15</b>. From 15, <b>move clockwise</b>; the <b>first database you meet</b> (DB2) stores Ben's row.</li>
+      <li><b>Read:</b> exactly the same flow: hash = 15, go clockwise, fetch from <b>DB2</b>.</li>
+    </ul>
+    <div class="key"><b>Why it helps:</b> a key's position depends only on the key, never on N. Each server owns the arc that <b>ends at its own point</b> (DB2 owns 0 → 25, DB3 owns 25 → 50, …).</div>
+    <p><b>Finding "the next server clockwise" fast</b> <span class="added">added</span>: keep the server positions in a <b>sorted array</b> and <b>binary-search</b> for the first position ≥ the key's hash; if none, wrap around to the first one. That is O(log S) per request for S points.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 218" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<circle cx="118" cy="108" r="72" fill="none" stroke="#dfe4ec" stroke-width="9"/>
+<path d="M46.0,108.0 A72,72 0 0 1 118.0,36.0" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M118.0,36.0 A72,72 0 0 1 190.0,108.0" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M190.0,108.0 A72,72 0 0 1 118.0,180.0" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M118.0,180.0 A72,72 0 0 1 46.0,108.0" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<text x="118.0" y="54.0" font-size="7" fill="#8a94a6" text-anchor="middle">0</text>
+<text x="175.0" y="111.0" font-size="7" fill="#8a94a6" text-anchor="middle">25</text>
+<text x="118.0" y="168.0" font-size="7" fill="#8a94a6" text-anchor="middle">50</text>
+<text x="61.0" y="111.0" font-size="7" fill="#8a94a6" text-anchor="middle">75</text>
+<circle cx="118.0" cy="36.0" r="7.5" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<text x="118.0" y="22.0" font-size="8.2" font-weight="700" fill="#2f6fdf" text-anchor="middle">DB1</text>
+<circle cx="190.0" cy="108.0" r="7.5" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<text x="207.0" y="111.0" font-size="8.2" font-weight="700" fill="#e8a317" text-anchor="middle">DB2</text>
+<circle cx="118.0" cy="180.0" r="7.5" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<text x="118.0" y="200.0" font-size="8.2" font-weight="700" fill="#1f8a57" text-anchor="middle">DB3</text>
+<circle cx="46.0" cy="108.0" r="7.5" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<text x="29.0" y="111.0" font-size="8.2" font-weight="700" fill="#6a3fb5" text-anchor="middle">DB4</text>
+<circle cx="176.2" cy="65.7" r="4" fill="#0f1e3d"/>
+<path d="M156.8,79.8 A48,48 0 0 1 165.8,103.5" fill="none" stroke="#d64545" stroke-width="1.6" marker-end="url(#ah)" stroke-dasharray="3 2"/>
+<text x="141.3" y="83.2" font-size="7.8" font-weight="700" fill="#0f1e3d" text-anchor="middle">Ben (15)</text>
+<text x="118" y="106" font-size="7.6" text-anchor="middle" fill="#5b6578">hash space</text>
+<text x="118" y="117" font-size="7.6" text-anchor="middle" fill="#5b6578">0 … 2³² (shown 0–100)</text>
+<text x="250" y="22" font-size="9" font-weight="800" fill="#0f1e3d">Rule: walk clockwise to the first server</text>
+<text x="250" y="40" font-size="8" fill="#1d2433">1. position = <tspan font-family="DejaVu Sans Mono, monospace">hash("Ben")</tspan> = 15</text>
+<text x="250" y="54" font-size="8" fill="#1d2433">2. move clockwise from 15</text>
+<text x="250" y="68" font-size="8" fill="#1d2433">3. first server met = <tspan font-weight="800" fill="#b07a00">DB2</tspan> (at 25) → store / read there</text>
+<text x="250" y="92" font-size="8.6" font-weight="800" fill="#0f1e3d">Who owns which arc</text>
+<rect x="250" y="100" width="10" height="10" fill="#e8a317"/><text x="266" y="109" font-size="8">DB2 owns 0 → 25</text>
+<rect x="250" y="116" width="10" height="10" fill="#1f8a57"/><text x="266" y="125" font-size="8">DB3 owns 25 → 50</text>
+<rect x="250" y="132" width="10" height="10" fill="#6a3fb5"/><text x="266" y="141" font-size="8">DB4 owns 50 → 75</text>
+<rect x="250" y="148" width="10" height="10" fill="#2f6fdf"/><text x="266" y="157" font-size="8">DB1 owns 75 → 100 (= 0)</text>
+<rect x="250" y="170" width="212" height="40" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+<text x="356" y="185" font-size="7.8" text-anchor="middle" font-weight="700" fill="#1c4fb0">N (number of servers) is not in the formula,</text>
+<text x="356" y="198" font-size="7.8" text-anchor="middle" fill="#1c4fb0">so a key's position never changes</text>
+</svg>
+    <figcaption><b>Fig 4.</b> The hash ring (0–100 for the example). Ben hashes to 15; walking clockwise, the first server is DB2, so Ben lives on DB2.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 5. ADD / REMOVE ============ -->
+<h2><span class="num">5</span>Adding or removing a server on the ring <span class="ts">07:48 – 09:15</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 36%;">
+    <p>The benefit over normal hashing shows up when you <b>add or remove</b> a database server.</p>
+    <h3>Add DB5</h3>
+    <p>A new server can go at <b>any point</b> (60, 65, anywhere). Put DB5 at <b>40</b>. Before, DB3 held everything from <b>25 to 50</b>. Now keys from <b>25 to 40</b> meet DB5 first, so <b>only that slice moves from DB3 to DB5</b>. That's it: DB1, DB2 and DB4 are untouched.</p>
+    <h3>Remove DB2</h3>
+    <p>Keys in <b>0 to 25</b> now walk past DB2's old spot and reach <b>DB3</b>, so only DB2's data moves to DB3. <b>No full redistribution.</b></p>
+    <p>In practice <span class="added">added</span>: a server's spot is usually <code>hash(server id or IP)</code>, not picked by hand, and the moving slice must be <b>copied before</b> the new server starts answering reads for it, or reads for that slice miss. Measured with 4 servers placed by hash, adding a 5th moved about <b>20%</b> of keys, close to the ideal 1/5, versus 75% for modulo hashing.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 226" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="112" y="12" font-size="8.8" font-weight="800" text-anchor="middle" fill="#0f1e3d">(a) Add DB5 at position 40</text>
+<circle cx="112" cy="100" r="60" fill="none" stroke="#dfe4ec" stroke-width="9"/>
+<path d="M52.0,100.0 A60,60 0 0 1 112.0,40.0" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M112.0,40.0 A60,60 0 0 1 172.0,100.0" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M172.0,100.0 A60,60 0 0 1 147.3,148.5" fill="none" stroke="#d64545" stroke-width="9" />
+<path d="M147.3,148.5 A60,60 0 0 1 112.0,160.0" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M112.0,160.0 A60,60 0 0 1 52.0,100.0" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<text x="112.0" y="58.0" font-size="7" fill="#8a94a6" text-anchor="middle">0</text>
+<text x="112.0" y="148.0" font-size="7" fill="#8a94a6" text-anchor="middle">50</text>
+<circle cx="112.0" cy="40.0" r="7.5" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<text x="112.0" y="26.0" font-size="8.2" font-weight="700" fill="#2f6fdf" text-anchor="middle">DB1</text>
+<circle cx="172.0" cy="100.0" r="7.5" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<text x="189.0" y="103.0" font-size="8.2" font-weight="700" fill="#e8a317" text-anchor="middle">DB2</text>
+<circle cx="147.3" cy="148.5" r="7.5" fill="#fff" stroke="#d64545" stroke-width="2.2"/>
+<text x="157.3" y="165.3" font-size="8.2" font-weight="700" fill="#d64545" text-anchor="middle">DB5</text>
+<circle cx="112.0" cy="160.0" r="7.5" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<text x="112.0" y="180.0" font-size="8.2" font-weight="700" fill="#1f8a57" text-anchor="middle">DB3</text>
+<circle cx="52.0" cy="100.0" r="7.5" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<text x="35.0" y="103.0" font-size="8.2" font-weight="700" fill="#6a3fb5" text-anchor="middle">DB4</text>
+<path d="M160.9,103.1 A49,49 0 0 1 143.2,137.8" fill="none" stroke="#d64545" stroke-width="2.2" stroke-dasharray="3 2"/>
+<text x="112" y="100" font-size="7.4" text-anchor="middle" fill="#5b6578">only 25 → 40</text>
+<text x="112" y="110" font-size="7.4" text-anchor="middle" fill="#5b6578">moves DB3 → DB5</text>
+<line x1="235" y1="20" x2="235" y2="168" stroke="#dfe4ec"/>
+<text x="352" y="12" font-size="8.8" font-weight="800" text-anchor="middle" fill="#0f1e3d">(b) Remove DB2 (was at 25)</text>
+<circle cx="352" cy="100" r="60" fill="none" stroke="#dfe4ec" stroke-width="9"/>
+<path d="M292.0,100.0 A60,60 0 0 1 352.0,40.0" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M352.0,40.0 A60,60 0 0 1 352.0,160.0" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M352.0,160.0 A60,60 0 0 1 292.0,100.0" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<text x="352.0" y="58.0" font-size="7" fill="#8a94a6" text-anchor="middle">0</text>
+<text x="352.0" y="148.0" font-size="7" fill="#8a94a6" text-anchor="middle">50</text>
+<circle cx="352.0" cy="40.0" r="7.5" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<text x="352.0" y="26.0" font-size="8.2" font-weight="700" fill="#2f6fdf" text-anchor="middle">DB1</text>
+<circle cx="352.0" cy="160.0" r="7.5" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<text x="352.0" y="180.0" font-size="8.2" font-weight="700" fill="#1f8a57" text-anchor="middle">DB3</text>
+<circle cx="292.0" cy="100.0" r="7.5" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<text x="275.0" y="103.0" font-size="8.2" font-weight="700" fill="#6a3fb5" text-anchor="middle">DB4</text>
+<circle cx="412.0" cy="100.0" r="7.5" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="412.0" y="103.2" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<path d="M355.1,51.1 A49,49 0 0 1 400.9,96.9" fill="none" stroke="#1f8a57" stroke-width="2.2" stroke-dasharray="3 2"/>
+<text x="352" y="100" font-size="7.4" text-anchor="middle" fill="#5b6578">only 0 → 25</text>
+<text x="352" y="110" font-size="7.4" text-anchor="middle" fill="#5b6578">moves DB2 → DB3</text>
+<rect x="10" y="188" width="450" height="32" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="235" y="201" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">Only the neighbour that shares the arc is touched; every other server keeps all its data.</text>
+<text x="235" y="213" font-size="7.6" text-anchor="middle" fill="#146b45">Modulo hashing would have reshuffled ~75% (add) or ~67% (remove) of all rows.</text>
+</svg>
+    <figcaption><b>Fig 5.</b> On the ring, adding or removing a server only moves one arc of keys, between two neighbours.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 6. VIRTUAL NODES ============ -->
+<h2><span class="num">6</span>The uneven-load problem and virtual nodes <span class="ts">09:15 – 11:30</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 36%;">
+    <h3>The problem</h3>
+    <p>Remove DB2 and <b>all</b> of its data (0 → 25) goes to <b>one</b> server, DB3. DB3 now holds <b>2× the data</b> of DB4 or DB1 (0 → 50 versus 25 each). The <b>distribution is uneven</b>, and so is the load.</p>
+    <h3>The fix: virtual nodes</h3>
+    <p>Besides each physical server's own point, place <b>extra virtual points</b> for it around the ring. Example: DB1 sits at 0 and is <b>also virtually</b> at 20, 40, 60, 80; every other server gets several points too. Each virtual node <b>maps back to its physical server</b>.</p>
+    <p>Now remove DB2: <b>all of its virtual nodes disappear</b> with it. Its many small arcs fall to <b>different</b> next servers clockwise (some to DB3, some to DB4, some to DB1), so the data, and therefore the load, stays <b>evenly distributed</b>.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 224" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="86" y="12" font-size="8.4" font-weight="800" text-anchor="middle" fill="#0f1e3d">4 servers × 5 positions each</text>
+<circle cx="86" cy="96" r="58" fill="none" stroke="#dfe4ec" stroke-width="9"/>
+<path d="M68.1,40.8 A58,58 0 0 1 86.0,38.0" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M86.0,38.0 A58,58 0 0 1 103.9,40.8" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M103.9,40.8 A58,58 0 0 1 120.1,49.1" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M120.1,49.1 A58,58 0 0 1 132.9,61.9" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M132.9,61.9 A58,58 0 0 1 141.2,78.1" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M141.2,78.1 A58,58 0 0 1 144.0,96.0" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M144.0,96.0 A58,58 0 0 1 141.2,113.9" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M141.2,113.9 A58,58 0 0 1 132.9,130.1" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M132.9,130.1 A58,58 0 0 1 120.1,142.9" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M120.1,142.9 A58,58 0 0 1 103.9,151.2" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M103.9,151.2 A58,58 0 0 1 86.0,154.0" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M86.0,154.0 A58,58 0 0 1 68.1,151.2" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M68.1,151.2 A58,58 0 0 1 51.9,142.9" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M51.9,142.9 A58,58 0 0 1 39.1,130.1" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M39.1,130.1 A58,58 0 0 1 30.8,113.9" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M30.8,113.9 A58,58 0 0 1 28.0,96.0" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M28.0,96.0 A58,58 0 0 1 30.8,78.1" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M30.8,78.1 A58,58 0 0 1 39.1,61.9" fill="none" stroke="#e8a317" stroke-width="9" />
+<path d="M39.1,61.9 A58,58 0 0 1 51.9,49.1" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M51.9,49.1 A58,58 0 0 1 68.1,40.8" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<circle cx="86.0" cy="38.0" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="103.9" cy="40.8" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="120.1" cy="49.1" r="4" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<circle cx="132.9" cy="61.9" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="141.2" cy="78.1" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="144.0" cy="96.0" r="4" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<circle cx="141.2" cy="113.9" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="132.9" cy="130.1" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="120.1" cy="142.9" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="103.9" cy="151.2" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="86.0" cy="154.0" r="4" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<circle cx="68.1" cy="151.2" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="51.9" cy="142.9" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="39.1" cy="130.1" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="30.8" cy="113.9" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="28.0" cy="96.0" r="4" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<circle cx="30.8" cy="78.1" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="39.1" cy="61.9" r="4" fill="#fff" stroke="#e8a317" stroke-width="2.2"/>
+<circle cx="51.9" cy="49.1" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="68.1" cy="40.8" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<text x="86.0" y="27.6" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="107.9" y="31.1" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="127.7" y="41.2" font-size="6.4" font-weight="700" fill="#e8a317" text-anchor="middle">2</text>
+<text x="143.4" y="56.9" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="153.5" y="76.7" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="157.0" y="98.6" font-size="6.4" font-weight="700" fill="#e8a317" text-anchor="middle">2</text>
+<text x="153.5" y="120.5" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="143.4" y="140.3" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="127.7" y="156.0" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="107.9" y="166.1" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="86.0" y="169.6" font-size="6.4" font-weight="700" fill="#e8a317" text-anchor="middle">2</text>
+<text x="64.1" y="166.1" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="44.3" y="156.0" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="28.6" y="140.3" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="18.5" y="120.5" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="15.0" y="98.6" font-size="6.4" font-weight="700" fill="#e8a317" text-anchor="middle">2</text>
+<text x="18.5" y="76.7" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="28.6" y="56.9" font-size="6.4" font-weight="700" fill="#e8a317" text-anchor="middle">2</text>
+<text x="44.3" y="41.2" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="64.1" y="31.1" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="86" y="94" font-size="7.2" text-anchor="middle" fill="#5b6578">each server owns</text>
+<text x="86" y="104" font-size="7.2" text-anchor="middle" fill="#5b6578">5 small arcs = 25%</text>
+<text x="250" y="12" font-size="8.4" font-weight="800" text-anchor="middle" fill="#0f1e3d">Remove DB2 (all 5 of its points)</text>
+<circle cx="250" cy="96" r="58" fill="none" stroke="#dfe4ec" stroke-width="9"/>
+<path d="M232.1,40.8 A58,58 0 0 1 250.0,38.0" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M250.0,38.0 A58,58 0 0 1 267.9,40.8" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M267.9,40.8 A58,58 0 0 1 296.9,61.9" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M296.9,61.9 A58,58 0 0 1 305.2,78.1" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M305.2,78.1 A58,58 0 0 1 305.2,113.9" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M305.2,113.9 A58,58 0 0 1 296.9,130.1" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M296.9,130.1 A58,58 0 0 1 284.1,142.9" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M284.1,142.9 A58,58 0 0 1 267.9,151.2" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M267.9,151.2 A58,58 0 0 1 232.1,151.2" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M232.1,151.2 A58,58 0 0 1 215.9,142.9" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M215.9,142.9 A58,58 0 0 1 203.1,130.1" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<path d="M203.1,130.1 A58,58 0 0 1 194.8,113.9" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M194.8,113.9 A58,58 0 0 1 194.8,78.1" fill="none" stroke="#2f6fdf" stroke-width="9" />
+<path d="M194.8,78.1 A58,58 0 0 1 215.9,49.1" fill="none" stroke="#1f8a57" stroke-width="9" />
+<path d="M215.9,49.1 A58,58 0 0 1 232.1,40.8" fill="none" stroke="#6a3fb5" stroke-width="9" />
+<circle cx="250.0" cy="38.0" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="267.9" cy="40.8" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="296.9" cy="61.9" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="305.2" cy="78.1" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="305.2" cy="113.9" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="296.9" cy="130.1" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="284.1" cy="142.9" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="267.9" cy="151.2" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="232.1" cy="151.2" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="215.9" cy="142.9" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="203.1" cy="130.1" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="194.8" cy="113.9" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="194.8" cy="78.1" r="4" fill="#fff" stroke="#2f6fdf" stroke-width="2.2"/>
+<circle cx="215.9" cy="49.1" r="4" fill="#fff" stroke="#1f8a57" stroke-width="2.2"/>
+<circle cx="232.1" cy="40.8" r="4" fill="#fff" stroke="#6a3fb5" stroke-width="2.2"/>
+<circle cx="284.1" cy="49.1" r="4" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="284.1" y="52.3" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<circle cx="308.0" cy="96.0" r="4" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="308.0" y="99.2" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<circle cx="250.0" cy="154.0" r="4" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="250.0" y="157.2" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<circle cx="192.0" cy="96.0" r="4" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="192.0" y="99.2" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<circle cx="203.1" cy="61.9" r="4" fill="#fff" stroke="#b9c0cc" stroke-width="1.6" stroke-dasharray="2 1.5"/>
+<text x="203.1" y="65.1" font-size="9" font-weight="800" fill="#d64545" text-anchor="middle">×</text>
+<text x="250.0" y="27.6" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="271.9" y="31.1" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="307.4" y="56.9" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="317.5" y="76.7" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="317.5" y="120.5" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="307.4" y="140.3" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="291.7" y="156.0" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="271.9" y="166.1" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="228.1" y="166.1" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="208.3" y="156.0" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="192.6" y="140.3" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="182.5" y="120.5" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="182.5" y="76.7" font-size="6.4" font-weight="700" fill="#2f6fdf" text-anchor="middle">1</text>
+<text x="208.3" y="41.2" font-size="6.4" font-weight="700" fill="#1f8a57" text-anchor="middle">3</text>
+<text x="228.1" y="31.1" font-size="6.4" font-weight="700" fill="#6a3fb5" text-anchor="middle">4</text>
+<text x="250" y="94" font-size="7.2" text-anchor="middle" fill="#5b6578">DB2's arcs go to</text>
+<text x="250" y="104" font-size="7.2" text-anchor="middle" fill="#5b6578">DB4, DB3, DB4, DB1, DB3</text>
+<text x="10" y="178" font-size="7" fill="#5b6578">Labels 1–4 = DB1–DB4. Layout is illustrative</text>
+<text x="10" y="188" font-size="7" fill="#5b6578">(positions every 5 on a 0–100 ring).</text>
+<text x="340" y="30" font-size="8.4" font-weight="700" fill="#0f1e3d">No vnodes, DB2 removed</text>
+<text x="340" y="46.5" font-size="7.8" font-weight="700" fill="#2f6fdf">DB1</text>
+<rect x="368" y="38" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="38" width="28.3" height="11" rx="2" fill="#2f6fdf"/>
+<text x="399.3" y="46.5" font-size="7.8" font-weight="700" fill="#1d2433">25%</text>
+<text x="340" y="61.5" font-size="7.8" font-weight="700" fill="#1f8a57">DB3</text>
+<rect x="368" y="53" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="53" width="56.7" height="11" rx="2" fill="#1f8a57"/>
+<text x="427.7" y="61.5" font-size="7.8" font-weight="700" fill="#1d2433">50%</text>
+<text x="340" y="76.5" font-size="7.8" font-weight="700" fill="#6a3fb5">DB4</text>
+<rect x="368" y="68" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="68" width="28.3" height="11" rx="2" fill="#6a3fb5"/>
+<text x="399.3" y="76.5" font-size="7.8" font-weight="700" fill="#1d2433">25%</text>
+<text x="340" y="108" font-size="8.4" font-weight="700" fill="#0f1e3d">5 vnodes each, DB2 removed</text>
+<text x="340" y="124.5" font-size="7.8" font-weight="700" fill="#2f6fdf">DB1</text>
+<rect x="368" y="116" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="116" width="34.0" height="11" rx="2" fill="#2f6fdf"/>
+<text x="405.0" y="124.5" font-size="7.8" font-weight="700" fill="#1d2433">30%</text>
+<text x="340" y="139.5" font-size="7.8" font-weight="700" fill="#1f8a57">DB3</text>
+<rect x="368" y="131" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="131" width="39.7" height="11" rx="2" fill="#1f8a57"/>
+<text x="410.7" y="139.5" font-size="7.8" font-weight="700" fill="#1d2433">35%</text>
+<text x="340" y="154.5" font-size="7.8" font-weight="700" fill="#6a3fb5">DB4</text>
+<rect x="368" y="146" width="68.0" height="11" rx="2" fill="#eef1f6"/>
+<rect x="368" y="146" width="39.7" height="11" rx="2" fill="#6a3fb5"/>
+<text x="410.7" y="154.5" font-size="7.8" font-weight="700" fill="#1d2433">35%</text>
+<rect x="10" y="196" width="450" height="24" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="235" y="211" font-size="7.9" text-anchor="middle" font-weight="700" fill="#146b45">The removed server's load is shared by several servers instead of dumped on one neighbour.</text>
+</svg>
+    <figcaption><b>Fig 6.</b> With virtual nodes each server owns many small arcs; when one server leaves, its arcs are split across the others instead of doubling one neighbour.</figcaption>
+  </figure>
+</div>
+<p>The video's spoken ranges for this step (0 → 10 to DB3, 10 → 15 to DB4, 15 → 20 to DB1, 20 → 30 to DB3) follow its on-screen drawing, which the transcript doesn't show, so Fig 6 uses its own evenly spaced layout to show the same idea.</p>
+
+<h3>How even is "even"? <span class="added">added</span></h3>
+<p>Measured on 200,000 keys with 4 servers whose points come from hashing their names. With 1 point each, the shares were very uneven even <b>before</b> any removal; more virtual nodes bring each share close to 25%, and after removing a server, close to 33% each.</p>
+<table>
+  <tr><th>Points per server</th><th>Shares of 4 servers (DB1/DB2/DB3/DB4)</th><th>After removing DB2 (DB1/DB3/DB4)</th></tr>
+  <tr><td>1 (no vnodes)</td><td>49% / 19% / 1% / 31%</td><td>68% / 1% / 31%</td></tr>
+  <tr><td>10</td><td>31% / 22% / 18% / 30%</td><td>40% / 26% / 33%</td></tr>
+  <tr><td>100</td><td>26% / 28% / 24% / 23%</td><td>34% / 33% / 33%</td></tr>
+  <tr><td>256</td><td>24% / 26% / 25% / 25%</td><td>36% / 33% / 32%</td></tr>
+</table>
+<p>Two more uses of virtual nodes <span class="added">added</span>: a <b>bigger server can get more virtual nodes</b> so it takes a bigger share, and real systems use many per server (Amazon's Dynamo paper introduced them; Cassandra's <code>num_tokens</code> setting is the number of virtual nodes per server).</p>
+
+<!-- ============ 7. CORRECTIONS ============ -->
+<h2><span class="num">7</span>Corrections and extra context</h2>
+<div class="warn">
+  <ul style="margin-bottom:0;">
+    <li><b>"Redistribute all the data"</b> is a slight overstatement <span class="added">added</span>: with modulo hashing, going from 3 to 4 servers moves about <b>75%</b> of rows and 3 to 2 about <b>67%</b>, not 100%. Still most of the data, which is the real point.</li>
+    <li><b>Ben's hash</b> is said as <b>2235</b> at 03:30 and as "235" at 04:27. It is the same row; 2235 is the value that matches all three results in the video (2235 % 3 = 0 → DB0, % 4 = 3 → DB3, % 2 = 1 → DB1). "235" would give 235 % 3 = 1, not DB0.</li>
+    <li><b>"You won't mod this value"</b>: you don't mod by the <b>number of servers</b>, but the hash is still a number in a <b>fixed</b> range (the ring size). A 32-bit hash gives <b>0 to 2³² − 1</b>; some systems use other ranges (Cassandra's default partitioner uses 64-bit tokens) <span class="added">added</span>.</li>
+    <li><b>"Now the distribution is even"</b>: virtual nodes make it <b>much more even</b>, not perfectly even. With only a handful per server there is still noticeable skew (see the table above); that is why real systems use dozens to hundreds <span class="added">added</span>.</li>
+    <li><b>Replication on the ring</b> <span class="added">added</span>: Dynamo-style systems store each key on the first server clockwise <b>and the next few distinct servers</b> after it, which is how the ring also decides replicas. Replication is the topic of the next videos in this course.</li>
+  </ul>
+</div>
+
+<!-- ============ 8. AT A GLANCE ============ -->
+<h2><span class="num">8</span>Modulo vs consistent hashing at a glance</h2>
+<table>
+  <tr><th>Approach</th><th>How a key finds its server</th><th>Add or remove a server</th><th>Load balance</th></tr>
+  <tr><td>Modulo hashing</td><td><code>hash(key) % N</code></td><td>Almost every key changes server (~75% for 3 → 4) → heavy redistribution</td><td>Even while N is fixed</td></tr>
+  <tr><td>Consistent hashing</td><td>Position = <code>hash(key)</code> on a ring; first server <b>clockwise</b></td><td>Only one arc moves, between two neighbours</td><td>Uneven: a removed server's whole arc lands on one neighbour (2× load)</td></tr>
+  <tr><td>Consistent hashing + virtual nodes</td><td>Same, but each server has <b>many points</b> on the ring</td><td>Many small arcs move, spread over many servers</td><td><b>Close to even</b>; more vnodes, more even</td></tr>
+</table>
+
+<!-- ============ 9. QUICK REVISION ============ -->
+<h2><span class="num">9</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Vertical scaling</b> has a ceiling; <b>horizontal scaling</b> = <b>sharding</b>: split each table's rows across servers using a <b>shard key</b> and a <b>strategy</b> (directory, range, hash).</li>
+      <li><b>Modulo hashing:</b> <code>server = hash(key) % N</code>. Ben: 2235 % 3 = 0 → DB0; reads use the same formula.</li>
+      <li>Change <b>N</b> (add or remove a server) and most keys map elsewhere (Ben → DB3 with N=4, DB1 with N=2), so you must <b>redistribute</b> data: slow, heavy on performance and bandwidth.</li>
+      <li><b>Consistent hashing:</b> an <b>imaginary ring</b> of hash values (0 … 2³²) that lives in code; servers sit on it.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Key goes to the <b>first server clockwise</b> from <code>hash(key)</code>; N is not in the formula.</li>
+      <li><b>Add</b> DB5 at 40 → only 25–40 moves from DB3 to DB5. <b>Remove</b> DB2 → only 0–25 moves to DB3.</li>
+      <li>Weak spot: the neighbour inherits the <b>whole arc</b> → 2× data → <b>uneven load</b>.</li>
+      <li><b>Virtual nodes:</b> each server gets <b>many points</b> on the ring; removing a server spreads its small arcs across the others → <b>even distribution</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">The transcript writes "Ben" once as "ban". Percentages tagged <i>added</i> come from a quick simulation (MD5 hash, 200,000 keys), not from the video, and will vary a little with other hash functions and key sets. Figure layouts follow the video's numbers where it gives them (servers at 0/25/50/75, Ben at 15, DB5 at 40); Fig 6's virtual-node positions are illustrative.</p>
+
+</body>
+</html>

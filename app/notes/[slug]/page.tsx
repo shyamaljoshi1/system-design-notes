@@ -29,6 +29,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { getCreator } from "@/data/creators";
+import { getPlaylist } from "@/data/playlists";
 import { plural, youtubeUrl } from "@/lib/format";
 import {
   allChapters,
@@ -72,6 +73,7 @@ export default async function ChapterPage({
   if (!chapter) notFound();
 
   const creator = getCreator(chapter.creator);
+  const playlist = chapter.playlist ? getPlaylist(chapter.playlist) : undefined;
   const notes = getNotes(slug);
   const video = youtubeUrl(chapter.video.id);
   const index = allChapters.indexOf(chapter);
@@ -106,6 +108,18 @@ export default async function ChapterPage({
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
+            {playlist && (
+              <>
+                <BreadcrumbItem>
+                  <BreadcrumbLink asChild>
+                    <Link href={`/creators/${creator.id}#${playlist.id}`}>
+                      {playlist.name}
+                    </Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+              </>
+            )}
             <BreadcrumbItem>
               <BreadcrumbPage>Chapter {chapter.number}</BreadcrumbPage>
             </BreadcrumbItem>

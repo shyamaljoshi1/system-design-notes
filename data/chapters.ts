@@ -6,7 +6,8 @@ export type Topic =
   | "Microservices"
   | "Cloud"
   | "Queues"
-  | "Security";
+  | "Security"
+  | "Databases";
 
 export type Chapter = {
   /** Used in the address (/notes/<slug>) and in the notes and PDF file names. */
@@ -22,6 +23,8 @@ export type Chapter = {
   /** Pages in the notes PDF. */
   pages: number;
   video: { id: string; title: string; duration: string };
+  /** The YouTube playlist the video belongs to: an id in data/playlists.ts. */
+  playlist?: string;
 };
 
 export const chapters: Chapter[] = [
@@ -156,6 +159,186 @@ export const chapters: Chapter[] = [
       duration: "28:39",
     },
   },
+  {
+    slug: "distributed-databases-intro",
+    number: 10,
+    creator: "shubh-patel",
+    title: "Distributed databases: the course roadmap",
+    shortTitle: "DB roadmap",
+    topics: ["Databases"],
+    pages: 4,
+    video: {
+      id: "SJ_L46_4xdM",
+      title: "Distributed Databases – Struggling with System Design? Watch This",
+      duration: "5:55",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "database-fundamentals",
+    number: 11,
+    creator: "shubh-patel",
+    title: "Database fundamentals: disk, pages and full table scans",
+    shortTitle: "DB basics",
+    topics: ["Databases"],
+    pages: 4,
+    video: {
+      id: "JJwyBXfHC10",
+      title: "Database Fundamentals in 9 Minutes (Disk, Pages, Indexing)",
+      duration: "8:30",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "database-indexes",
+    number: 12,
+    creator: "shubh-patel",
+    title: "Database indexes: B+ tree, geohashing and inverted index",
+    shortTitle: "Indexes",
+    topics: ["Databases"],
+    pages: 5,
+    video: {
+      id: "QFe1AfvMgko",
+      title: "Stop Using the Wrong Database Index (B+ Tree, Geohashing, Inverted Explained)",
+      duration: "12:06",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "acid",
+    number: 13,
+    creator: "shubh-patel",
+    title: "ACID: atomicity, consistency, isolation and durability",
+    shortTitle: "ACID",
+    topics: ["Databases"],
+    pages: 5,
+    video: {
+      id: "o7FUG2k9Y-k",
+      title: "ACID in Databases — The Only Explanation You Need",
+      duration: "10:26",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "isolation-levels",
+    number: 14,
+    creator: "shubh-patel",
+    title: "Isolation anomalies and isolation levels",
+    shortTitle: "Isolation levels",
+    topics: ["Databases"],
+    pages: 5,
+    video: {
+      id: "0ZFNCfu-ywI",
+      title: "Database Isolation Levels Explained (Dirty, Phantom, Lost Update) | With Example",
+      duration: "15:44",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "pessimistic-concurrency-control",
+    number: 15,
+    creator: "shubh-patel",
+    title: "Pessimistic concurrency control: 2PL, cascading aborts and deadlocks",
+    shortTitle: "2PL & locks",
+    topics: ["Databases"],
+    pages: 6,
+    video: {
+      id: "HAywXOB0aso",
+      title: "Pessimistic Concurrency Control | 2PL, Deadlocks & Cascading Aborts",
+      duration: "17:46",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "postgresql-mvcc",
+    number: 16,
+    creator: "shubh-patel",
+    title: "PostgreSQL MVCC and locks in Read Committed",
+    shortTitle: "Postgres MVCC",
+    topics: ["Databases"],
+    pages: 5,
+    video: {
+      id: "IRRYaIAM1Zw",
+      title: "How Does PostgreSQL Use MVCC and Locks in Read Committed?",
+      duration: "13:28",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "write-ahead-logging",
+    number: 17,
+    creator: "shubh-patel",
+    title: "Write-ahead logging: how databases survive a crash",
+    shortTitle: "WAL",
+    topics: ["Databases"],
+    pages: 4,
+    video: {
+      id: "VP00nqv6txY",
+      title: "The Secret Behind Database Durability: Write-Ahead Logging (WAL)",
+      duration: "11:40",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "sharding",
+    number: 18,
+    creator: "shubh-patel",
+    title: "Sharding: shard keys, strategies and challenges",
+    shortTitle: "Sharding",
+    topics: ["Databases"],
+    pages: 6,
+    video: {
+      id: "7mJs7GKuyhQ",
+      title: "Database Sharding: Shard Keys, Strategies & Challenges",
+      duration: "21:37",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "consistent-hashing",
+    number: 19,
+    creator: "shubh-patel",
+    title: "Consistent hashing: the hash ring and virtual nodes",
+    shortTitle: "Consistent hashing",
+    topics: ["Databases"],
+    pages: 5,
+    video: {
+      id: "4ly5J46fu8g",
+      title: "Understand Consistent Hashing in 10 Minutes | Modulo Hashing to Virtual Nodes",
+      duration: "11:30",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "single-leader-replication",
+    number: 20,
+    creator: "shubh-patel",
+    title: "Single-leader replication: sync, async, quorum and read consistency",
+    shortTitle: "Single leader",
+    topics: ["Databases"],
+    pages: 6,
+    video: {
+      id: "gEvXK-5A8LE",
+      title: "Single Leader Replication in Distributed Systems | Complete Beginner to Advanced Guide",
+      duration: "21:38",
+    },
+    playlist: "distributed-databases",
+  },
+  {
+    slug: "multi-leader-replication",
+    number: 21,
+    creator: "shubh-patel",
+    title: "Multi-leader replication: write conflicts, last write wins and CRDT counters",
+    shortTitle: "Multi-leader",
+    topics: ["Databases"],
+    pages: 6,
+    video: {
+      id: "uMQOF7xRoAY",
+      title: "Multi-Leader Replication in Distributed Systems | Complete Beginner Guide",
+      duration: "13:47",
+    },
+    playlist: "distributed-databases",
+  },
 ];
 
 /** The "Learning order" tab on the home page. */
@@ -180,5 +363,10 @@ export const parts: { name: string; description: string; chapters: number[] }[] 
       name: "Part 4 · Web security",
       description: "What the browser lets your frontend do",
       chapters: [9],
+    },
+    {
+      name: "Part 5 · Databases and distributed data",
+      description: "How a database stores, protects and spreads your data",
+      chapters: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
     },
   ];

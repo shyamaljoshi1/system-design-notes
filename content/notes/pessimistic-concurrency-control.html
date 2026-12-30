@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pessimistic Concurrency Control: 2PL, Cascading Aborts and Deadlocks (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Pessimistic Concurrency Control · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 6 · Lecture notes</div>
+  <h1>Pessimistic Concurrency Control: 2PL, Cascading Aborts and Deadlocks</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 17.8 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:32</b> Why</div>
+    <div><b>01:53</b> Basics about locks</div>
+    <div><b>03:27</b> Read skew</div>
+    <div><b>07:07</b> 2PL</div>
+    <div><b>11:09</b> Cascading abort</div>
+    <div><b>13:38</b> Rigorous 2PL</div>
+    <div><b>15:03</b> Deadlock</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> isolation levels are the "what"; <b>pessimistic concurrency control</b> is one "how": transactions take <b>shared (read)</b> and <b>exclusive (write)</b> locks. Releasing a lock too early causes <b>read skew</b>, so <b>two-phase locking (2PL)</b> says "acquire everything first, release after"; 2PL still lets others read uncommitted data, which causes <b>cascading aborts</b>, so <b>rigorous 2PL</b> holds every lock until commit/abort; and any locking scheme can <b>deadlock</b>, which the database <b>detects as a cycle</b> and breaks by <b>aborting one victim</b>.</div>
+
+<p>This video continues straight from the isolation-levels video (video 5). The plan: lock types at a high level, then why we need <b>two-phase locking</b> and <b>rigorous two-phase locking</b>, then the <b>cascading abort</b> and <b>deadlock</b> problems. All of it sits under <b>pessimistic concurrency control</b>, which databases use to <b>implement</b> the isolation levels.</p>
+
+<!-- ============ 1. WHY ============ -->
+<h2><span class="num">1</span>Why learn concurrency control if isolation levels exist? <span class="ts">00:32 – 01:53</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <p>The last video listed the <b>problems</b> that appear when transactions run concurrently, and the <b>isolation levels</b> that prevent them. So why study techniques like <b>pessimistic</b> or <b>multi-version</b> concurrency control?</p>
+    <p><b>Analogy:</b> you call C++'s <code>sort()</code>: unsorted array in, sorted array out. Inside, C++ uses <b>some algorithm</b> (merge sort, quick sort…), and you never see it.</p>
+    <div class="key">Same here: the isolation level is the <b>promise</b>; behind the scenes the database runs a <b>protocol</b> to keep it, such as <b>two-phase locking</b>, <b>rigorous two-phase locking</b> or <b>snapshot isolation</b>.</div>
+    <p style="font-size:8pt;"><span class="added">added</span> 2PL and rigorous 2PL are <b>pessimistic</b> (block first, assume conflicts will happen). Snapshot isolation is a <b>multi-version (MVCC)</b> technique, the subject of the next video (PostgreSQL MVCC).</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="f1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="80" y="14" font-size="8.4" text-anchor="middle" font-weight="700" fill="#5b6578">WHAT you ask for</text>
+<text x="330" y="14" font-size="8.4" text-anchor="middle" font-weight="700" fill="#5b6578">HOW it is done behind the scenes</text>
+<rect x="10" y="24" width="140" height="44" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="80" y="42" font-size="9.4" text-anchor="middle" font-weight="800" fill="#1c4fb0">sort(v) in C++</text>
+<text x="80" y="57" font-size="7.8" text-anchor="middle" fill="#1c4fb0">unsorted in → sorted out</text>
+<line x1="152" y1="46" x2="196" y2="46" stroke="#3b4558" stroke-width="1.4" marker-end="url(#f1a)"/>
+<rect x="200" y="24" width="82" height="44" rx="6" fill="#fff" stroke="#8a94a6"/><text x="241" y="50" font-size="8.4" text-anchor="middle">merge sort</text>
+<rect x="290" y="24" width="82" height="44" rx="6" fill="#fff" stroke="#8a94a6"/><text x="331" y="50" font-size="8.4" text-anchor="middle">quick sort</text>
+<rect x="380" y="24" width="82" height="44" rx="6" fill="#fff" stroke="#8a94a6"/><text x="421" y="50" font-size="8.4" text-anchor="middle">bubble sort…</text>
+<rect x="10" y="84" width="140" height="52" rx="6" fill="#fff8e6" stroke="#c88a00"/>
+<text x="80" y="103" font-size="9.4" text-anchor="middle" font-weight="800" fill="#6b4500">Isolation level</text>
+<text x="80" y="117" font-size="7.8" text-anchor="middle" fill="#6b4500">"prevent these anomalies"</text>
+<text x="80" y="129" font-size="7.4" text-anchor="middle" fill="#6b4500">(previous video)</text>
+<line x1="152" y1="110" x2="196" y2="110" stroke="#3b4558" stroke-width="1.4" marker-end="url(#f1a)"/>
+<rect x="200" y="84" width="82" height="52" rx="6" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/><text x="241" y="104" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">2PL</text><text x="241" y="118" font-size="7.2" text-anchor="middle" fill="#146b45">locking</text><text x="241" y="129" font-size="7" text-anchor="middle" fill="#146b45">(this video)</text>
+<rect x="290" y="84" width="82" height="52" rx="6" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/><text x="331" y="104" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">rigorous 2PL</text><text x="331" y="118" font-size="7.2" text-anchor="middle" fill="#146b45">locking</text><text x="331" y="129" font-size="7" text-anchor="middle" fill="#146b45">(this video)</text>
+<rect x="380" y="84" width="82" height="52" rx="6" fill="#f1ebfb" stroke="#6a3fb5"/><text x="421" y="104" font-size="8.4" text-anchor="middle" font-weight="700" fill="#6a3fb5">snapshot iso.</text><text x="421" y="118" font-size="7.2" text-anchor="middle" fill="#6a3fb5">multi-version</text><text x="421" y="129" font-size="7" text-anchor="middle" fill="#6a3fb5">(next video)</text>
+</svg>
+    <figcaption><b>Fig 1.</b> An isolation level is like <code>sort()</code>: you ask for the result, the database picks the protocol that delivers it.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 2. LOCKS ============ -->
+<h2><span class="num">2</span>Basics about locks: shared and exclusive <span class="ts">01:53 – 03:27</span></h2>
+<p>To <b>read</b> or <b>write</b> a specific row, a transaction must first take a <b>lock</b> on that row:</p>
+<ul>
+  <li><b>Shared lock (S)</b> for reading. If TX1 holds S on a row, TX2 can <b>also</b> take S and read it at the same time: <b>many transactions may hold S on the same row at once</b>.</li>
+  <li><b>Exclusive lock (X)</b> for writing/updating. While TX1 holds X on a row, <b>no other transaction can take S or X</b> on it: nobody else can read or update that row.</li>
+  <li>The reverse also holds (the video uses it at 05:13): if even <b>one</b> transaction holds S on a row, <b>no other transaction can get X</b> on it.</li>
+</ul>
+<div class="row top">
+  <div style="flex: 0 0 36%;">
+    <table>
+      <tr><th>Held \ Asked</th><th>S (read)</th><th>X (write)</th></tr>
+      <tr><td>none</td><td>✓ granted</td><td>✓ granted</td></tr>
+      <tr><td>S</td><td>✓ granted</td><td style="color:#a12b2b;font-weight:700;">✕ wait</td></tr>
+      <tr><td>X</td><td style="color:#a12b2b;font-weight:700;">✕ wait</td><td style="color:#a12b2b;font-weight:700;">✕ wait</td></tr>
+    </table>
+    <p style="font-size:7.8pt;color:#5b6578;"><span class="added">added</span> This grid is the standard <b>lock compatibility matrix</b>; only S + S is compatible.</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 132" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+<marker id="f2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+<text x="115" y="13" font-size="9" text-anchor="middle" font-weight="800" fill="#146b45">S lock (read): many at once</text>
+<rect x="70" y="52" width="90" height="28" rx="4" fill="#ffd772" stroke="#c88a00"/><text x="115" y="70" font-size="9" text-anchor="middle" font-weight="700">row R</text>
+<rect x="8" y="22" width="56" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="36" y="37" font-size="8.4" text-anchor="middle" font-weight="700" fill="#1c4fb0">TX1 · S</text>
+<rect x="8" y="92" width="56" height="22" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="36" y="107" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">TX2 · S</text>
+<rect x="166" y="57" width="56" height="22" rx="4" fill="#fff" stroke="#8a94a6"/><text x="194" y="72" font-size="8.4" text-anchor="middle">TX3 · S</text>
+<line x1="64" y1="38" x2="84" y2="52" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#f2a)"/>
+<line x1="64" y1="98" x2="84" y2="81" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#f2a)"/>
+<text x="115" y="128" font-size="7.8" text-anchor="middle" fill="#146b45">all granted: readers don't block readers</text>
+<line x1="236" y1="8" x2="236" y2="124" stroke="#dfe4ec"/>
+<text x="355" y="13" font-size="9" text-anchor="middle" font-weight="800" fill="#a12b2b">X lock (write): one, and no one else</text>
+<rect x="310" y="52" width="90" height="28" rx="4" fill="#ffd772" stroke="#c88a00"/><text x="355" y="70" font-size="9" text-anchor="middle" font-weight="700">row R</text>
+<rect x="246" y="22" width="56" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.4"/><text x="274" y="37" font-size="8.4" text-anchor="middle" font-weight="700" fill="#1c4fb0">TX1 · X</text>
+<line x1="302" y1="38" x2="322" y2="52" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#f2a)"/>
+<rect x="408" y="30" width="56" height="22" rx="4" fill="#fdeeee" stroke="#d64545"/><text x="436" y="45" font-size="8.4" text-anchor="middle" font-weight="700" fill="#a12b2b">TX2 · S</text>
+<rect x="408" y="82" width="56" height="22" rx="4" fill="#fdeeee" stroke="#d64545"/><text x="436" y="97" font-size="8.4" text-anchor="middle" font-weight="700" fill="#a12b2b">TX3 · X</text>
+<line x1="408" y1="44" x2="402" y2="58" stroke="#d64545" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#f2r)"/>
+<line x1="408" y1="92" x2="402" y2="78" stroke="#d64545" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#f2r)"/>
+<text x="355" y="118" font-size="7.8" text-anchor="middle" fill="#a12b2b">TX2 can't read, TX3 can't write: both wait</text>
+<text x="355" y="128" font-size="7.4" text-anchor="middle" fill="#5b6578">(and a held S lock also blocks a new X lock)</text>
+</svg>
+    <figcaption><b>Fig 2.</b> Shared locks let many transactions read one row together; an exclusive lock shuts everyone else out of that row.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 3. READ SKEW ============ -->
+<h2><span class="num">3</span>The problem 2PL solves: read skew <span class="ts">03:27 – 07:07</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 37%;">
+    <p>Two accounts, <b>A = $1,000</b> and <b>B = $1,000</b> (total $2,000). Two transactions run concurrently:</p>
+    <ul>
+      <li><b>TX1</b> transfers <b>$100 from A to B</b>.</li>
+      <li><b>TX2</b> only <b>reads the total</b> money in both accounts.</li>
+    </ul>
+    <p>Both use locks correctly, row by row (Fig 3). The weak spot is step 5: TX1 <b>unlocks A</b> right after writing it, then later <b>locks B</b>. In that window TX2 reads the <b>new A (900)</b>, then the <b>old B (1000)</b>, and gets <b>$1,900</b>.</p>
+    <div class="warn"><b>Read skew (read inconsistency):</b> at any moment the total should be $2,000 (1000 + 1000 before the transfer, 900 + 1100 after). TX2 mixed a value from <b>after</b> the transfer with a value from <b>before</b> it, and saw a total that <b>never existed</b>.</div>
+    <p>Such problems can hit many applications (reports, balances, audits), so they must be prevented. The usual tool is <b>two-phase locking</b>.</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 359" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker></defs>
+<rect x="22" y="4" width="162.0" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="103.0" y="15" font-size="9.2" text-anchor="middle" fill="#1c4fb0" font-weight="700">TX1</text>
+<text x="103.0" y="26" font-size="7.4" text-anchor="middle" fill="#1c4fb0" font-weight="400">transfer $100 A → B</text>
+<rect x="192.0" y="4" width="110" height="26" rx="5" fill="#ffd772" stroke="#c88a00"/>
+<text x="247.0" y="15" font-size="8.6" text-anchor="middle" fill="#1d2433" font-weight="700">Data (A, B)</text>
+<text x="247.0" y="26" font-size="7.2" text-anchor="middle" fill="#6b4500" font-weight="400">A = 1000 · B = 1000</text>
+<rect x="310.0" y="4" width="162.0" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="391.0" y="15" font-size="9.2" text-anchor="middle" fill="#146b45" font-weight="700">TX2</text>
+<text x="391.0" y="26" font-size="7.4" text-anchor="middle" fill="#146b45" font-weight="400">read total A + B</text>
+<line x1="247.0" y1="34" x2="247.0" y2="317" stroke="#e5c56a" stroke-dasharray="3 3"/>
+<line x1="8" y1="38" x2="8" y2="317" stroke="#8a94a6" stroke-width="1.1" marker-end="url(#ta)"/>
+<text x="12" y="323" font-size="7" text-anchor="start" fill="#5b6578" font-weight="400">time</text>
+<rect x="22" y="44" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="55.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">1</text>
+<text x="107.0" y="55.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">X-lock(A)  ✓</text>
+<rect x="22" y="65" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="76.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">2</text>
+<text x="107.0" y="76.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">read A → 1000</text>
+<rect x="310.0" y="86" width="162.0" height="17" rx="4" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="319.0" y="97.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">3</text>
+<text x="395.0" y="97.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">S-lock(A) → WAIT (X held)</text>
+<rect x="22" y="107" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="118.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">4</text>
+<text x="107.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">write A = 1000 − 100</text>
+<rect x="196.0" y="108" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">A = 900</text>
+<line x1="184.0" y1="115" x2="196.0" y2="115" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="22" y="128" width="162.0" height="17" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="31" y="139.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">5</text>
+<text x="107.0" y="139.5" font-size="7.9" text-anchor="middle" fill="#a12b2b" font-weight="700">unlock(A)  ← released early</text>
+<rect x="310.0" y="149" width="162.0" height="17" rx="4" fill="#fff" stroke="#1f8a57"/>
+<text x="319.0" y="160.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">6</text>
+<text x="395.0" y="160.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">S-lock(A) granted · read A → 900</text>
+<rect x="310.0" y="170" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#1f8a57"/>
+<text x="319.0" y="181.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">7</text>
+<text x="395.0" y="181.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(A) · S-lock(B)  ✓</text>
+<rect x="22" y="191" width="162.0" height="17" rx="4" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="31" y="202.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">8</text>
+<text x="107.0" y="202.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">X-lock(B) → WAIT (S held)</text>
+<rect x="310.0" y="212" width="162.0" height="17" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="319.0" y="223.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">9</text>
+<text x="395.0" y="223.5" font-size="7.9" text-anchor="middle" fill="#a12b2b" font-weight="700">read B → 1000  ·  sum = 1900</text>
+<rect x="310.0" y="233" width="162.0" height="17" rx="4" fill="#fff" stroke="#1f8a57"/>
+<text x="319.0" y="244.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">10</text>
+<text x="395.0" y="244.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(B) · commit</text>
+<rect x="22" y="254" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="265.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">11</text>
+<text x="107.0" y="265.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">X-lock(B) granted · read B → 1000</text>
+<rect x="22" y="275" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="286.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">12</text>
+<text x="107.0" y="286.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">write B = 1000 + 100</text>
+<rect x="196.0" y="276" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="286.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">B = 1100</text>
+<line x1="184.0" y1="283" x2="196.0" y2="283" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="22" y="296" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="307.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">13</text>
+<text x="107.0" y="307.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(B) · commit</text>
+<rect x="22" y="323" width="440" height="26" rx="6" fill="#fdeeee" stroke="#d64545"/>
+<text x="239.0" y="340" font-size="8.8" text-anchor="middle" fill="#a12b2b" font-weight="800">TX2 saw NEW A (900) + OLD B (1000) = 1900, a total that never existed</text>
+
+</svg>
+    <figcaption><b>Fig 3.</b> Read skew, step by step: every single lock is legal, but TX1 releases A and only then takes B, so TX2 slips in between.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 4. 2PL ============ -->
+<h2><span class="num">4</span>Two-phase locking (2PL) <span class="ts">07:07 – 11:09</span></h2>
+<p>2PL divides each transaction into <b>two phases</b> (the video stresses: two <b>phases</b>, not two <b>halves</b> of equal length):</p>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-rev">Phase 1 · Growing</span>
+    <p>The transaction may <b>acquire as many locks as it wants</b>. It does not release any.</p>
+  </div>
+  <div class="card">
+    <span class="tag" style="background:#fdeeee;color:#a12b2b;">Phase 2 · Shrinking</span>
+    <p>As soon as it <b>releases one lock</b>, it may <b>never acquire a lock again</b>. It can only keep releasing.</p>
+  </div>
+</div>
+<p>In the read-skew run, taking and releasing the lock on A was fine on its own; the <b>mistake</b> was taking a <b>new lock on B after releasing A</b>. Plotted as "locks held over time", TX1 went up, down, up, down. 2PL requires one rise followed by one fall (Fig 4).</p>
+<figure>
+  <svg viewBox="0 0 470 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="f4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="129.0" y="20" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">TX1 in the read-skew run: NOT 2PL</text><line x1="34" y1="118" x2="224" y2="118" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><line x1="34" y1="118" x2="34" y2="30" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><text x="224" y="129" font-size="7" text-anchor="end" fill="#5b6578">time</text><text x="30" y="34" font-size="7" text-anchor="end" fill="#5b6578">locks</text><text x="30" y="42" font-size="7" text-anchor="end" fill="#5b6578">held</text>
+<polyline points="34,118 60,118 60,80 104,80 104,118 132,118 132,80 186,80 186,118 210,118" fill="none" stroke="#d64545" stroke-width="2"/>
+<text x="60" y="75" font-size="7.2" text-anchor="middle" fill="#1d2433">lock A</text>
+<text x="104" y="128" font-size="7.2" text-anchor="middle" fill="#1d2433">unlock A</text>
+<text x="132" y="75" font-size="7.2" text-anchor="middle" fill="#a12b2b" font-weight="700">lock B ✕</text>
+<text x="186" y="128" font-size="7.2" text-anchor="middle" fill="#1d2433">unlock B</text>
+<text x="128" y="144" font-size="7.6" text-anchor="middle" fill="#a12b2b">a new lock AFTER a release breaks the rule</text>
+<text x="369.0" y="20" font-size="8.8" text-anchor="middle" font-weight="800" fill="#146b45">What 2PL requires</text><line x1="276" y1="118" x2="462" y2="118" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><line x1="276" y1="118" x2="276" y2="30" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><text x="462" y="129" font-size="7" text-anchor="end" fill="#5b6578">time</text><text x="272" y="34" font-size="7" text-anchor="end" fill="#5b6578">locks</text><text x="272" y="42" font-size="7" text-anchor="end" fill="#5b6578">held</text>
+<rect x="276" y="34" width="86" height="84" fill="#e2f5ec" opacity="0.55"/>
+<rect x="362" y="34" width="86" height="84" fill="#fdeeee" opacity="0.55"/>
+<polyline points="276,118 296,118 296,96 322,96 322,74 346,74 346,52 362,52 378,52 378,74 404,74 404,96 428,96 428,118 452,118" fill="none" stroke="#1f8a57" stroke-width="2"/>
+<line x1="362" y1="40" x2="362" y2="118" stroke="#0f1e3d" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="319" y="45" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">growing</text>
+<text x="319" y="110" font-size="7" text-anchor="middle" fill="#146b45">only acquire</text>
+<text x="405" y="45" font-size="8" text-anchor="middle" font-weight="700" fill="#a12b2b">shrinking</text>
+<text x="405" y="110" font-size="7" text-anchor="middle" fill="#a12b2b">only release</text>
+<text x="362" y="144" font-size="7.6" text-anchor="middle" fill="#0f1e3d">lock point (added term): last lock taken, first release next</text>
+</svg>
+  <figcaption><b>Fig 4.</b> Left: TX1's lock count in the read-skew run (lock, unlock, lock, unlock), which 2PL forbids. Right: the 2PL shape, growing then shrinking.</figcaption>
+</figure>
+<h3>The same transfer, now with 2PL</h3>
+<div class="row top">
+  <div style="flex: 0 0 37%;">
+    <p>TX1 does <b>not</b> unlock A after writing it. It first <b>locks B</b> (still in the growing phase), and only <b>then</b> releases A (step 5 → 6).</p>
+    <p>TX2 now reads A = 900, but when it asks for B it has to <b>wait</b>, because TX1 still holds X on B. TX1 finishes the transfer (B = 1100), unlocks and commits; TX2 then reads <b>B = 1100</b>.</p>
+    <div class="key"><b>Result:</b> 900 + 1100 = <b>$2,000</b>. Because every transaction follows the "grow, then shrink" graph, a reader can never see half of a transfer. 2PL <b>prevents read skew</b>.</div>
+    <p style="font-size:8pt;"><span class="added">added</span> Formally, if every transaction follows 2PL the schedule is <b>conflict-serializable</b>: the result equals some serial order of the transactions. 2PL (with extra range/next-key locks for phantoms) is how e.g. MySQL InnoDB and SQL Server provide <code>SERIALIZABLE</code>; PostgreSQL instead uses serializable snapshot isolation.</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 338" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker></defs>
+<rect x="22" y="4" width="162.0" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="103.0" y="15" font-size="9.2" text-anchor="middle" fill="#1c4fb0" font-weight="700">TX1</text>
+<text x="103.0" y="26" font-size="7.4" text-anchor="middle" fill="#1c4fb0" font-weight="400">2PL: growing, then shrinking</text>
+<rect x="192.0" y="4" width="110" height="26" rx="5" fill="#ffd772" stroke="#c88a00"/>
+<text x="247.0" y="15" font-size="8.6" text-anchor="middle" fill="#1d2433" font-weight="700">Data (A, B)</text>
+<text x="247.0" y="26" font-size="7.2" text-anchor="middle" fill="#6b4500" font-weight="400">A = 1000 · B = 1000</text>
+<rect x="310.0" y="4" width="162.0" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="391.0" y="15" font-size="9.2" text-anchor="middle" fill="#146b45" font-weight="700">TX2</text>
+<text x="391.0" y="26" font-size="7.4" text-anchor="middle" fill="#146b45" font-weight="400">read total A + B</text>
+<line x1="247.0" y1="34" x2="247.0" y2="296" stroke="#e5c56a" stroke-dasharray="3 3"/>
+<line x1="8" y1="38" x2="8" y2="296" stroke="#8a94a6" stroke-width="1.1" marker-end="url(#ta)"/>
+<text x="12" y="302" font-size="7" text-anchor="start" fill="#5b6578" font-weight="400">time</text>
+<rect x="22" y="44" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="55.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">1</text>
+<text x="107.0" y="55.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">X-lock(A)  ✓</text>
+<rect x="22" y="65" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="76.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">2</text>
+<text x="107.0" y="76.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">read A → 1000</text>
+<rect x="310.0" y="86" width="162.0" height="17" rx="4" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="319.0" y="97.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">3</text>
+<text x="395.0" y="97.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">S-lock(A) → WAIT (X held)</text>
+<rect x="22" y="107" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="118.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">4</text>
+<text x="107.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">write A = 1000 − 100</text>
+<rect x="196.0" y="108" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">A = 900</text>
+<line x1="184.0" y1="115" x2="196.0" y2="115" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="22" y="128" width="162.0" height="17" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/>
+<text x="31" y="139.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">5</text>
+<text x="107.0" y="139.5" font-size="7.9" text-anchor="middle" fill="#146b45" font-weight="700">X-lock(B) ✓  BEFORE releasing A</text>
+<rect x="22" y="149" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="160.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">6</text>
+<text x="107.0" y="160.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(A) → shrinking phase</text>
+<rect x="310.0" y="170" width="162.0" height="17" rx="4" fill="#fff" stroke="#1f8a57"/>
+<text x="319.0" y="181.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">7</text>
+<text x="395.0" y="181.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">S-lock(A) granted · read A → 900</text>
+<rect x="310.0" y="191" width="162.0" height="17" rx="4" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="319.0" y="202.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">8</text>
+<text x="395.0" y="202.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">S-lock(B) → WAIT (X held)</text>
+<rect x="22" y="212" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="223.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">9</text>
+<text x="107.0" y="223.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">read B → 1000 · write B + 100</text>
+<rect x="196.0" y="213" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="223.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">B = 1100</text>
+<line x1="184.0" y1="220" x2="196.0" y2="220" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="22" y="233" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="244.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">10</text>
+<text x="107.0" y="244.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(B) · commit</text>
+<rect x="310.0" y="254" width="162.0" height="17" rx="4" fill="#fff" stroke="#1f8a57"/>
+<text x="319.0" y="265.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">11</text>
+<text x="395.0" y="265.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">S-lock(B) granted · read B → 1100</text>
+<rect x="310.0" y="275" width="162.0" height="17" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/>
+<text x="319.0" y="286.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">12</text>
+<text x="395.0" y="286.5" font-size="7.9" text-anchor="middle" fill="#146b45" font-weight="700">sum = 900 + 1100 = 2000  ✓</text>
+<rect x="22" y="302" width="440" height="26" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="239.0" y="319" font-size="8.8" text-anchor="middle" fill="#146b45" font-weight="800">TX2 can never see half of the transfer: the total is 2000</text>
+
+</svg>
+    <figcaption><b>Fig 5.</b> With 2PL, TX1 locks B before it lets go of A, so TX2 has to wait for the whole transfer and reads a correct total.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 5. CASCADING ABORT ============ -->
+<h2><span class="num">5</span>Cascading abort: the problem 2PL can't stop <span class="ts">11:09 – 13:38</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 38%;">
+    <p>One account, <b>A = $1,000</b>. TX1 updates A; TX2 reads A.</p>
+    <ol>
+      <li>TX1 takes X on A, reads 1000, writes <b>900</b>. TX2 waits for its S lock.</li>
+      <li>TX1 is in its shrinking phase, so 2PL <b>allows</b> it to <b>unlock A</b> before committing.</li>
+      <li>TX2 gets the lock and reads <b>A = 900</b>: a value TX1 has <b>not committed</b>.</li>
+      <li>For some reason <b>TX1 aborts</b>. All its changes are reverted: <b>A goes back to 1000</b>.</li>
+      <li>TX2 has already used 900, so the database must <b>abort TX2 too</b>, because it <b>depended on</b> TX1.</li>
+      <li>If a <b>TX3</b> read data from TX2, TX3 is aborted as well, and so on: <b>the chain continues</b>.</li>
+    </ol>
+    <div class="warn"><b>Cascading abort:</b> one abort forces every transaction that read its uncommitted data to abort, recursively. Basic <b>2PL cannot prevent it</b>, because 2PL allows releasing locks before commit.</div>
+    <p style="font-size:8pt;"><span class="added">added</span> Reading another transaction's uncommitted write is the <b>dirty read</b> from video 5. It gets worse: if TX2 had already <b>committed</b>, it could not be aborted at all (an <b>unrecoverable</b> schedule). Real databases avoid this by never letting a transaction read uncommitted data, as the next section shows.</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 297" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker></defs>
+<rect x="22" y="4" width="162.0" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+<text x="103.0" y="15" font-size="9.2" text-anchor="middle" fill="#1c4fb0" font-weight="700">TX1</text>
+<text x="103.0" y="26" font-size="7.4" text-anchor="middle" fill="#1c4fb0" font-weight="400">updates A</text>
+<rect x="192.0" y="4" width="110" height="26" rx="5" fill="#ffd772" stroke="#c88a00"/>
+<text x="247.0" y="15" font-size="8.6" text-anchor="middle" fill="#1d2433" font-weight="700">Data (A)</text>
+<text x="247.0" y="26" font-size="7.2" text-anchor="middle" fill="#6b4500" font-weight="400">A = 1000</text>
+<rect x="310.0" y="4" width="162.0" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+<text x="391.0" y="15" font-size="9.2" text-anchor="middle" fill="#146b45" font-weight="700">TX2</text>
+<text x="391.0" y="26" font-size="7.4" text-anchor="middle" fill="#146b45" font-weight="400">reads A</text>
+<line x1="247.0" y1="34" x2="247.0" y2="233" stroke="#e5c56a" stroke-dasharray="3 3"/>
+<line x1="8" y1="38" x2="8" y2="233" stroke="#8a94a6" stroke-width="1.1" marker-end="url(#ta)"/>
+<text x="12" y="239" font-size="7" text-anchor="start" fill="#5b6578" font-weight="400">time</text>
+<rect x="22" y="44" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="55.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">1</text>
+<text x="107.0" y="55.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">X-lock(A)  ✓</text>
+<rect x="22" y="65" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="76.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">2</text>
+<text x="107.0" y="76.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">read A → 1000</text>
+<rect x="310.0" y="86" width="162.0" height="17" rx="4" fill="#fff8e6" stroke="#c88a00" stroke-width="1.3"/>
+<text x="319.0" y="97.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">3</text>
+<text x="395.0" y="97.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">S-lock(A) → WAIT (X held)</text>
+<rect x="22" y="107" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="118.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">4</text>
+<text x="107.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">write A = 900 (not committed)</text>
+<rect x="196.0" y="108" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="118.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">A = 900</text>
+<line x1="184.0" y1="115" x2="196.0" y2="115" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="22" y="128" width="162.0" height="17" rx="4" fill="#f3f7ff" stroke="#2f6fdf"/>
+<text x="31" y="139.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">5</text>
+<text x="107.0" y="139.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">unlock(A)  (allowed by 2PL)</text>
+<rect x="310.0" y="149" width="162.0" height="17" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="319.0" y="160.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">6</text>
+<text x="395.0" y="160.5" font-size="7.9" text-anchor="middle" fill="#a12b2b" font-weight="700">S-lock(A) granted · read A → 900</text>
+<rect x="22" y="170" width="162.0" height="17" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="31" y="181.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">7</text>
+<text x="107.0" y="181.5" font-size="7.9" text-anchor="middle" fill="#a12b2b" font-weight="700">ABORT (some failure)</text>
+<rect x="22" y="191" width="162.0" height="17" rx="4" fill="#fff" stroke="#2f6fdf"/>
+<text x="31" y="202.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">8</text>
+<text x="107.0" y="202.5" font-size="7.9" text-anchor="middle" fill="#1d2433" font-weight="400">undo: A back to 1000</text>
+<rect x="196.0" y="192" width="102" height="15" rx="3" fill="#fff" stroke="#c88a00"/>
+<text x="247.0" y="202.5" font-size="7.9" text-anchor="middle" fill="#6b4500" font-weight="700">A = 1000</text>
+<line x1="184.0" y1="199" x2="196.0" y2="199" stroke="#8a94a6" stroke-width="1" marker-end="url(#ta)"/>
+<rect x="310.0" y="212" width="162.0" height="17" rx="4" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/>
+<text x="319.0" y="223.5" font-size="6.8" text-anchor="middle" fill="#8a94a6" font-weight="700">9</text>
+<text x="395.0" y="223.5" font-size="7.9" text-anchor="middle" fill="#a12b2b" font-weight="700">used 900 (never real) → ABORT too</text>
+<g transform="translate(0,0)">
+<text x="235" y="253" font-size="8.6" text-anchor="middle" font-weight="800" fill="#0f1e3d">…and the abort spreads down the chain of readers</text>
+<rect x="30" y="261" width="110" height="28" rx="6" fill="#fdeeee" stroke="#d64545" stroke-width="1.3"/><text x="85" y="279" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">TX1 aborts</text>
+<rect x="180" y="261" width="110" height="28" rx="6" fill="#fdeeee" stroke="#d64545"/><text x="235" y="279" font-size="8.2" text-anchor="middle" fill="#a12b2b">TX2 read TX1's A</text>
+<rect x="330" y="261" width="110" height="28" rx="6" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 2"/><text x="385" y="279" font-size="8.2" text-anchor="middle" fill="#a12b2b">TX3 read TX2's data</text>
+<line x1="140" y1="275" x2="178" y2="275" stroke="#d64545" stroke-width="1.5" marker-end="url(#f6r)"/>
+<line x1="290" y1="275" x2="328" y2="275" stroke="#d64545" stroke-width="1.5" marker-end="url(#f6r)"/>
+<text x="159" y="270" font-size="7.2" text-anchor="middle" fill="#a12b2b">abort</text>
+<text x="309" y="270" font-size="7.2" text-anchor="middle" fill="#a12b2b">abort</text>
+<text x="455" y="279" font-size="11" text-anchor="middle" fill="#a12b2b" font-weight="800">…</text>
+</g>
+<defs><marker id="f6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+</svg>
+    <figcaption><b>Fig 6.</b> 2PL lets TX1 release A before it commits; TX2 reads the uncommitted 900, so TX1's abort drags TX2 (and anyone who read from TX2) down with it.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 6. RIGOROUS 2PL ============ -->
+<h2><span class="num">6</span>Rigorous 2PL: hold every lock until commit or abort <span class="ts">13:38 – 15:03</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <ul>
+      <li><b>Growing phase:</b> the same as 2PL, acquire as many locks as needed.</li>
+      <li><b>No gradual release:</b> instead of releasing locks one by one, release <b>all of them at the commit (or abort)</b>.</li>
+      <li><b>Why:</b> in basic 2PL there is a <b>gap</b> between "unlock A" and "commit/abort". Rigorous 2PL moves the unlock <b>into</b> the commit, closing that gap.</li>
+      <li>So TX2 <b>cannot read A or B until TX1 has committed or aborted</b>. Nobody ever reads uncommitted data, so there is nothing to cascade.</li>
+    </ul>
+    <div class="key"><b>Advantage:</b> keeps what 2PL gives (no read skew) <b>and prevents cascading aborts</b>. <b>Cost</b> <span class="added">added</span>: locks are held longer, so others wait longer.</div>
+    <p style="font-size:8pt;"><span class="added">added</span> <b>Strict 2PL</b> holds only <b>exclusive</b> locks until commit; that already stops cascading aborts. <b>Rigorous</b> also holds <b>shared</b> locks, so commit order = serial order. Lock-based databases use one of the two.</p>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 160" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="f4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<text x="129.0" y="20" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">Basic 2PL: gradual release</text><line x1="34" y1="118" x2="224" y2="118" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><line x1="34" y1="118" x2="34" y2="30" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><text x="224" y="129" font-size="7" text-anchor="end" fill="#5b6578">time</text><text x="30" y="34" font-size="7" text-anchor="end" fill="#5b6578">locks</text><text x="30" y="42" font-size="7" text-anchor="end" fill="#5b6578">held</text>
+<rect x="130" y="34" width="70" height="84" fill="#fdeeee" opacity="0.8"/>
+<polyline points="34,118 52,118 52,92 80,92 80,66 130,66 130,92 160,92 160,118 200,118" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<line x1="200" y1="36" x2="200" y2="118" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="200" y="139" font-size="7.4" text-anchor="middle" font-weight="700" fill="#0f1e3d">commit / abort</text>
+<text x="130" y="130" font-size="7.2" text-anchor="middle" fill="#1d2433">unlock A</text>
+<text x="165" y="50" font-size="7.6" text-anchor="middle" font-weight="700" fill="#a12b2b">THE GAP</text>
+<text x="165" y="60" font-size="6.8" text-anchor="middle" fill="#a12b2b">others can read</text>
+<text x="165" y="69" font-size="6.8" text-anchor="middle" fill="#a12b2b">uncommitted A</text>
+<text x="128" y="155" font-size="7.6" text-anchor="middle" fill="#a12b2b">→ cascading aborts possible</text>
+<text x="369.0" y="20" font-size="8.8" text-anchor="middle" font-weight="800" fill="#146b45">Rigorous 2PL: release all at the end</text><line x1="276" y1="118" x2="462" y2="118" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><line x1="276" y1="118" x2="276" y2="30" stroke="#3b4558" stroke-width="1.1" marker-end="url(#f4a)"/><text x="462" y="129" font-size="7" text-anchor="end" fill="#5b6578">time</text><text x="272" y="34" font-size="7" text-anchor="end" fill="#5b6578">locks</text><text x="272" y="42" font-size="7" text-anchor="end" fill="#5b6578">held</text>
+<polyline points="276,118 294,118 294,92 322,92 322,66 352,66 352,40 430,40 430,118 452,118" fill="none" stroke="#1f8a57" stroke-width="2"/>
+<line x1="430" y1="36" x2="430" y2="118" stroke="#0f1e3d" stroke-width="1.4"/>
+<text x="425" y="139" font-size="7.4" text-anchor="middle" font-weight="700" fill="#0f1e3d">commit / abort</text>
+<text x="391" y="56" font-size="7.4" text-anchor="middle" fill="#146b45">hold every lock</text>
+<text x="391" y="66" font-size="7.4" text-anchor="middle" fill="#146b45">until the very end</text>
+<text x="404" y="100" font-size="7.2" text-anchor="middle" fill="#146b45">drop all at once ↓</text>
+<text x="369" y="155" font-size="7.6" text-anchor="middle" fill="#146b45">no one reads uncommitted data → no cascade</text>
+</svg>
+    <figcaption><b>Fig 7.</b> Basic 2PL releases gradually and leaves a gap before commit where others can read uncommitted data; rigorous 2PL drops every lock only at commit/abort.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 7. DEADLOCK ============ -->
+<h2><span class="num">7</span>Deadlock: detection and recovery <span class="ts">15:03 – 17:46</span></h2>
+<p>Rigorous 2PL fixes cascading aborts, but it still has <b>deadlocks</b>, and so does the <b>basic 2PL</b> seen earlier.</p>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <h3>How it happens</h3>
+    <ol>
+      <li>TX1 takes X on <b>A</b>; at the same time TX2 takes X on <b>B</b>.</li>
+      <li>TX1 asks for X on <b>B</b>: blocked, TX2 holds it.</li>
+      <li>TX2 asks for X on <b>A</b>: blocked, TX1 holds it.</li>
+      <li>Both wait for each other. Neither can move forward: a <b>deadlock</b>.</li>
+    </ol>
+    <p>In general it is a <b>cyclic dependency</b>: TX1 waits for TX2, TX2 waits for TX3, …, and the last waits for TX1. Every transaction in the cycle is blocked.</p>
+    <h3>What the database does</h3>
+    <ol class="num-list blue">
+      <li><b>Detect</b> the cycle in the "who waits for whom" graph, with one of the cycle-detection algorithms from DSA <span class="added">added</span> (e.g. DFS on the <b>wait-for graph</b>).</li>
+      <li><b>Pick a victim:</b> the DB tracks how many statements each transaction has run (e.g. TX1: 5, TX2: 7) and picks the one that has done the <b>least work</b>.</li>
+      <li><b>Abort</b> the victim. The cycle is broken and the rest <b>continue</b>; they are no longer blocked.</li>
+    </ol>
+  </div>
+  <div class="figwrap"><figure style="margin-top:0;">
+    <svg viewBox="0 0 470 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+<marker id="f8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+<marker id="f8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+<marker id="f8k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0f1e3d"/></marker>
+</defs>
+<text x="112" y="13" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">Two transactions, two rows</text>
+<rect x="12" y="34" width="70" height="30" rx="15" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"/><text x="47" y="53" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">TX1</text>
+<rect x="142" y="34" width="70" height="30" rx="4" fill="#ffd772" stroke="#c88a00"/><text x="177" y="53" font-size="9" text-anchor="middle" font-weight="700">row A</text>
+<rect x="12" y="120" width="70" height="30" rx="4" fill="#ffd772" stroke="#c88a00"/><text x="47" y="139" font-size="9" text-anchor="middle" font-weight="700">row B</text>
+<rect x="142" y="120" width="70" height="30" rx="15" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/><text x="177" y="139" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">TX2</text>
+<line x1="84" y1="44" x2="140" y2="44" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#f8g)"/>
+<text x="112" y="39" font-size="7.2" text-anchor="middle" fill="#146b45">① holds X</text>
+<line x1="140" y1="135" x2="84" y2="135" stroke="#1f8a57" stroke-width="1.6" marker-end="url(#f8g)"/>
+<text x="112" y="130" font-size="7.2" text-anchor="middle" fill="#146b45">② holds X</text>
+<line x1="47" y1="66" x2="47" y2="118" stroke="#d64545" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#f8r)"/>
+<text x="52" y="95" font-size="7.2" fill="#a12b2b">③ waits for B</text>
+<line x1="177" y1="118" x2="177" y2="66" stroke="#d64545" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#f8r)"/>
+<text x="172" y="95" font-size="7.2" text-anchor="end" fill="#a12b2b">④ waits for A</text>
+<text x="112" y="172" font-size="7.8" text-anchor="middle" font-weight="700" fill="#a12b2b">each waits for the other forever</text>
+<line x1="232" y1="8" x2="232" y2="192" stroke="#dfe4ec"/>
+<text x="352" y="13" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">Wait-for graph: a cycle = deadlock</text>
+<circle cx="352" cy="50" r="22" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.3"/><text x="352" y="48" font-size="9" text-anchor="middle" font-weight="700" fill="#1c4fb0">TX1</text><text x="352" y="59" font-size="6.8" text-anchor="middle" fill="#1c4fb0">5 stmts</text>
+<circle cx="420" cy="140" r="22" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/><text x="420" y="138" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">TX2</text><text x="420" y="149" font-size="6.8" text-anchor="middle" fill="#146b45">7 stmts</text>
+<circle cx="284" cy="140" r="22" fill="#fdeeee" stroke="#d64545" stroke-width="1.8"/><text x="284" y="138" font-size="9" text-anchor="middle" font-weight="700" fill="#a12b2b">TX3</text><text x="284" y="149" font-size="6.8" text-anchor="middle" fill="#a12b2b">2 stmts</text>
+<line x1="366" y1="68" x2="406" y2="120" stroke="#0f1e3d" stroke-width="1.4" marker-end="url(#f8k)"/>
+<line x1="398" y1="140" x2="308" y2="140" stroke="#0f1e3d" stroke-width="1.4" marker-end="url(#f8k)"/>
+<line x1="296" y1="120" x2="336" y2="68" stroke="#0f1e3d" stroke-width="1.4" marker-end="url(#f8k)"/>
+<text x="404" y="90" font-size="7" fill="#3b4558">waits for</text>
+<rect x="254" y="100" width="60" height="14" rx="7" fill="#d64545"/><text x="284" y="110" font-size="7.6" text-anchor="middle" font-weight="800" fill="#fff">✕ VICTIM</text>
+<text x="352" y="178" font-size="7.8" text-anchor="middle" font-weight="700" fill="#a12b2b">DB detects the cycle, aborts the victim (TX3: least work)</text>
+<text x="352" y="190" font-size="7.4" text-anchor="middle" fill="#146b45">cycle broken → TX1 and TX2 continue</text>
+</svg>
+    <figcaption><b>Fig 8.</b> Left: TX1 holds A and waits for B while TX2 holds B and waits for A. Right: a 3-transaction cycle; the database aborts the transaction with the least work done (statement counts illustrative).</figcaption>
+  </figure></div>
+</div>
+<div class="warn"><span class="added">added</span> <b>How real databases choose the victim (the video's "fewest statements" is a simplification):</b>
+  <ul style="margin:2pt 0 0;">
+    <li><b>MySQL InnoDB</b> rolls back the "smaller" transaction, measured by rows inserted, updated or deleted. <b>SQL Server</b> looks at <code>DEADLOCK_PRIORITY</code> first, then the cheapest transaction to roll back. <b>PostgreSQL</b> checks for a cycle only after a wait of <code>deadlock_timeout</code> (1 s by default) and aborts the transaction that ran the check, with <code>ERROR: deadlock detected</code>.</li>
+    <li>The victim's work is lost, so <b>applications should retry</b> a transaction that failed with a deadlock error.</li>
+    <li>Ways to make deadlocks rarer: <b>always lock rows in the same order</b> (e.g. by account id), keep transactions short, or use <b>lock timeouts</b>. Textbook prevention schemes include <b>conservative 2PL</b> (take every lock up front) and <b>wait-die / wound-wait</b> (timestamp rules for who may wait).</li>
+  </ul>
+</div>
+
+<!-- ============ 8. COMPARISON ============ -->
+<h2><span class="num">8</span>The protocols at a glance</h2>
+<table>
+  <tr><th>Approach</th><th>Rule</th><th>Read skew?</th><th>Cascading abort?</th><th>Deadlock?</th></tr>
+  <tr><td>Locks, no protocol</td><td>Lock a row before reading/writing it; release whenever</td><td style="color:#a12b2b;font-weight:700;">possible</td><td style="color:#a12b2b;font-weight:700;">possible</td><td style="color:#a12b2b;font-weight:700;">possible</td></tr>
+  <tr><td>Basic 2PL</td><td><b>Growing</b> (only acquire) then <b>shrinking</b> (only release); no lock after the first release</td><td style="color:#146b45;font-weight:700;">prevented</td><td style="color:#a12b2b;font-weight:700;">possible</td><td style="color:#a12b2b;font-weight:700;">possible</td></tr>
+  <tr><td>Strict 2PL <span class="added">added</span></td><td>2PL + hold <b>X</b> locks until commit/abort</td><td style="color:#146b45;font-weight:700;">prevented</td><td style="color:#146b45;font-weight:700;">prevented</td><td style="color:#a12b2b;font-weight:700;">possible</td></tr>
+  <tr><td>Rigorous 2PL</td><td>2PL + hold <b>all</b> locks until commit/abort</td><td style="color:#146b45;font-weight:700;">prevented</td><td style="color:#146b45;font-weight:700;">prevented</td><td style="color:#a12b2b;font-weight:700;">possible → detect &amp; abort a victim</td></tr>
+</table>
+
+<!-- ============ 9. QUICK REVISION ============ -->
+<h2><span class="num">9</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Isolation levels</b> = what you want; <b>concurrency control</b> = how the DB delivers it (2PL, rigorous 2PL, snapshot isolation…). Like <code>sort()</code> and the algorithm inside it.</li>
+      <li><b>Pessimistic</b> concurrency control = take <b>locks</b> before touching data.</li>
+      <li><b>Shared (S)</b> lock to read: many at once. <b>Exclusive (X)</b> lock to write: no one else may read or write that row; a held S lock also blocks X.</li>
+      <li><b>Read skew</b>: TX2 reads A after the transfer and B before it (900 + 1000 = 1900). Cause: TX1 released A, then took B.</li>
+      <li><b>2PL</b>: growing phase (acquire only), shrinking phase (release only). Once you release one lock, you never take another. Prevents read skew.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>2PL still lets others read <b>uncommitted</b> data in the gap before commit → if the writer aborts, every reader must abort too: <b>cascading abort</b>.</li>
+      <li><b>Rigorous 2PL</b>: acquire as usual, release <b>all locks only at commit/abort</b> → no one reads uncommitted data → no cascading aborts (at the cost of longer waits).</li>
+      <li><b>Deadlock</b>: a cycle of transactions each waiting for a lock held by the next. Happens with basic and rigorous 2PL.</li>
+      <li>The DB <b>detects the cycle</b> (graph algorithm), <b>aborts one victim</b> (the one with the least work, e.g. fewest statements) and the rest continue.</li>
+      <li>In real systems: <b>retry</b> deadlocked transactions, and lock rows <b>in a fixed order</b> to avoid deadlocks.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">The auto captions write "two-face locking", "abot"/"about" for abort, "log" for lock and "reads Q" for read skew; these are read as two-phase locking, abort, lock and read skew. Account values and steps in Figs 3, 5 and 6 follow the video; the statement counts in Fig 8 are illustrative. The video's on-screen length is 17:46.</p>
+
+</body>
+</html>

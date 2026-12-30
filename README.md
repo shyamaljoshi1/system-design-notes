@@ -9,9 +9,9 @@ Free study notes for system design, one chapter per YouTube video. Pick a creato
 | Creator | Chapters |
 | --- | --- |
 | [Piyush Garg](https://www.youtube.com/@piyushgargdev) | System Design for Beginners · Crash Course Part 2 · WebSockets vs polling vs SSE · CORS |
-| [Shubh Patel](https://www.youtube.com/@shubhpatel_18) | Proxy · Load balancer · API gateway · CDN · Short vs long polling |
+| [Shubh Patel](https://www.youtube.com/@shubhpatel_18) | Proxy · Load balancer · API gateway · CDN · Short vs long polling · Playlist "Distributed Databases for Engineers" (12 chapters: course roadmap · database basics · indexes · ACID · isolation levels · 2PL and locks · PostgreSQL MVCC · write-ahead logging · sharding · consistent hashing · single-leader replication · multi-leader replication) |
 
-- Notes grouped by creator, or in learning order
+- Notes grouped by creator (with playlists as their own sections), or in learning order
 - Section timestamps that open the video at that minute
 - Search across every section (Ctrl K or ⌘K)
 - Diagrams that open full screen, and a PDF for every chapter
@@ -37,6 +37,7 @@ Open <http://localhost:3000>.
 2. Add an entry to `data/chapters.ts` with the title, creator, video ID and topics. The video ID is the part after `watch?v=` in the YouTube address.
 3. Add the chapter's number to a part in `data/chapters.ts`, so it shows under "Learning order".
 4. For a new creator, add them to `data/creators.ts`. They get their own group, colours and page.
+5. For a video from a YouTube playlist, add the playlist to `data/playlists.ts` once, and set `playlist` on each of its chapters in `data/chapters.ts`. Those chapters then show together in a playlist section on the home page and the creator's page.
 
 The site turns each `<h2>` in the notes into a numbered section. A time such as `<span class="ts">14:45 – 19:23</span>` in the heading becomes a link to that minute. A chapter with only a PDF shows the PDF on the page.
 

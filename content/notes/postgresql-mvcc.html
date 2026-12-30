@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PostgreSQL MVCC and Locks in Read Committed (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "PostgreSQL MVCC and locks · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .t-s { background: #e3edff; color: #1c4fb0; }
+  .t-l { background: #fdeeee; color: #a12b2b; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 7 · Lecture notes</div>
+  <h1>How PostgreSQL Uses MVCC and Locks in Read Committed</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 13.5 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:11</b> MVCC Demo 1</div>
+    <div><b>02:17</b> Lock Demo 2</div>
+    <div><b>04:18</b> Understand via Blackboard</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> PostgreSQL never updates a row in place: an <b>UPDATE writes a new row version</b> (MVCC), stamps the old one's hidden <code>xmax</code> with its transaction ID and puts a <b>row lock</b> on it, so <b>readers keep seeing the last committed version</b> (no dirty read) while a <b>second writer must wait</b> until the first one commits; which version a reader sees is decided by a <b>visibility check</b> of <code>xmin</code>/<code>xmax</code> against a <b>snapshot</b> (lowest running ID, next ID, in-progress list) and the commit log <code>pg_xact</code>.</div>
+
+<p>Earlier in the course (video 5) we met the <b>dirty read</b> anomaly and the <b>Read Committed</b> isolation level that prevents it, and video 6 covered lock-based (pessimistic) concurrency control. This video opens up PostgreSQL to show <b>how</b> it really implements Read Committed: two live terminal demos first, then the same story drawn on a blackboard with the hidden columns <code>xmin</code> and <code>xmax</code>, a <b>snapshot</b>, and the <b>visibility rules</b>. <span class="src">description</span> The video's own summary: "PostgreSQL handles concurrency using MVCC (Multi-Version Concurrency Control) and locks."</p>
+
+<!-- ============ 1. DEMO 1 ============ -->
+<h2><span class="num">1</span>Demo 1: MVCC stops the dirty read <span class="ts">00:11 – 02:17</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 41%;">
+    <p>Two terminals, both inside a transaction at the <b>Read Committed</b> level (the level that prevents dirty reads). Left = <b>transaction 1 (T1)</b>, right = <b>transaction 2 (T2)</b>. Table <code>users</code>, row <code>id = 1</code>: name <b>Tom</b>, age <b>18</b>.</p>
+    <ol>
+      <li>T1 reads the row: Tom, 18.</li>
+      <li>T1 runs <code>UPDATE … SET age = 20</code> and reads it back: <b>20</b>. T1 has <b>not committed</b>.</li>
+      <li>T2 reads the same row: it still gets <b>age 18</b>.</li>
+    </ol>
+    <div class="key"><b>Key point:</b> the update was <b>not done in place</b>. PostgreSQL <b>created a copy</b> of the row and changed the copy (18 → 20). The old row is still there, so T2 reads the <b>committed</b> version and never the <b>uncommitted</b> one. That is <b>MVCC</b> preventing the <b>dirty read</b>.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="8" y="6" width="150" height="22" rx="4" fill="#1c4fb0"/><text x="83" y="21" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">T1 (left terminal)</text>
+      <rect x="312" y="6" width="150" height="22" rx="4" fill="#8a5a00"/><text x="387" y="21" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">T2 (right terminal)</text>
+      <line x1="83" y1="28" x2="83" y2="242" stroke="#1c4fb0" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <line x1="387" y1="28" x2="387" y2="242" stroke="#8a5a00" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <rect x="8" y="38" width="150" height="18" rx="3" fill="#e3edff"/><text x="83" y="51" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">BEGIN (read committed)</text>
+      <rect x="312" y="38" width="150" height="18" rx="3" fill="#fdf0dc"/><text x="387" y="51" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">BEGIN (read committed)</text>
+      <rect x="8" y="64" width="150" height="18" rx="3" fill="#fff" stroke="#8a94a6"/><text x="83" y="77" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">SELECT → Tom, 18</text>
+      <rect x="8" y="90" width="150" height="18" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="83" y="103" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">UPDATE age = 20</text>
+      <rect x="8" y="116" width="150" height="18" rx="3" fill="#fff" stroke="#8a94a6"/><text x="83" y="129" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">SELECT → Tom, 20</text>
+      <rect x="312" y="150" width="150" height="18" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="387" y="163" font-size="8" text-anchor="middle" font-family="DejaVu Sans Mono, monospace">SELECT → Tom, 18 ✓</text>
+      <!-- versions box -->
+      <rect x="168" y="70" width="134" height="104" rx="5" fill="#fbfcfe" stroke="#0f1e3d"/>
+      <text x="235" y="84" font-size="8.5" text-anchor="middle" font-weight="700" fill="#0f1e3d">users, id = 1</text>
+      <rect x="176" y="90" width="118" height="30" rx="3" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="235" y="103" font-size="8.3" text-anchor="middle" font-weight="700" fill="#146b45">Tom · 18</text>
+      <text x="235" y="114" font-size="7" text-anchor="middle" fill="#146b45">old version, committed</text>
+      <rect x="176" y="128" width="118" height="30" rx="3" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="235" y="141" font-size="8.3" text-anchor="middle" font-weight="700" fill="#8a5a00">Tom · 20</text>
+      <text x="235" y="152" font-size="7" text-anchor="middle" fill="#8a5a00">new copy, NOT committed</text>
+      <line x1="158" y1="99" x2="174" y2="135" stroke="#f0a500" stroke-width="1.2" marker-end="url(#a1)"/>
+      <line x1="310" y1="159" x2="296" y2="108" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#a1)"/>
+      <rect x="8" y="190" width="454" height="44" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="235" y="207" font-size="8.6" text-anchor="middle" font-weight="700" fill="#1c4fb0">Dirty read would be: T2 sees 20 (a value T1 might still roll back)</text>
+      <text x="235" y="223" font-size="8.4" text-anchor="middle" fill="#1d2433">With MVCC, T2 reads the last committed version (18) instead</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> Demo 1: T1's update lands on a new copy of the row; T2 keeps reading the old, committed copy.</figcaption>
+  </figure>
+</div>
+<pre><span class="c">-- T1 (left)                                 -- T2 (right)</span>
+<span class="k">BEGIN ISOLATION LEVEL READ COMMITTED</span>;         <span class="k">BEGIN ISOLATION LEVEL READ COMMITTED</span>;
+<span class="k">SELECT</span> * <span class="k">FROM</span> users <span class="k">WHERE</span> id = 1;  <span class="c">-- Tom 18</span>
+<span class="k">UPDATE</span> users <span class="k">SET</span> age = 20 <span class="k">WHERE</span> id = 1;
+<span class="k">SELECT</span> * <span class="k">FROM</span> users <span class="k">WHERE</span> id = 1;  <span class="c">-- Tom 20</span>
+                                             <span class="k">SELECT</span> * <span class="k">FROM</span> users <span class="k">WHERE</span> id = 1;  <span class="c">-- Tom 18</span></pre>
+<p style="font-size:8pt; color:#5b6578;">SQL shown for illustration; the video types the equivalent commands in <code>psql</code> without showing the exact text in the transcript.</p>
+
+<!-- ============ 2. DEMO 2 ============ -->
+<h2><span class="num">2</span>Demo 2: a second writer is blocked by a lock <span class="ts">02:17 – 04:18</span></h2>
+<div class="row top">
+  <div>
+    <p>Same setup, fresh transactions at <b>Read Committed</b>. Both T1 and T2 read <code>id = 1</code> and see the same data (age 20 from demo 1).</p>
+    <ol>
+      <li>T1 updates the age <b>20 → 22</b>; reading it back confirms 22.</li>
+      <li>T2 tries <code>UPDATE … SET age = 29</code>. Even after pressing Enter, <b>T2 is blocked</b>: it just hangs.</li>
+      <li>T1 runs <code>COMMIT</code>, and <b>T2 is unblocked</b> at once.</li>
+    </ol>
+    <div class="key"><b>Why:</b> apart from MVCC, <b>PostgreSQL also uses locks</b>. It combines <b>locks + MVCC</b> to offer the different isolation levels; this video stays on Read Committed.</div>
+  </div>
+  <div>
+    <div class="warn"><span class="added">added</span> <b>What T2 does after it wakes up</b> (not shown in the video): at Read Committed, PostgreSQL <b>re-reads the newest committed version</b> (age 22), re-checks the <code>WHERE</code> clause on it, and applies its update, so the final age is <b>29</b>. If T1 had rolled back instead, T2 would update the original row. At <b>Repeatable Read</b> the same situation makes T2 fail with <i>"could not serialize access due to concurrent update"</i>.</div>
+    </div>
+</div>
+  <figure>
+    <svg style="width:84%; margin:0 auto;" viewBox="0 0 470 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="10" y="14" font-size="8" fill="#5b6578">time →</text>
+      <line x1="40" y1="11" x2="462" y2="11" stroke="#8a94a6" marker-end="url(#a2)"/>
+      <text x="10" y="44" font-size="9.5" font-weight="700" fill="#1c4fb0">T1</text>
+      <text x="10" y="118" font-size="9.5" font-weight="700" fill="#8a5a00">T2</text>
+      <rect x="36" y="30" width="62" height="22" rx="3" fill="#e3edff"/><text x="67" y="44" font-size="7.6" text-anchor="middle">BEGIN · read</text>
+      <rect x="104" y="30" width="98" height="22" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="153" y="44" font-size="7.6" text-anchor="middle" font-weight="700">UPDATE age 20→22</text>
+      <rect x="208" y="30" width="88" height="22" rx="3" fill="#fff" stroke="#8a94a6"/><text x="252" y="44" font-size="7.6" text-anchor="middle">check: 22 ✓</text>
+      <rect x="342" y="30" width="62" height="22" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="373" y="44" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">COMMIT</text>
+      <!-- lock held bar -->
+      <rect x="104" y="58" width="300" height="12" rx="2" fill="#fdeeee" stroke="#d64545"/>
+      <text x="254" y="67.5" font-size="7.4" text-anchor="middle" fill="#a12b2b" font-weight="700">🔒 T1 holds the row lock on id = 1</text>
+      <rect x="36" y="104" width="62" height="22" rx="3" fill="#fdf0dc"/><text x="67" y="118" font-size="7.6" text-anchor="middle">BEGIN · read</text>
+      <rect x="250" y="104" width="78" height="22" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="289" y="118" font-size="7.6" text-anchor="middle" font-weight="700">UPDATE → 29</text>
+      <rect x="328" y="104" width="76" height="22" fill="#fdeeee" stroke="#d64545" stroke-dasharray="3 2"/><text x="366" y="118" font-size="7.6" text-anchor="middle" fill="#a12b2b" font-weight="700">BLOCKED…</text>
+      <rect x="404" y="104" width="58" height="22" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="433" y="118" font-size="7.4" text-anchor="middle" fill="#146b45" font-weight="700">unblocked</text>
+      <line x1="404" y1="54" x2="404" y2="100" stroke="#1f8a57" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#a2)"/>
+      <text x="412" y="84" font-size="7" fill="#146b45">commit</text><text x="412" y="93" font-size="7" fill="#146b45">releases lock</text>
+      <rect x="10" y="142" width="452" height="60" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="236" y="159" font-size="8.6" text-anchor="middle" font-weight="700" fill="#1c4fb0">Readers never wait (demo 1). Writers on the same row DO wait (demo 2).</text>
+      <text x="236" y="175" font-size="8.2" text-anchor="middle" fill="#1d2433">MVCC answers "which version do I read?"; the lock answers "who may write next?"</text>
+      <text x="236" y="191" font-size="8.2" text-anchor="middle" fill="#1d2433">PostgreSQL combines the two to build its isolation levels.</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Demo 2: T2's UPDATE on the same row hangs until T1 commits and releases its row lock.</figcaption>
+  </figure>
+
+<!-- ============ 3. HIDDEN COLUMNS ============ -->
+<h2><span class="num">3</span>How a Postgres table really looks: hidden <code>xmin</code> and <code>xmax</code> <span class="ts">04:18 – 05:40</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <p>The blackboard uses a <code>posts</code> table with columns <b>id</b>, <b>post</b> and <b>likes</b>. Besides these, every Postgres row carries <b>many hidden columns</b>; two matter here:</p>
+    <ul>
+      <li><b><code>xmin</code></b> = the ID of the transaction that <b>created</b> this row version.</li>
+      <li><b><code>xmax</code></b> = the ID of the transaction that <b>updated or deleted</b> the row, <b>or is trying to</b> right now.</li>
+    </ul>
+    <p><b>A DELETE does not remove the row instantly.</b> It only <b>marks it as deleted</b> by writing the deleting transaction's ID into <code>xmax</code> (e.g. transaction <b>100</b> deleted it → <code>xmax = 100</code>).</p>
+    <p>And <code>xmax</code> is filled in even while that transaction is <b>still running</b>: if someone is in the middle of updating the row, their ID already sits in <code>xmax</code>.</p>
+    <p><span class="added">added</span> You can see these columns yourself: <code>SELECT xmin, xmax, * FROM posts;</code>. Other hidden system columns are <code>ctid</code> (physical location of the version), <code>cmin</code>/<code>cmax</code> and <code>tableoid</code>. Dead versions are cleaned up later by <b>VACUUM</b> (autovacuum), which is why update-heavy tables can <b>bloat</b>.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 228" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="10" y="14" font-size="9.5" font-weight="700" fill="#0f1e3d">posts (what you see + what Postgres keeps)</text>
+      <rect x="10" y="22" width="240" height="20" fill="#0f1e3d"/>
+      <rect x="250" y="22" width="210" height="20" fill="#6a3fb5"/>
+      <text x="40" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">id</text>
+      <text x="130" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">post</text>
+      <text x="220" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">likes</text>
+      <text x="300" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">xmin</text>
+      <text x="380" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">xmax</text>
+      <text x="438" y="36" font-size="7" fill="#e7dcfa" text-anchor="middle">hidden</text>
+      <rect x="10" y="42" width="450" height="22" fill="#fff" stroke="#dfe4ec"/>
+      <text x="40" y="57" font-size="8.6" text-anchor="middle">1</text><text x="130" y="57" font-size="8.6" text-anchor="middle">"Hello"</text><text x="220" y="57" font-size="8.6" text-anchor="middle">0</text>
+      <text x="300" y="57" font-size="8.6" text-anchor="middle" font-weight="700" fill="#6a3fb5">72</text><text x="380" y="57" font-size="8.6" text-anchor="middle" fill="#8a94a6">null</text>
+      <rect x="10" y="64" width="450" height="22" fill="#fdeeee" stroke="#dfe4ec"/>
+      <text x="40" y="79" font-size="8.6" text-anchor="middle">2</text><text x="130" y="79" font-size="8.6" text-anchor="middle">"Bye"</text><text x="220" y="79" font-size="8.6" text-anchor="middle">5</text>
+      <text x="300" y="79" font-size="8.6" text-anchor="middle" font-weight="700" fill="#6a3fb5">60</text><text x="380" y="79" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">100</text>
+      <line x1="16" y1="75" x2="250" y2="75" stroke="#a12b2b" stroke-width="0.8"/>
+      <!-- callouts -->
+      <rect x="10" y="100" width="216" height="52" rx="5" fill="#f1ebfb" stroke="#c9b5ee"/>
+      <text x="118" y="116" font-size="8.6" text-anchor="middle" font-weight="700" fill="#6a3fb5">xmin = who CREATED it</text>
+      <text x="118" y="131" font-size="8" text-anchor="middle">row 1 was inserted by</text>
+      <text x="118" y="143" font-size="8" text-anchor="middle">transaction 72</text>
+      <rect x="244" y="100" width="216" height="52" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="352" y="116" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">xmax = who UPDATED/DELETED it</text>
+      <text x="352" y="131" font-size="8" text-anchor="middle">(or is trying to). Row 2: txn 100 deleted</text>
+      <text x="352" y="143" font-size="8" text-anchor="middle">it, so it is only MARKED as deleted</text>
+      <rect x="10" y="166" width="450" height="52" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="235" y="183" font-size="8.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">Delete = set xmax, not erase.  Update = set xmax on old + insert new version.</text>
+      <text x="235" y="199" font-size="8" text-anchor="middle">The marked row stays on disk until VACUUM removes it (added), once no running</text>
+      <text x="235" y="211" font-size="8" text-anchor="middle">transaction can still need to see it.</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Every row version carries hidden <code>xmin</code>/<code>xmax</code>; a delete only stamps <code>xmax</code>. Row 2 and its values are illustrative.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 4. UPDATE WALKTHROUGH ============ -->
+<h2><span class="num">4</span>Blackboard: transaction 73 updates a post (0 → 1 like) <span class="ts">05:40 – 08:08</span></h2>
+<p>Two transactions run at the same time: <b>73</b> and <b>74</b>. The post with <code>id = 1</code> has <b>0 likes</b> and was created earlier by transaction <b>72</b> (<code>xmin = 72</code>, <code>xmax</code> empty).</p>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <ol class="num-list blue">
+      <li><b>T73 reads</b> the row where <code>id = 1</code>.</li>
+      <li><b>T73 updates</b> likes 0 → 1. Postgres <b>creates another row</b>: an extra copy just for this transaction, where it can apply its change.</li>
+      <li>On the <b>old row</b> it writes <code>xmax = 73</code>, because 73 is <b>trying to update</b> it.</li>
+      <li>On the <b>new row</b>: <code>xmin = 73</code> (73 created it) and <code>xmax = null</code> (nobody has updated or deleted it, or is trying to).</li>
+      <li>It also takes a <b>lock on the old row</b>: other transactions may still <b>read</b> it but may <b>not write</b> it.</li>
+      <li>Likes on the new row become <b>1</b>.</li>
+    </ol>
+    <div class="key">This one lock explains both demos: in demo 1 T2's <b>SELECT</b> went through; in demo 2 T2's <b>UPDATE</b> was blocked.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 238" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="10" y="14" font-size="9.5" font-weight="700" fill="#0f1e3d">Before: one version</text>
+      <rect x="10" y="22" width="450" height="18" fill="#0f1e3d"/>
+      <g font-size="8" fill="#fff" font-weight="700" text-anchor="middle"><text x="45" y="34">id</text><text x="125" y="34">post</text><text x="205" y="34">likes</text><text x="290" y="34">xmin</text><text x="375" y="34">xmax</text></g>
+      <rect x="10" y="40" width="450" height="20" fill="#fff" stroke="#dfe4ec"/>
+      <g font-size="8.6" text-anchor="middle"><text x="45" y="54">1</text><text x="125" y="54">"Hello"</text><text x="205" y="54">0</text><text x="290" y="54" fill="#6a3fb5" font-weight="700">72</text><text x="375" y="54" fill="#8a94a6">null</text></g>
+      <line x1="235" y1="64" x2="235" y2="86" stroke="#3b4558" stroke-width="1.4" marker-end="url(#a4)"/>
+      <text x="245" y="79" font-size="8" fill="#1c4fb0" font-weight="700">T73: UPDATE posts SET likes = 1 WHERE id = 1</text>
+      <text x="10" y="102" font-size="9.5" font-weight="700" fill="#0f1e3d">After: two versions of id = 1</text>
+      <rect x="10" y="110" width="450" height="18" fill="#0f1e3d"/>
+      <g font-size="8" fill="#fff" font-weight="700" text-anchor="middle"><text x="45" y="122">id</text><text x="125" y="122">post</text><text x="205" y="122">likes</text><text x="290" y="122">xmin</text><text x="375" y="122">xmax</text></g>
+      <rect x="10" y="128" width="450" height="22" fill="#fdeeee" stroke="#d64545"/>
+      <g font-size="8.6" text-anchor="middle"><text x="45" y="143">1</text><text x="125" y="143">"Hello"</text><text x="205" y="143">0</text><text x="290" y="143" fill="#6a3fb5" font-weight="700">72</text><text x="375" y="143" fill="#a12b2b" font-weight="800">73</text></g>
+      <text x="440" y="144" font-size="11" text-anchor="middle">🔒</text>
+      <rect x="10" y="150" width="450" height="22" fill="#fff8e6" stroke="#f0a500"/>
+      <g font-size="8.6" text-anchor="middle"><text x="45" y="165">1</text><text x="125" y="165">"Hello"</text><text x="205" y="165" font-weight="800" fill="#8a5a00">1</text><text x="290" y="165" fill="#6a3fb5" font-weight="800">73</text><text x="375" y="165" fill="#8a94a6">null</text></g>
+      <rect x="10" y="184" width="218" height="46" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="119" y="199" font-size="8.3" text-anchor="middle" font-weight="700" fill="#a12b2b">Old version: xmax = 73 + row lock</text>
+      <text x="119" y="212" font-size="7.8" text-anchor="middle">reads allowed, writes must wait</text>
+      <text x="119" y="223" font-size="7.8" text-anchor="middle">until 73 commits or aborts</text>
+      <rect x="242" y="184" width="218" height="46" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="351" y="199" font-size="8.3" text-anchor="middle" font-weight="700" fill="#8a5a00">New version: xmin = 73, xmax = null</text>
+      <text x="351" y="212" font-size="7.8" text-anchor="middle">holds T73's change (likes = 1),</text>
+      <text x="351" y="223" font-size="7.8" text-anchor="middle">not yet committed</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> An UPDATE in PostgreSQL = mark the old version (<code>xmax</code>) and lock it, then write a new version stamped with the updater's ID.</figcaption>
+  </figure>
+</div>
+<div class="warn"><span class="added">added</span> <b>About the lock's name.</b> The transcript calls it a "row-level exclusive lock". In PostgreSQL's own terms the UPDATE takes a <b>row-level lock</b> (mode <code>FOR NO KEY UPDATE</code>, or <code>FOR UPDATE</code> if key columns change), recorded right in the old version's <code>xmax</code>, plus a separate <b>table-level</b> lock called <code>ROW EXCLUSIVE</code>, which only conflicts with things like <code>ALTER TABLE</code>, not with other updates. The behaviour the video describes is right: plain reads never wait for it; a second UPDATE/DELETE (or <code>SELECT … FOR UPDATE</code>) of the same row does.</div>
+
+<!-- ============ 5. SNAPSHOT ============ -->
+<h2><span class="num">5</span>Two rows with the same id: the snapshot <span class="ts">08:08 – 10:45</span></h2>
+<p>Now <b>T74 reads</b> the row where <code>id = 1</code>. The problem: there are <b>two rows with the same id</b>. Which one should T74 see? Postgres decides with a <b>visibility check</b>, and for that it uses a <b>snapshot</b> with three details:</p>
+<div class="row top">
+  <div style="flex: 0 0 46%;">
+    <table>
+      <tr><th>Snapshot detail</th><th>Here</th><th>Meaning</th></tr>
+      <tr><td>Lowest transaction ID not yet completed</td><td><b>73</b></td><td>every ID <b>below 73 has already finished</b>, so one comparison tells you a transaction is done</td></tr>
+      <tr><td>Future transaction ID</td><td><b>75</b></td><td>the ID the <b>next</b> new transaction will get; IDs grow <b>monotonically</b> (73, 74, 75, 76…)</td></tr>
+      <tr><td>In-progress transactions</td><td><b>[73, 74]</b></td><td>an array of every transaction <b>still running</b></td></tr>
+    </table>
+    <p><b>"Completed" ≠ "committed".</b> The video stresses this: a finished transaction may have <b>committed or aborted</b>. The snapshot only tells you it finished.</p>
+    <p>The creator says these names are simplified for teaching. <span class="added">added</span> PostgreSQL's real names: snapshot <code>xmin</code> (lowest still running), <code>xmax</code> (first unassigned ID) and <code>xip</code> (in-progress list). <code>SELECT pg_current_snapshot();</code> would print <code>73:75:73,74</code> here.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="235" y="14" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f1e3d">Transaction IDs as T74's snapshot sees them</text>
+      <line x1="14" y1="70" x2="458" y2="70" stroke="#3b4558" stroke-width="1.4" marker-end="url(#a5)"/>
+      <rect x="14" y="40" width="170" height="24" rx="3" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="99" y="56" font-size="8.2" text-anchor="middle" font-weight="700" fill="#146b45">… 70, 71, 72: FINISHED</text>
+      <rect x="196" y="40" width="120" height="24" rx="3" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="256" y="56" font-size="8.2" text-anchor="middle" font-weight="700" fill="#8a5a00">73, 74: IN PROGRESS</text>
+      <rect x="328" y="40" width="126" height="24" rx="3" fill="#f1f3f7" stroke="#8a94a6" stroke-dasharray="3 2"/>
+      <text x="391" y="56" font-size="8.2" text-anchor="middle" font-weight="700" fill="#5b6578">75, 76…: FUTURE</text>
+      <g font-size="8" text-anchor="middle" fill="#1d2433">
+        <line x1="196" y1="66" x2="196" y2="80" stroke="#0f1e3d" stroke-width="1.4"/><text x="196" y="92" font-weight="700">73</text>
+        <line x1="328" y1="66" x2="328" y2="80" stroke="#0f1e3d" stroke-width="1.4"/><text x="328" y="92" font-weight="700">75</text>
+      </g>
+      <text x="196" y="105" font-size="7.6" text-anchor="middle" fill="#5b6578">lowest not completed</text>
+      <text x="328" y="105" font-size="7.6" text-anchor="middle" fill="#5b6578">future transaction ID</text>
+      <rect x="14" y="118" width="444" height="74" rx="6" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="236" y="134" font-size="8.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">Reading an ID through the snapshot (added summary)</text>
+      <text x="26" y="150" font-size="8" fill="#1d2433">• ID &lt; 73 → finished. Ask <tspan font-weight="700">pg_xact</tspan>: committed or aborted?</text>
+      <text x="26" y="165" font-size="8" fill="#1d2433">• ID in [73, 74] → still running → its changes are NOT visible.</text>
+      <text x="26" y="180" font-size="8" fill="#1d2433">• ID ≥ 75 → started after the snapshot → its changes are NOT visible.</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> The snapshot splits transaction IDs into finished, in progress and future.</figcaption>
+  </figure>
+</div>
+<div class="warn"><span class="added">added</span> <b>Two precisions.</b> (1) <b>When</b> the snapshot is taken is what makes it Read Committed: Postgres takes a <b>fresh snapshot for every statement</b>, so each query sees everything committed before <i>it</i> started. At <b>Repeatable Read</b> one snapshot is taken at the transaction's first statement and kept, which is why re-reads don't change. (2) The video sets wraparound aside ("assume the numbers go to infinity"). Real transaction IDs are <b>32-bit</b> (about 4 billion). Postgres compares them <b>circularly</b> (about 2 billion "in the past", 2 billion "in the future") rather than simply resetting to zero, and <b>VACUUM freezes</b> old rows so they never flip to looking "in the future". That is the <b>transaction ID wraparound</b> problem DBAs watch for.</div>
+
+<!-- ============ 6. VISIBILITY ============ -->
+<h2><span class="num">6</span>The visibility check: which version does T74 see? <span class="ts">10:45 – 12:30</span></h2>
+<p>For each candidate version of <code>id = 1</code>, Postgres checks two things:</p>
+<div class="key" style="text-align:center; font-size:9.5pt;"><b>Visible ⇔ </b><code>xmin</code> <b>is committed</b> &nbsp;AND&nbsp; <code>xmax</code> <b>is not committed</b> (empty, still running, or aborted)</div>
+  <figure>
+    <svg style="width:72%; margin:0 auto;" viewBox="0 0 470 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="117" y="14" font-size="9.2" font-weight="700" text-anchor="middle" fill="#8a5a00">New version (likes 1)</text>
+      <text x="351" y="14" font-size="9.2" font-weight="700" text-anchor="middle" fill="#146b45">Old version (likes 0)</text>
+      <rect x="10" y="22" width="214" height="22" rx="3" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="117" y="37" font-size="8.3" text-anchor="middle">xmin = 73 · xmax = null</text>
+      <rect x="246" y="22" width="214" height="22" rx="3" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="353" y="37" font-size="8.3" text-anchor="middle">xmin = 72 · xmax = 73</text>
+      <!-- new version checks -->
+      <rect x="10" y="54" width="214" height="54" rx="5" fill="#fff" stroke="#dfe4ec"/>
+      <text x="18" y="69" font-size="8.2" font-weight="700">Check 1: is xmin 73 committed?</text>
+      <text x="18" y="83" font-size="7.9">Snapshot: 73 is in the in-progress list</text>
+      <text x="18" y="98" font-size="8.2" font-weight="700" fill="#a12b2b">✗ No → stop here</text>
+      <rect x="10" y="118" width="214" height="54" rx="5" fill="#f6f8fb" stroke="#dfe4ec" stroke-dasharray="3 2"/>
+      <text x="117" y="141" font-size="8" text-anchor="middle" fill="#8a94a6">Check 2 not needed</text>
+      <text x="117" y="155" font-size="8" text-anchor="middle" fill="#8a94a6">(first check already failed)</text>
+      <!-- old version checks -->
+      <rect x="246" y="54" width="214" height="54" rx="5" fill="#fff" stroke="#dfe4ec"/>
+      <text x="254" y="69" font-size="8.2" font-weight="700">Check 1: is xmin 72 committed?</text>
+      <text x="254" y="83" font-size="7.6">72 &lt; 73 (lowest running) → finished;</text>
+      <text x="254" y="98" font-size="7.6">pg_xact says COMMITTED → <tspan font-weight="700" fill="#146b45">✓ yes</tspan></text>
+      <rect x="246" y="118" width="214" height="54" rx="5" fill="#fff" stroke="#dfe4ec"/>
+      <text x="254" y="133" font-size="8.2" font-weight="700">Check 2: is xmax 73 NOT committed?</text>
+      <text x="254" y="147" font-size="7.6">Snapshot: 73 is still in progress</text>
+      <text x="254" y="162" font-size="7.6">→ not committed → <tspan font-weight="700" fill="#146b45">✓ yes</tspan></text>
+      <!-- verdicts -->
+      <rect x="10" y="184" width="214" height="30" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="117" y="203" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">INVISIBLE to T74</text>
+      <rect x="246" y="184" width="214" height="30" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="353" y="203" font-size="8.8" text-anchor="middle" font-weight="800" fill="#146b45">VISIBLE to T74 → likes = 0</text>
+      <text x="235" y="236" font-size="8.2" text-anchor="middle" fill="#1d2433">T74 gets the old, committed row: <tspan font-weight="700">no dirty read</tspan>.</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> The two-check visibility rule applied to both versions of <code>id = 1</code> from T74's point of view.</figcaption>
+  </figure>
+<div class="row top">
+  <div class="card">
+    <h3>New version (<code>xmin = 73</code>)</h3>
+    <p>Is 73 committed? The snapshot says <b>73 is in progress</b>, so <b>this row is not visible</b>.</p>
+    <div class="warn" style="font-size:8.2pt; margin-top:6pt;"><span class="added">added</span> <code>pg_xact</code> (called <code>pg_clog</code> before PostgreSQL 10) is the <b>commit log</b>: 2 bits per transaction (in progress, committed, aborted, sub-committed). To avoid looking it up again and again, Postgres caches the answer in <b>hint bits</b> on the row. A transaction also always sees <b>its own</b> changes: T73 reading <code>id = 1</code> gets the new version (likes 1), as T1 got age 20 in demo 1.</div>
+    </div>
+  <div class="card">    <h3>Old version (<code>xmin = 72</code>, <code>xmax = 73</code>)</h3>
+    <p><b>Check 1:</b> 72 is below 73, the lowest unfinished ID, so 72 is <b>finished</b>. But finished could mean <b>aborted</b>, so Postgres looks it up in the <b><code>pg_xact</code></b> table (the transcript's "PG exact"), which records each transaction's status: <b>72 = committed</b>. ✓</p>
+    <p><b>Check 2:</b> <code>xmax</code> 73 must <b>not</b> be committed. The snapshot says 73 is in progress. ✓</p>
+    <p>Both checks pass, so <b>T74 sees the old row</b> with 0 likes.</p>
+  </div>
+</div>
+
+<!-- ============ 7. PUTTING IT TOGETHER ============ -->
+<h2><span class="num">7</span>Read Committed in PostgreSQL = MVCC + locks <span class="ts">12:30 – 13:28</span></h2>
+<div class="row top">
+  <div>
+    <p>The creator's wrap-up: <b>MVCC has two things</b>:</p>
+    <ol>
+      <li>the <b>snapshot</b>, used for the visibility check, and</li>
+      <li><b>one more copy of the row</b>, so the update happens in a separate copy.</li>
+    </ol>
+    <p>On top of MVCC, Postgres uses the <b>lock</b> so that <b>other transactions cannot update the same row simultaneously</b>; they are blocked, as in demo 2. Meanwhile readers still get the <b>old row</b>, not the one the running transaction updated. <b>That is how PostgreSQL prevents the dirty read problem</b> at Read Committed.</p>
+  </div>
+  <div>
+    <div class="warn"><span class="added">added</span> Read Committed still allows <b>non-repeatable reads</b> and <b>phantoms</b> (each statement gets a new snapshot), and a read-modify-write done in application code can still <b>lose an update</b>. Use <code>UPDATE … SET likes = likes + 1</code>, <code>SELECT … FOR UPDATE</code>, or a stricter level for those. Postgres also has no real Read Uncommitted: asking for it gives you Read Committed.
+      </div>
+  </div>
+</div>
+  <figure>
+    <svg style="width:80%; margin:0 auto;" viewBox="0 0 470 176" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <rect x="10" y="8" width="450" height="26" rx="5" fill="#0f1e3d"/>
+      <text x="235" y="25" font-size="10" text-anchor="middle" font-weight="800" fill="#fff">READ COMMITTED in PostgreSQL</text>
+      <rect x="10" y="44" width="140" height="92" rx="5" fill="#e3edff" stroke="#1c4fb0"/>
+      <text x="80" y="60" font-size="8.8" text-anchor="middle" font-weight="800" fill="#1c4fb0">MVCC part 1</text>
+      <text x="80" y="76" font-size="8.4" text-anchor="middle" font-weight="700">Snapshot</text>
+      <text x="80" y="92" font-size="7.6" text-anchor="middle">decides which version</text>
+      <text x="80" y="104" font-size="7.6" text-anchor="middle">each reader sees</text>
+      <text x="80" y="120" font-size="7.4" text-anchor="middle" fill="#5b6578">(xmin/xmax + pg_xact)</text>
+      <rect x="165" y="44" width="140" height="92" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="235" y="60" font-size="8.8" text-anchor="middle" font-weight="800" fill="#8a5a00">MVCC part 2</text>
+      <text x="235" y="76" font-size="8.4" text-anchor="middle" font-weight="700">Extra row copy</text>
+      <text x="235" y="92" font-size="7.6" text-anchor="middle">updates go to a separate</text>
+      <text x="235" y="104" font-size="7.6" text-anchor="middle">new version; old one stays</text>
+      <text x="235" y="120" font-size="7.4" text-anchor="middle" fill="#5b6578">(readers aren't blocked)</text>
+      <rect x="320" y="44" width="140" height="92" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="390" y="60" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">Locks</text>
+      <text x="390" y="76" font-size="8.4" text-anchor="middle" font-weight="700">Row lock on old row</text>
+      <text x="390" y="92" font-size="7.6" text-anchor="middle">a second writer waits</text>
+      <text x="390" y="104" font-size="7.6" text-anchor="middle">until the first commits</text>
+      <text x="390" y="120" font-size="7.4" text-anchor="middle" fill="#5b6578">(demo 2)</text>
+      <rect x="10" y="146" width="450" height="24" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="235" y="162" font-size="8.4" text-anchor="middle" font-weight="700" fill="#146b45">Result: no dirty reads, readers never wait, writers to the same row are serialized</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> The video's closing summary: MVCC has two parts (snapshot + extra row copy), and locks stop simultaneous updates.</figcaption>
+  </figure>
+
+<!-- ============ 8. AT A GLANCE ============ -->
+<h2><span class="num">8</span>Who waits for whom at Read Committed</h2>
+<table>
+  <tr><th>T1 has done…</th><th>T2 then…</th><th>What happens</th><th>Mechanism</th></tr>
+  <tr><td>UPDATE row, not committed</td><td>SELECT same row</td><td><span class="ok">Runs at once</span>; sees the <b>last committed</b> version (old values)</td><td>MVCC: new version invisible (<code>xmin</code> in progress), old version visible</td></tr>
+  <tr><td>UPDATE row, not committed</td><td>UPDATE / DELETE same row</td><td><span class="no">Blocks</span> until T1 commits or rolls back</td><td>Row lock on the old version (<code>xmax</code> = T1)</td></tr>
+  <tr><td>UPDATE row, then COMMIT</td><td>SELECT same row (new statement)</td><td>Sees T1's <b>new</b> values</td><td>Fresh per-statement snapshot; T1 now committed <span class="added">added</span></td></tr>
+  <tr><td>DELETE row, not committed</td><td>SELECT same row</td><td>Still sees the row</td><td><code>xmax</code> set but not committed, so the row stays visible</td></tr>
+  <tr><td>UPDATE row A</td><td>UPDATE a different row B</td><td><span class="ok">No waiting</span></td><td>Row locks are per row <span class="added">added</span></td></tr>
+</table>
+
+<!-- ============ 9. QUICK REVISION ============ -->
+<h2><span class="num">9</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Demo 1:</b> T1 updates Tom's age 18 → 20 without committing; T2 still reads <b>18</b>. No dirty read, thanks to <b>MVCC</b>.</li>
+      <li>Postgres <b>never updates in place</b>: an UPDATE creates a <b>new row version</b>; the old one stays for readers.</li>
+      <li><b>Demo 2:</b> T1 updates 20 → 22; T2's update to 29 <b>blocks</b> until T1 commits. Postgres uses <b>locks + MVCC</b> together.</li>
+      <li>Hidden columns: <b><code>xmin</code></b> = creator's transaction ID; <b><code>xmax</code></b> = the transaction that updated/deleted the row, or is trying to.</li>
+      <li><b>DELETE only marks</b> the row (sets <code>xmax</code>); VACUUM removes it later <span class="added">added</span>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>UPDATE by 73: old row gets <code>xmax = 73</code> + a <b>row lock</b> (reads OK, writes wait); new row gets <code>xmin = 73</code>, <code>xmax = null</code>.</li>
+      <li><b>Snapshot</b> = lowest unfinished ID (73), future ID (75), in-progress list [73, 74]. <b>Completed ≠ committed.</b></li>
+      <li><b>Visible</b> if <code>xmin</code> is committed AND <code>xmax</code> is not committed. Finished IDs are checked in <b><code>pg_xact</code></b> (commit or abort).</li>
+      <li>T74 sees the <b>old row</b> (likes 0): new row's <code>xmin</code> 73 is in progress; old row's <code>xmin</code> 72 committed and <code>xmax</code> 73 not.</li>
+      <li>Read Committed takes a <b>new snapshot per statement</b>; Repeatable Read keeps one per transaction <span class="added">added</span>.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">Transcript spellings read as: "posgress" = PostgreSQL, "Xmaxx" = <code>xmax</code>, "rowle exclusive lock" = row-level exclusive lock, "PG exact" = <code>pg_xact</code>, "within you can say of one" = in O(1). The demo SQL, the post text "Hello" and row 2 in Fig 3 are illustrative; transaction IDs 72–75 and all values in the demos are the video's. The snapshot field names in §5 are the video's simplified names.</p>
+
+</body>
+</html>

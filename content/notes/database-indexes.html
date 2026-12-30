@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Database Indexes: B+ Tree, Geohashing &amp; Inverted Index (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Database Indexes · B+ Tree, Geohashing, Inverted Index · Distributed Databases notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+  .t-geo { background: #fff1d6; color: #8a5a00; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+</style>
+
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases for Engineers · Video 3 of 12 · Lecture notes</div>
+  <h1>Database Indexes: B+ Tree, Geohashing &amp; Inverted Index</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 12 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:15</b> B+ tree index</div>
+    <div><b>04:14</b> Geospatial index &amp; geohashing</div>
+    <div><b>08:53</b> Inverted index</div>
+    <div><b>11:30</b> When to use what</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> pick the index by the <b>shape of the query</b>: a <b>B+ tree</b> for exact lookups and <b>range queries on one (1D) column</b>, a <b>geospatial index</b> (turn latitude + longitude into one <b>geohash</b> string, then index that) for <b>"near me" / location queries</b>, and an <b>inverted index</b> (token → list of row ids) for <b>full-text search</b>.</div>
+
+<p>The previous video showed <i>why</i> indexes are needed (to avoid reading every page). This one covers <b>three kinds of index</b> and the query each is built for. <span class="src">description</span> "Database indexes can make or break your application performance."</p>
+
+<!-- ============ 1. B+ TREE ============ -->
+<h2><span class="num">1</span>B+ tree index: fast lookups on one column <span class="ts">00:15 – 04:14</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <h3>The problem: full table scan</h3>
+    <p>Table <code>users(id, name)</code> with very many users. Query: <code>SELECT * FROM users WHERE name = 'Bob';</code></p>
+    <p>With no index the database does a <b>full table scan</b>: it reads <b>every row</b> to find the users named Bob.</p>
+    <h3>The fix: index the <code>name</code> column</h3>
+    <p><code>CREATE INDEX idx_users_name ON users(name);</code> <span class="added">added</span> (exact syntax; the video just says "run this command") and the database builds a <b>B+ tree</b> for you.</p>
+    <ul>
+      <li>Structure: one <b>root node</b> → many <b>intermediate (internal) nodes</b> → <b>leaf nodes</b>. Each node holds <b>multiple keys</b>.</li>
+      <li><b>Keys = the indexed values</b> (the names, since the index is on <code>name</code>). Keys in root/internal nodes only <b>route</b> the search.</li>
+      <li><b>Every node is a page</b> (pages were covered in the last video). Index pages hold <b>only keys</b> (Bob, Charlie, …), <b>not the row data</b>.</li>
+      <li>Each key in a <b>leaf</b> has a <b>pointer to the page that holds the full row</b>.</li>
+    </ul>
+  </div>
+  <div style="flex: 1 1 0;">
+    <div class="key" style="margin-top:0;"><b>Routing rule at every node:</b> if search key <b>&lt;</b> node key → take the <b>left</b> pointer; if search key <b>≥</b> node key → take the <b>right</b> pointer. Comparison is <b>lexicographic</b> for strings.</div>
+    <h3>Searching for "Bob", step by step (video's example)</h3>
+    <ol class="num-list blue">
+      <li>Root <b>[Frank]</b>: is Bob &lt; Frank? <b>Yes</b> → go <b>left</b>.</li>
+      <li>Node <b>[Bob]</b>: is Bob &lt; Bob? No. Is Bob ≥ Bob? <b>Yes</b> → go <b>right</b>.</li>
+      <li>Node <b>[Charlie | …]</b>: is Bob &lt; Charlie? <b>Yes</b> → take the pointer left of Charlie → reach a <b>leaf</b>.</li>
+      <li>In the leaf, find <b>Bob</b>, then follow its pointer to the <b>page with Bob's full record</b>.</li>
+    </ol>
+    <p><b>Why it is fast:</b> no full table scan; you read only <b>a few pages</b> (one per level, plus the data page) instead of every page of the table.</p>
+    <p><span class="added">added</span> A node is one page (e.g. 8 KB in PostgreSQL, 16 KB in InnoDB), so it holds <b>hundreds of keys</b>. With a fan-out of ~500, 3–4 levels already cover hundreds of millions of rows, so a lookup is ~4 page reads. Cost is <b>O(log n)</b>.</p>
+  </div>
+</div>
+
+
+<figure>
+  <svg style="height:55mm;" viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker>
+      <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e07b00"/></marker>
+    </defs>
+    <!-- level labels -->
+    <text x="752" y="36" font-size="8.5" fill="#6b7487" text-anchor="end">root page</text>
+    <text x="752" y="114" font-size="8.5" fill="#6b7487" text-anchor="end">internal pages</text>
+    <text x="752" y="125" font-size="8.5" fill="#6b7487" text-anchor="end">(routing keys only)</text>
+    <!-- edges (grey) -->
+    <g stroke="#8a94a6" stroke-width="1.2" fill="none">
+      <line x1="405" y1="46" x2="574" y2="80" marker-end="url(#b1)"/>
+      <line x1="162" y1="106" x2="84" y2="140" marker-end="url(#b1)"/>
+      <line x1="552" y1="106" x2="494" y2="140" marker-end="url(#b1)"/>
+      <line x1="600" y1="106" x2="658" y2="140" marker-end="url(#b1)"/>
+      <line x1="62" y1="166" x2="43" y2="210" marker-end="url(#b1)"/>
+      <line x1="106" y1="166" x2="125" y2="210" marker-end="url(#b1)"/>
+      <line x1="289" y1="166" x2="289" y2="210" marker-end="url(#b1)"/>
+      <line x1="328" y1="166" x2="369" y2="210" marker-end="url(#b1)"/>
+      <line x1="472" y1="166" x2="453" y2="210" marker-end="url(#b1)"/>
+      <line x1="516" y1="166" x2="535" y2="210" marker-end="url(#b1)"/>
+      <line x1="636" y1="166" x2="617" y2="210" marker-end="url(#b1)"/>
+      <line x1="680" y1="166" x2="699" y2="210" marker-end="url(#b1)"/>
+    </g>
+    <!-- search path (orange) -->
+    <g stroke="#e07b00" stroke-width="2.4" fill="none">
+      <line x1="357" y1="46" x2="190" y2="80" marker-end="url(#b2)"/>
+      <line x1="210" y1="106" x2="287" y2="140" marker-end="url(#b2)"/>
+      <line x1="250" y1="166" x2="209" y2="210" marker-end="url(#b2)"/>
+      <line x1="190" y1="236" x2="214" y2="262" marker-end="url(#b2)"/>
+    </g>
+    <text x="262" y="80" font-size="8.5" fill="#a35600" font-weight="700">Bob &lt; Frank → left</text>
+    <text x="250" y="114" font-size="8.5" fill="#a35600" font-weight="700">Bob ≥ Bob → right</text>
+    <text x="150" y="190" font-size="8.5" fill="#a35600" font-weight="700">Bob &lt; Charlie</text>
+    <!-- root -->
+    <rect x="351" y="20" width="60" height="26" rx="4" fill="#ffe9c7" stroke="#e07b00" stroke-width="1.6"/>
+    <text x="381" y="37" font-size="10" text-anchor="middle" font-weight="700">Frank</text>
+    <!-- level 1 -->
+    <rect x="156" y="80" width="60" height="26" rx="4" fill="#ffe9c7" stroke="#e07b00" stroke-width="1.6"/>
+    <text x="186" y="97" font-size="10" text-anchor="middle" font-weight="700">Bob</text>
+    <rect x="546" y="80" width="60" height="26" rx="4" fill="#eef1f6" stroke="#8a94a6"/>
+    <text x="576" y="97" font-size="10" text-anchor="middle">Jack</text>
+    <!-- level 2 -->
+    <rect x="54" y="140" width="60" height="26" rx="4" fill="#eef1f6" stroke="#8a94a6"/>
+    <text x="84" y="157" font-size="10" text-anchor="middle">Amy</text>
+    <rect x="244" y="140" width="90" height="26" rx="4" fill="#ffe9c7" stroke="#e07b00" stroke-width="1.6"/>
+    <line x1="289" y1="140" x2="289" y2="166" stroke="#e07b00"/>
+    <text x="266" y="157" font-size="9.5" text-anchor="middle" font-weight="700">Charlie</text>
+    <text x="311" y="157" font-size="9.5" text-anchor="middle">Dave</text>
+    <rect x="464" y="140" width="60" height="26" rx="4" fill="#eef1f6" stroke="#8a94a6"/>
+    <text x="494" y="157" font-size="10" text-anchor="middle">Grace</text>
+    <rect x="628" y="140" width="60" height="26" rx="4" fill="#eef1f6" stroke="#8a94a6"/>
+    <text x="658" y="157" font-size="10" text-anchor="middle">Kim</text>
+    <!-- leaves -->
+    <g font-size="8.8" text-anchor="middle">
+      <rect x="8" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="43" y1="210" x2="43" y2="236" stroke="#3a9a6b"/>
+      <text x="25" y="227">Abe</text><text x="61" y="227">Alex</text>
+      <rect x="90" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="125" y1="210" x2="125" y2="236" stroke="#3a9a6b"/>
+      <text x="107" y="227">Amy</text><text x="143" y="227">Ann</text>
+      <rect x="172" y="210" width="70" height="26" rx="3" fill="#ffe9c7" stroke="#e07b00" stroke-width="1.6"/><line x1="207" y1="210" x2="207" y2="236" stroke="#e07b00"/>
+      <text x="189" y="227" font-weight="700">Bob</text><text x="225" y="227">Brian</text>
+      <rect x="254" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="289" y1="210" x2="289" y2="236" stroke="#3a9a6b"/>
+      <text x="271" y="227">Charlie</text><text x="307" y="227">Chris</text>
+      <rect x="336" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="371" y1="210" x2="371" y2="236" stroke="#3a9a6b"/>
+      <text x="353" y="227">Dave</text><text x="389" y="227">Emma</text>
+      <rect x="418" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="453" y1="210" x2="453" y2="236" stroke="#3a9a6b"/>
+      <text x="435" y="227">Frank</text><text x="471" y="227">Fred</text>
+      <rect x="500" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="535" y1="210" x2="535" y2="236" stroke="#3a9a6b"/>
+      <text x="517" y="227">Grace</text><text x="553" y="227">Henry</text>
+      <rect x="582" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="617" y1="210" x2="617" y2="236" stroke="#3a9a6b"/>
+      <text x="599" y="227">Jack</text><text x="635" y="227">Jill</text>
+      <rect x="664" y="210" width="70" height="26" rx="3" fill="#e6f6ef" stroke="#3a9a6b"/><line x1="699" y1="210" x2="699" y2="236" stroke="#3a9a6b"/>
+      <text x="681" y="227">Kim</text><text x="717" y="227">Leo</text>
+    </g>
+    <!-- sibling links -->
+    <g stroke="#3a9a6b" stroke-width="1.1">
+      <line x1="78" y1="223" x2="90" y2="223"/><line x1="160" y1="223" x2="172" y2="223"/><line x1="242" y1="223" x2="254" y2="223"/>
+      <line x1="324" y1="223" x2="336" y2="223"/><line x1="406" y1="223" x2="418" y2="223"/><line x1="488" y1="223" x2="500" y2="223"/>
+      <line x1="570" y1="223" x2="582" y2="223"/><line x1="652" y1="223" x2="664" y2="223"/>
+    </g>
+    <!-- data page -->
+    <rect x="150" y="262" width="200" height="28" rx="4" fill="#fff" stroke="#e07b00" stroke-width="1.4" stroke-dasharray="4 2"/>
+    <text x="250" y="280" font-size="9" text-anchor="middle">table data page: <tspan font-weight="700">id 42 · Bob · …full row</tspan></text>
+    <text x="370" y="275" font-size="8.5" fill="#146b45">leaf level: sorted keys, linked left ⇄ right; each key points to its row's page</text>
+    <text x="370" y="287" font-size="8.5" fill="#e07b00">orange = path for name = 'Bob': root → [Bob] → [Charlie|Dave] → leaf → data page</text>
+  </svg>
+  <figcaption><b>Fig 1.</b> B+ tree on <code>users.name</code>. Root, internal and leaf nodes are all pages; only leaves point to row data. (Tree shape is illustrative; the routing steps Frank → Bob → Charlie are the video's.)</figcaption>
+</figure>
+
+<h3>Range queries: why the leaf links matter</h3>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <p>All leaf nodes are <b>connected to each other in both directions</b>. For</p>
+    <p><code>SELECT * FROM users WHERE name &gt;= 'Bob' AND name &lt;= 'Jack';</code></p>
+    <p>first find <b>Bob</b> through the tree (as above), then <b>walk right along the leaf links</b>, reading keys in sorted order, and stop once a key is past Jack.</p>
+    <p><b>So a B+ tree is efficient for both:</b> fetching one specific value/row, and <b>range-based queries</b>. <span class="added">added</span> Also <code>ORDER BY name</code> and prefix matches like <code>LIKE 'Bo%'</code>, which are ranges too.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#146b45"/></marker>
+        <marker id="r2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e07b00"/></marker>
+      </defs>
+      <rect x="4" y="52" width="462" height="40" rx="6" fill="#f6f8fb" stroke="#dfe4ec"/>
+      <g font-size="9" text-anchor="middle">
+        <rect x="12" y="60" width="44" height="24" rx="3" fill="#eef1f6" stroke="#8a94a6"/><text x="34" y="76">Amy…</text>
+        <rect x="66" y="60" width="44" height="24" rx="3" fill="#7fd1a7" stroke="#1f8a57"/><text x="88" y="76" font-weight="700">Bob</text>
+        <rect x="120" y="60" width="44" height="24" rx="3" fill="#bfe8d3" stroke="#1f8a57"/><text x="142" y="76">Brian</text>
+        <rect x="174" y="60" width="44" height="24" rx="3" fill="#bfe8d3" stroke="#1f8a57"/><text x="196" y="76">Charlie</text>
+        <rect x="228" y="60" width="44" height="24" rx="3" fill="#bfe8d3" stroke="#1f8a57"/><text x="250" y="76">Dave</text>
+        <rect x="282" y="60" width="44" height="24" rx="3" fill="#bfe8d3" stroke="#1f8a57"/><text x="304" y="76">Frank</text>
+        <rect x="336" y="60" width="44" height="24" rx="3" fill="#bfe8d3" stroke="#1f8a57"/><text x="358" y="76">Grace</text>
+        <rect x="390" y="60" width="32" height="24" rx="3" fill="#7fd1a7" stroke="#1f8a57"/><text x="406" y="76" font-weight="700">Jack</text>
+        <rect x="428" y="60" width="32" height="24" rx="3" fill="#eef1f6" stroke="#8a94a6"/><text x="444" y="76">Jill</text>
+      </g>
+      <line x1="88" y1="14" x2="88" y2="56" stroke="#e07b00" stroke-width="2" marker-end="url(#r2)"/>
+      <text x="96" y="22" font-size="9" fill="#a35600" font-weight="700">① find 'Bob' via root → internal → leaf (O(log n))</text>
+      <path d="M92,100 L404,100" stroke="#146b45" stroke-width="2" fill="none" marker-end="url(#r1)"/>
+      <text x="246" y="114" font-size="9" fill="#146b45" text-anchor="middle" font-weight="700">② walk right along leaf links, collect every key, stop after 'Jack'</text>
+      <text x="444" y="48" font-size="8" fill="#d64545" text-anchor="middle">stop</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Range scan <code>'Bob' ≤ name ≤ 'Jack'</code>: one tree descent, then a sequential walk on the leaf level.</figcaption>
+  </figure>
+</div>
+
+<div class="row">
+  <div class="card">
+    <h3>B tree vs B+ tree <span class="added">added</span></h3>
+    <ul>
+      <li><b>B tree:</b> keys (and row pointers) can sit in <b>any</b> node, internal ones too; leaves are not linked.</li>
+      <li><b>B+ tree:</b> internal nodes hold <b>only routing keys</b>; <b>every key lives in a leaf</b>, and leaves are <b>linked</b>. So internal nodes fit more keys (shorter tree) and range scans are a simple leaf walk. That is why databases use B+ trees.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>What the leaf "pointer" really is <span class="added">added</span></h3>
+    <ul>
+      <li><b>PostgreSQL:</b> the leaf stores a <b>TID</b> (heap page number + slot), exactly the video's picture.</li>
+      <li><b>MySQL InnoDB:</b> the table itself is a B+ tree on the <b>primary key</b> (clustered index). A secondary index leaf stores the <b>primary key</b>, so a lookup on <code>name</code> does a second descent in the clustered index.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 2. GEOSPATIAL ============ -->
+<h2><span class="num">2</span>Geospatial index &amp; geohashing: "restaurants within 2.5 km" <span class="ts">04:14 – 08:53</span></h2>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-geo">The problem</span>
+    <ul>
+      <li>Find all restaurants within <b>2.5 km</b> of you.</li>
+      <li><b>Brute force:</b> go through <b>every</b> restaurant, compute its distance from you, keep those ≤ 2.5 km. Correct but <b>very time consuming</b> (O(n) distance calculations per query).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-geo">Why a plain B+ tree can't help</span>
+    <ul>
+      <li>A B+ tree needs keys that can be <b>sorted left to right</b> in its leaves.</li>
+      <li>A location is <b>2-dimensional</b> (latitude, longitude). You <b>cannot sort by both at once</b>.</li>
+      <li><span class="added">added</span> A composite index on <code>(lat, lon)</code> sorts by lat first, so a box query can only narrow by latitude and still scans a whole latitude strip.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-geo">The smart move</span>
+    <p><b>Convert latitude + longitude into one-dimensional data.</b> Once a location is a single sortable value, you can <b>put a normal B+ tree on it</b>. The conversion is called <b>geohashing</b>.</p>
+  </div>
+</div>
+
+<h3>How geohashing works (the video's version)</h3>
+<figure>
+  <svg style="height:60mm;" viewBox="0 0 760 228" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs>
+      <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    </defs>
+    <!-- level 1 -->
+    <g font-family="Inter, sans-serif">
+      <rect x="20" y="16" width="170" height="170" fill="#eef4ff" stroke="#1c4fb0" stroke-width="1.4"/>
+      <rect x="105" y="16" width="85" height="85" fill="#ffd772" stroke="#c88a00" stroke-width="1.6"/>
+      <line x1="105" y1="16" x2="105" y2="186" stroke="#1c4fb0"/><line x1="20" y1="101" x2="190" y2="101" stroke="#1c4fb0"/>
+      <text x="62" y="64" font-size="22" text-anchor="middle" font-weight="800" fill="#1c4fb0">0</text>
+      <text x="147" y="64" font-size="22" text-anchor="middle" font-weight="800" fill="#6b4500">1</text>
+      <text x="147" y="84" font-size="9" text-anchor="middle" fill="#6b4500">"Asia"</text>
+      <text x="62" y="150" font-size="22" text-anchor="middle" font-weight="800" fill="#1c4fb0">2</text>
+      <text x="147" y="150" font-size="22" text-anchor="middle" font-weight="800" fill="#1c4fb0">3</text>
+      <text x="105" y="204" font-size="9.5" text-anchor="middle" font-weight="700">Step 1: whole world → 4 parts</text>
+      <text x="105" y="218" font-size="8.5" text-anchor="middle" fill="#5b6578">code length 1</text>
+    </g>
+    <line x1="196" y1="58" x2="268" y2="58" stroke="#3b4558" stroke-width="1.5" marker-end="url(#g1)"/>
+    <text x="232" y="50" font-size="8.5" text-anchor="middle" fill="#3b4558">zoom into 1</text>
+    <!-- level 2 -->
+    <g>
+      <rect x="275" y="16" width="170" height="170" fill="#fff8e6" stroke="#c88a00" stroke-width="1.4"/>
+      <rect x="275" y="101" width="85" height="85" fill="#ffd772" stroke="#c88a00" stroke-width="1.6"/>
+      <line x1="360" y1="16" x2="360" y2="186" stroke="#c88a00"/><line x1="275" y1="101" x2="445" y2="101" stroke="#c88a00"/>
+      <text x="317" y="64" font-size="20" text-anchor="middle" font-weight="800" fill="#a35600">10</text>
+      <text x="402" y="64" font-size="20" text-anchor="middle" font-weight="800" fill="#a35600">11</text>
+      <text x="317" y="150" font-size="20" text-anchor="middle" font-weight="800" fill="#6b4500">12</text>
+      <text x="402" y="150" font-size="20" text-anchor="middle" font-weight="800" fill="#a35600">13</text>
+      <text x="360" y="204" font-size="9.5" text-anchor="middle" font-weight="700">Step 2: split cell 1 again → 10…13</text>
+      <text x="360" y="218" font-size="8.5" text-anchor="middle" fill="#5b6578">code length 2 (each child keeps the parent's prefix)</text>
+    </g>
+    <line x1="451" y1="144" x2="523" y2="144" stroke="#3b4558" stroke-width="1.5" marker-end="url(#g1)"/>
+    <text x="487" y="136" font-size="8.5" text-anchor="middle" fill="#3b4558">zoom into 12</text>
+    <!-- level 3 -->
+    <g>
+      <rect x="530" y="16" width="170" height="170" fill="#fff8e6" stroke="#c88a00" stroke-width="1.4"/>
+      <rect x="615" y="101" width="85" height="85" fill="#7fd1a7" stroke="#1f8a57" stroke-width="1.8"/>
+      <line x1="615" y1="16" x2="615" y2="186" stroke="#c88a00"/><line x1="530" y1="101" x2="700" y2="101" stroke="#c88a00"/>
+      <text x="572" y="64" font-size="18" text-anchor="middle" font-weight="800" fill="#a35600">120</text>
+      <text x="657" y="64" font-size="18" text-anchor="middle" font-weight="800" fill="#a35600">121</text>
+      <text x="572" y="150" font-size="18" text-anchor="middle" font-weight="800" fill="#a35600">122</text>
+      <text x="657" y="146" font-size="18" text-anchor="middle" font-weight="800" fill="#0f5a36">123</text>
+      <text x="657" y="164" font-size="9" text-anchor="middle" fill="#0f5a36">"India"</text>
+      <circle cx="684" cy="176" r="3" fill="#d64545"/>
+      <text x="615" y="204" font-size="9.5" text-anchor="middle" font-weight="700">Step 3: and again → 120…123</text>
+      <text x="615" y="218" font-size="8.5" text-anchor="middle" fill="#5b6578">keep splitting until the cell is as small as you need</text>
+    </g>
+    <text x="712" y="40" font-size="8.5" fill="#3b4558">→ 1231…</text>
+    <text x="712" y="54" font-size="8.5" fill="#3b4558">→ 12310…</text>
+    <text x="712" y="68" font-size="8.5" fill="#3b4558">→ exact</text>
+    <text x="712" y="80" font-size="8.5" fill="#3b4558">spot</text>
+  </svg>
+  <figcaption><b>Fig 3.</b> Recursive splitting: every extra digit picks one sub-cell of the previous cell, so the code is a <b>path from the whole world down to a small box</b>. In the video, <b>1 = Asia</b> and <b>123 = India</b>; keep splitting and you reach the exact spot where he is recording. (The video draws the second split on cell 2 as 20, 21, 22, 23; same idea.)</figcaption>
+</figure>
+
+<div class="row top">
+  <div style="flex: 0 0 46%;">
+    <ul>
+      <li>Geohashing <b>converts (latitude, longitude) into one value, the geohash</b>, e.g. <code>123…</code>. Store it as a column on each restaurant.</li>
+      <li>Key property: <b>places that share a prefix lie in the same box</b>. A <b>longer shared prefix = a smaller box</b>.</li>
+      <li><b>"All restaurants in India"</b> = all rows whose geohash <b>starts with 123</b>. In the video, restaurants 1 and 2 have prefix 123, so both are in India.</li>
+      <li>Checking every row for the prefix is still a scan. But the geohash is <b>one 1D column</b>, so <b>index it with a B+ tree (or B tree)</b>: no full table scan, very efficient.</li>
+      <li><span class="added">added</span> Why the B+ tree helps: in sorted order all codes starting with <code>123</code> sit <b>next to each other</b>, so <code>WHERE geohash LIKE '123%'</code> is just a <b>range scan</b> from <code>'123'</code> up to (not including) <code>'124'</code>.</li>
+    </ul>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 400 236" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <text x="8" y="14" font-size="9.5" font-weight="700" fill="#0f1e3d">B+ tree leaves on the geohash column (sorted)</text>
+      <g font-size="9.5">
+        <rect x="8" y="24" width="210" height="26" rx="3" fill="#eef1f6" stroke="#8a94a6"/>
+        <text x="16" y="41" font-family="DejaVu Sans Mono, monospace">031202</text><text x="120" y="41">Restaurant 3</text>
+        <rect x="8" y="56" width="210" height="26" rx="3" fill="#bfe8d3" stroke="#1f8a57"/>
+        <text x="16" y="73" font-family="DejaVu Sans Mono, monospace"><tspan font-weight="700">123</tspan>012</text><text x="120" y="73">Restaurant 1</text>
+        <rect x="8" y="88" width="210" height="26" rx="3" fill="#7fd1a7" stroke="#1f8a57" stroke-width="1.6"/>
+        <text x="16" y="105" font-family="DejaVu Sans Mono, monospace"><tspan font-weight="700">12302</tspan>1</text><text x="120" y="105" font-weight="700">Restaurant 2</text>
+        <rect x="8" y="120" width="210" height="26" rx="3" fill="#eef1f6" stroke="#8a94a6"/>
+        <text x="16" y="137" font-family="DejaVu Sans Mono, monospace">210113</text><text x="120" y="137">Restaurant 4</text>
+      </g>
+      <!-- brackets -->
+      <path d="M226,58 L236,58 L236,112 L226,112" fill="none" stroke="#1f8a57" stroke-width="1.6"/>
+      <text x="242" y="80" font-size="9" fill="#146b45" font-weight="700">prefix 123</text>
+      <text x="242" y="92" font-size="8.5" fill="#146b45">= "India": one contiguous</text>
+      <text x="242" y="103" font-size="8.5" fill="#146b45">range in the index</text>
+      <path d="M226,90 L232,90 L232,112 L226,112" fill="none" stroke="#0f5a36" stroke-width="2.2"/>
+      <rect x="8" y="160" width="384" height="68" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="16" y="177" font-size="9.5" font-weight="700" fill="#6b4500">You are at geohash <tspan font-family="DejaVu Sans Mono, monospace">123023</tspan></text>
+      <text x="16" y="192" font-size="9" fill="#6b4500">prefix 3 <tspan font-family="DejaVu Sans Mono, monospace">123</tspan> → R1, R2 (whole of India, too wide)</text>
+      <text x="16" y="206" font-size="9" fill="#6b4500">prefix 5 <tspan font-family="DejaVu Sans Mono, monospace">12302</tspan> → only R2 (same small box as you)</text>
+      <text x="16" y="220" font-size="8.5" fill="#8a5a00">Geohash values here are made up, in the video's 4-way digit style.</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Once location is one sorted column, "same prefix" becomes a <b>range scan</b> on a normal B+ tree.</figcaption>
+  </figure>
+</div>
+
+    <h3>"Within 2.5 km of me"</h3>
+<ol class="num-list blue">
+  <li>Convert <b>your current</b> latitude/longitude into a geohash.</li>
+  <li>Take a <b>prefix</b> of it, e.g. the first <b>5 characters</b>.</li>
+  <li>Find restaurants whose geohash has the <b>same first 5 characters</b>. In the video, <b>restaurant 2</b> matches 5 characters, so it is the one close to you.</li>
+</ol>
+<p><b>Prefix length = precision knob:</b> more characters → smaller area, more accurate answer. Too few (just <code>123</code>) → every restaurant in <b>all of India</b>. For 2.5 km you need more than 3, roughly <b>5 or 6</b> characters.</p>
+
+
+<div class="warn"><b>Corrections and caveats</b> <span class="added">added</span>
+  <ul style="margin-top:2pt;">
+    <li><b>Not hexadecimal.</b> The video says real geohashes use "hexadecimal" characters. Real <b>geohash is base-32</b>: digits 0–9 plus letters b–z without a, i, l, o (e.g. <code>tdr1v</code> is central Bengaluru). Each character carries <b>5 bits</b>, built by <b>interleaving longitude and latitude bits</b>, so each extra character splits a cell into <b>32</b> sub-cells, not 4. The 4-way split with digits 0–3 in the video is the <b>quadtree / quadkey</b> style (as used for Bing Maps tiles); the prefix idea is the same.</li>
+    <li><b>Same prefix ≠ nearest.</b> Two points a few metres apart on opposite sides of a cell border can share <b>no</b> prefix, while a point in the far corner of your own cell can be farther than one in the next cell. So "restaurant 2 shares 5 characters, so it is closest" is only roughly true.</li>
+    <li><b>Standard fix:</b> query <b>your cell plus its 8 neighbouring cells</b> at a cell size ≥ the radius, then compute the <b>exact distance</b> for those candidates and keep only ≤ 2.5 km (Fig 5). The index cuts millions of rows down to a few hundred candidates; the exact check makes the answer correct.</li>
+  </ul>
+</div>
+
+<div class="row top">
+  <figure style="margin-top:0; flex: 1.25 1 0;">
+    <svg viewBox="0 0 440 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <!-- left: problem -->
+      <text x="8" y="12" font-size="9.5" font-weight="700" fill="#d64545">Problem: prefix match only</text>
+      <rect x="14" y="22" width="96" height="82" fill="#eef4ff" stroke="#1c4fb0"/>
+      <rect x="110" y="22" width="96" height="82" fill="#fff" stroke="#8a94a6"/>
+      <text x="62" y="36" font-size="8" text-anchor="middle" fill="#1c4fb0">cell 12302</text>
+      <text x="158" y="36" font-size="8" text-anchor="middle" fill="#5b6578">cell 12303</text>
+      <circle cx="102" cy="62" r="4" fill="#1c4fb0"/>
+      <circle cx="120" cy="62" r="4" fill="#d64545"/>
+      <circle cx="22" cy="96" r="4" fill="#e07b00"/>
+      <text x="96" y="58" font-size="8" text-anchor="end" fill="#1c4fb0" font-weight="700">you</text>
+      <text x="126" y="58" font-size="8" fill="#d64545" font-weight="700">A</text>
+      <text x="30" y="94" font-size="8" fill="#a35600" font-weight="700">B</text>
+      <text x="8" y="122" font-size="8.2" fill="#d64545"><tspan font-weight="700">A</tspan>: 200 m away, but in cell 12303 → missed</text>
+      <text x="8" y="135" font-size="8.2" fill="#a35600"><tspan font-weight="700">B</tspan>: same cell 12302, ~4 km away → returned</text>
+      <text x="8" y="150" font-size="8.2" fill="#3b4558">Codes change at a cell border, even for</text>
+      <text x="8" y="161" font-size="8.2" fill="#3b4558">two points that are very close.</text>
+      <!-- right: fix -->
+      <text x="232" y="12" font-size="9.5" font-weight="700" fill="#146b45">Fix: 9 cells + exact distance</text>
+      <g stroke="#1f8a57" fill="#e6f6ef">
+        <rect x="244" y="22" width="44" height="44"/><rect x="288" y="22" width="44" height="44"/><rect x="332" y="22" width="44" height="44"/>
+        <rect x="244" y="66" width="44" height="44"/><rect x="288" y="66" width="44" height="44" fill="#7fd1a7"/><rect x="332" y="66" width="44" height="44"/>
+        <rect x="244" y="110" width="44" height="44"/><rect x="288" y="110" width="44" height="44"/><rect x="332" y="110" width="44" height="44"/>
+      </g>
+      <circle cx="326" cy="88" r="44" fill="none" stroke="#d64545" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <circle cx="326" cy="88" r="3.5" fill="#1c4fb0"/>
+      <circle cx="340" cy="92" r="3.5" fill="#d64545"/>
+      <text x="384" y="74" font-size="8" fill="#146b45">1. fetch rows in</text>
+      <text x="384" y="84" font-size="8" fill="#146b45">your cell + 8</text>
+      <text x="384" y="94" font-size="8" fill="#146b45">neighbours</text>
+      <text x="384" y="110" font-size="8" fill="#d64545">2. keep only</text>
+      <text x="384" y="120" font-size="8" fill="#d64545">distance ≤ r</text>
+      <text x="310" y="166" font-size="8" text-anchor="middle" fill="#5b6578">dashed circle = 2.5 km radius</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> <span class="added">added</span> The edge problem and the usual neighbour-cell fix.</figcaption>
+  </figure>
+  <div style="flex: 1 1 0;">
+    <table>
+      <tr><th>Length</th><th>Cell size (real base-32 geohash)</th></tr>
+      <tr><td>3</td><td>≈ 156 × 156 km (a region)</td></tr>
+      <tr><td>4</td><td>≈ 39 × 20 km (a city)</td></tr>
+      <tr><td>5</td><td>≈ 4.9 × 4.9 km (a neighbourhood)</td></tr>
+      <tr><td>6</td><td>≈ 1.2 × 0.6 km (a few streets)</td></tr>
+      <tr><td>7</td><td>≈ 153 × 153 m (a block)</td></tr>
+    </table>
+    <p style="font-size:8pt;"><span class="added">added</span> Cell sizes at the equator. For a 2.5 km radius, length <b>5</b> plus the 8 neighbours is the common choice, which matches the video's "5 or 6 characters".</p>
+    <p style="font-size:8pt;"><span class="added">added</span> <b>In practice:</b> Redis <code>GEOADD</code>/<code>GEOSEARCH</code> (geohash scores in a sorted set), MongoDB <code>2dsphere</code>, PostGIS (R-tree over GiST), Elasticsearch <code>geo_point</code>; Uber's <b>H3</b> (hexagons) and Google's <b>S2</b> are other cell systems.</p>
+  </div>
+</div>
+
+<!-- ============ 3. INVERTED INDEX ============ -->
+<h2><span class="num">3</span>Inverted index: full-text search <span class="ts">08:53 – 11:30</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 42%;">
+    <h3>The problem: <code>LIKE '%pav%'</code></h3>
+    <p>A <code>restaurants</code> table has each restaurant's <b>name</b> and a <b>description</b>. Find every restaurant whose description mentions <b>pav</b> (the transcript spells it "pow"):</p>
+    <p><code>SELECT * FROM restaurants WHERE description LIKE '%pav%';</code></p>
+    <ul>
+      <li>Returns rows <b>1 and 2</b>, but needs a <b>full table scan</b>: every row's description is read.</li>
+      <li>Real tables have <b>millions of rows</b>, and descriptions are <b>multiple paragraphs</b>, not one line → the query is <b>not efficient</b>.</li>
+      <li><span class="added">added</span> A B+ tree on <code>description</code> doesn't help: it is sorted by the <b>first</b> characters, and a <b>leading %</b> can match anywhere in the text.</li>
+    </ul>
+    <h3>The fix: an inverted index</h3>
+    <p>Build a structure with <b>two columns</b>:</p>
+    <ul>
+      <li><b>Token</b>: every word in the descriptions (pav, pizza, pasta, butter, …).</li>
+      <li><b>Posting list</b>: the <b>list of row ids</b> where that word appears.</li>
+    </ul>
+    <p>"pav" appears in rows 1 and 2 → posting list <b>[1, 2]</b>; "butter" only in row 2 → <b>[2]</b>. To answer the query, <b>look up the token and read its posting list directly</b>. No scan.</p>
+    <p>"Inverted" because a normal table maps <b>row → words</b>; this maps <b>word → rows</b>.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="i1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <text x="6" y="12" font-size="9.5" font-weight="700" fill="#0f1e3d">restaurants table</text>
+      <g font-size="8.6">
+        <rect x="6" y="18" width="458" height="18" fill="#0f1e3d"/>
+        <text x="14" y="31" fill="#fff" font-weight="700">id</text><text x="40" y="31" fill="#fff" font-weight="700">name</text><text x="150" y="31" fill="#fff" font-weight="700">description</text>
+        <rect x="6" y="36" width="458" height="18" fill="#e6f6ef"/>
+        <text x="14" y="49">1</text><text x="40" y="49">Desi Tadka</text><text x="150" y="49">Spicy <tspan font-weight="700" fill="#146b45">pav</tspan> bhaji and cheese pizza</text>
+        <rect x="6" y="54" width="458" height="18" fill="#e6f6ef"/>
+        <text x="14" y="67">2</text><text x="40" y="67">Butter Bites</text><text x="150" y="67">Butter <tspan font-weight="700" fill="#146b45">pav</tspan> with creamy pasta</text>
+        <rect x="6" y="72" width="458" height="18" fill="#f6f8fb"/>
+        <text x="14" y="85">3</text><text x="40" y="85">Roma Kitchen</text><text x="150" y="85">Wood-fired pizza and fresh pasta</text>
+      </g>
+      <line x1="120" y1="96" x2="120" y2="128" stroke="#3b4558" stroke-width="1.5" marker-end="url(#i1)"/>
+      <text x="128" y="110" font-size="8.5" fill="#3b4558">build once: split each description into tokens</text>
+      <text x="128" y="121" font-size="8" fill="#6a3fb5">(lowercase, drop stop-words like "and", "with")</text>
+      <text x="6" y="144" font-size="9.5" font-weight="700" fill="#0f1e3d">inverted index</text>
+      <g font-size="8.6">
+        <rect x="6" y="150" width="230" height="16" fill="#0f1e3d"/>
+        <text x="14" y="162" fill="#fff" font-weight="700">token</text><text x="110" y="162" fill="#fff" font-weight="700">posting list (row ids)</text>
+        <text x="14" y="179">bhaji</text><text x="110" y="179">[1]</text>
+        <text x="14" y="194">butter</text><text x="110" y="194">[2]</text>
+        <text x="14" y="209">cheese</text><text x="110" y="209">[1]</text>
+        <text x="14" y="224">creamy</text><text x="110" y="224">[2]</text>
+        <text x="14" y="239">fresh</text><text x="110" y="239">[3]</text>
+        <rect x="6" y="243" width="230" height="16" fill="#7fd1a7"/>
+        <text x="14" y="255" font-weight="700">pasta</text><text x="110" y="255">[2, 3]</text>
+        <rect x="6" y="259" width="230" height="16" fill="#ffd772"/>
+        <text x="14" y="271" font-weight="700">pav</text><text x="110" y="271" font-weight="700">[1, 2]</text>
+        <text x="14" y="288">pizza</text><text x="110" y="288">[1, 3]</text>
+        <text x="170" y="288" fill="#6b7487">… spicy, wood-fired</text>
+      </g>
+      <rect x="260" y="150" width="204" height="74" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="268" y="166" font-size="9" font-weight="700" fill="#6b4500">Query "pav"</text>
+      <text x="268" y="180" font-size="8.6" fill="#6b4500">one lookup → [1, 2] → fetch rows 1, 2</text>
+      <text x="268" y="196" font-size="9" font-weight="700" fill="#146b45">Query "pav pasta" (AND) <tspan font-weight="400" fill="#6a3fb5" font-size="7.5">ADDED</tspan></text>
+      <text x="268" y="210" font-size="8.6" fill="#146b45">[1, 2] ∩ [2, 3] = [2]</text>
+      <line x1="258" y1="267" x2="240" y2="267" stroke="#c88a00" stroke-width="1.5" marker-end="url(#i1)"/>
+      <text x="262" y="244" font-size="8" fill="#5b6578">Lookups on the token column are themselves</text>
+      <text x="262" y="255" font-size="8" fill="#5b6578">fast (tokens are sorted / hashed).</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> From rows to word → row-ids. Restaurant names and sentences are illustrative; the tokens pav, pizza, pasta, butter and the lists pav → [1, 2], butter → [2] are the video's.</figcaption>
+  </figure>
+</div>
+
+<div class="row">
+  <div class="card">
+    <h3>Rule from the video</h3>
+    <p>If you have a requirement to do a <b>full-text search on a specific column</b>, use an <b>inverted index</b>.</p>
+  </div>
+  <div class="card" style="flex: 2.2 1 0;">
+    <h3>How real systems do it <span class="added">added</span></h3>
+    <ul>
+      <li><b>Text pipeline before indexing:</b> tokenize → lowercase → remove stop-words → <b>stemming</b> ("pizzas" → "pizza"). The query goes through the same pipeline.</li>
+      <li>Posting lists are kept <b>sorted</b> (fast intersection for multi-word AND), can store <b>word positions</b> (phrase search) and <b>counts</b> (ranking with TF-IDF / BM25).</li>
+      <li>Where you meet it: <b>PostgreSQL GIN</b> index on <code>to_tsvector(description)</code>, <b>MySQL FULLTEXT</b>, <b>Elasticsearch / Lucene</b>.</li>
+      <li>Cost: extra storage, and slower writes (one new row updates many posting lists). It matches <b>whole words</b>, so it is not identical to <code>LIKE '%pav%'</code>, which would also match "pavement".</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 4. WHEN TO USE WHAT ============ -->
+<h2><span class="num">4</span>When to use what <span class="ts">11:30 – 12:06</span></h2>
+<div class="row top">
+  <figure style="margin-top:0; flex: 1.1 1 0;">
+    <svg viewBox="0 0 430 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="w1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="135" y="6" width="160" height="30" rx="15" fill="#0f1e3d"/>
+      <text x="215" y="25" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">What does the query need?</text>
+      <line x1="170" y1="36" x2="72" y2="72" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <line x1="215" y1="36" x2="215" y2="72" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <line x1="260" y1="36" x2="358" y2="72" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <rect x="6" y="74" width="132" height="40" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="72" y="90" font-size="9" text-anchor="middle">exact value or range</text>
+      <text x="72" y="104" font-size="9" text-anchor="middle">on one (1D) column</text>
+      <rect x="149" y="74" width="132" height="40" rx="5" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="215" y="90" font-size="9" text-anchor="middle">location: "near me",</text>
+      <text x="215" y="104" font-size="9" text-anchor="middle">"within 2.5 km"</text>
+      <rect x="292" y="74" width="132" height="40" rx="5" fill="#e6f6ef" stroke="#3a9a6b"/>
+      <text x="358" y="90" font-size="9" text-anchor="middle">find words inside</text>
+      <text x="358" y="104" font-size="9" text-anchor="middle">long text</text>
+      <line x1="72" y1="114" x2="72" y2="128" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <line x1="215" y1="114" x2="215" y2="128" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <line x1="358" y1="114" x2="358" y2="128" stroke="#3b4558" stroke-width="1.4" marker-end="url(#w1)"/>
+      <rect x="6" y="130" width="132" height="30" rx="5" fill="#2f6fdf"/>
+      <text x="72" y="149" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="800">B+ tree</text>
+      <rect x="149" y="130" width="132" height="30" rx="5" fill="#f0a500"/>
+      <text x="215" y="149" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="800">Geospatial (geohash)</text>
+      <rect x="292" y="130" width="132" height="30" rx="5" fill="#1f8a57"/>
+      <text x="358" y="149" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="800">Inverted index</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> The video's closing rule as a decision.</figcaption>
+  </figure>
+  <div style="flex: 1 1 0;">
+    <ul>
+      <li><b>Full-text search</b> → <b>inverted index</b>.</li>
+      <li><b>Location-based queries</b> → <b>geospatial index</b>.</li>
+      <li><b>Optimize search on a 1D column</b> → <b>B+ tree</b>.</li>
+      <li><b>Range-based queries</b> → also <b>B+ tree</b>.</li>
+    </ul>
+    <div class="key"><b>Mental model:</b> each index turns a slow "read everything" into "jump to a small, already-organized piece". B+ tree organizes by <b>sorted order</b>, geohash by <b>space (box prefix)</b>, inverted index by <b>word</b>.</div>
+  </div>
+</div>
+
+<!-- ============ 5. COMPARISON ============ -->
+<h2><span class="num">5</span>The three indexes side by side</h2>
+<table>
+  <tr><th>Aspect</th><th>B+ tree</th><th>Geospatial (geohash)</th><th>Inverted index</th></tr>
+  <tr><td>Built for</td><td>Exact match + <b>range</b> on one sortable column</td><td><b>2D location</b> queries (nearby, in a region)</td><td><b>Full-text</b> search inside text</td></tr>
+  <tr><td>Key idea</td><td>Sorted keys in pages; root → internal → leaf; leaves linked both ways</td><td>Lat + lon → one <b>geohash</b>; shared prefix = same box; then a B+ tree on it</td><td><b>Token → posting list</b> of row ids</td></tr>
+  <tr><td>Video's example</td><td><code>name = 'Bob'</code>; names from Bob to Jack</td><td>Restaurants within 2.5 km; prefix 123 = India</td><td>Restaurants whose description has "pav"</td></tr>
+  <tr><td>Without it</td><td>Full table scan</td><td>Distance to every restaurant</td><td><code>LIKE '%…%'</code> full table scan</td></tr>
+  <tr><td>Watch out for <span class="added">added</span></td><td>Leading wildcards, functions on the column, unsorted 2D data</td><td>Cell-edge misses → search 9 cells, then exact distance</td><td>Storage + slower writes; whole-word match, needs a text pipeline</td></tr>
+  <tr><td>Where you see it <span class="added">added</span></td><td>Default index in PostgreSQL, MySQL, SQLite</td><td>Redis GEO, MongoDB 2dsphere, PostGIS, Elasticsearch</td><td>PostgreSQL GIN, MySQL FULLTEXT, Elasticsearch/Lucene</td></tr>
+</table>
+
+<!-- ============ 6. QUICK REVISION ============ -->
+<h2><span class="num">6</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>No index → <b>full table scan</b> (every row read).</li>
+      <li>B+ tree: <b>root → internal → leaf</b>; every node is a <b>page</b>; inner keys only <b>route</b> (<b>&lt; go left, ≥ go right</b>).</li>
+      <li>Leaf keys <b>point to the page with the full row</b>; leaves are <b>linked both ways</b> → cheap <b>range queries</b>.</li>
+      <li>Lookup reads only a few pages (one per level + data page) instead of the whole table.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>B+ tree can't sort <b>2D</b> lat/lon → <b>geohash</b> turns it into <b>1D</b> by splitting the map again and again.</li>
+      <li><b>Same prefix = same box</b>; <b>longer prefix = smaller box</b>. Index the geohash with a B+ tree.</li>
+      <li>Real geohash is <b>base-32</b> (5 bits per character), not hex; also check <b>neighbouring cells</b>.</li>
+      <li>Inverted index = <b>word → list of row ids</b>; use it for <b>full-text search</b> instead of <code>LIKE '%word%'</code>.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

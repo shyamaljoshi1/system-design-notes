@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Isolation Anomalies &amp; Isolation Levels (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Isolation anomalies & levels · Distributed Databases course, video 5 · System Design notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  .t-read { background: #e3edff; color: #1c4fb0; }
+  .t-write { background: #fff1d6; color: #8a5a00; }
+  .t-bad { background: #fdeeee; color: #a12b2b; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt;
+        padding: 5pt 7pt; margin: 4pt 0 5pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+  pre .c { color: #8fa3c7; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .flowlegend { font-size: 7pt; color: #5b6578; margin: 0 0 4pt; }
+  ol.twocol { column-count: 2; column-gap: 14pt; }
+  .stack figure { margin-top: 3pt; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases for Engineers · Video 5 · Lecture notes</div>
+  <h1>Isolation Anomalies &amp; Isolation Levels</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length 15:44</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Intro</div>
+    <div><b>00:29</b> Dirty reads</div>
+    <div><b>02:48</b> Non-repeatable reads</div>
+    <div><b>05:15</b> Phantom reads</div>
+    <div><b>08:25</b> Lost update</div>
+    <div><b>10:15</b> Write skew</div>
+    <div><b>12:25</b> Isolation levels (PostgreSQL)</div>
+    <div><b>14:17</b> Interview question</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> when transactions run at the same time they can cause five <b>isolation anomalies</b> (dirty read, non-repeatable read, phantom read, lost update, write skew); you don't fix them with code but by picking an <b>isolation level</b> (Read Committed → Repeatable Read → Serializable), where each step up prevents more anomalies but costs more performance. For a movie booking app the video picks <b>Repeatable Read</b>.</div>
+
+<!-- ============ 1. INTRO ============ -->
+<h2><span class="num">1</span>What isolation anomalies are <span class="ts">00:00 – 00:29</span></h2>
+<div class="stack">
+  <div>
+    <ul>
+      <li><b>Isolation anomalies</b> = the problems that happen when <b>multiple transactions run simultaneously</b> on the same data.</li>
+      <li>They are prevented by choosing one of <b>three isolation levels</b> (section 7).</li>
+      <li>The video covers five anomalies, each with a real-life example: a shared <b>bank account</b>, an <b>iPhone</b> price, a <b>meeting room</b>, <b>movie seats</b> and <b>doctors on call</b>.</li>
+      <li><span class="added">added</span> This is the <b>I</b> of ACID (previous video): ideally every transaction behaves as if it ran <b>alone</b>. Weaker levels let some anomalies through for speed.</li>
+    </ul>
+  </div>
+  <figure>
+<svg viewBox="0 0 700 112" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+  <rect x="2" y="2" width="416" height="108" rx="8" fill="#eef4ff" stroke="#9db8ec" stroke-dasharray="4 3"/>
+  <text x="210" y="18" font-size="10.5" font-weight="800" text-anchor="middle" fill="#1c4fb0">READ ANOMALIES · what a transaction SEES is wrong</text>
+  <rect x="426" y="2" width="272" height="108" rx="8" fill="#fff8e6" stroke="#e8c26a" stroke-dasharray="4 3"/>
+  <text x="562" y="18" font-size="10.5" font-weight="800" text-anchor="middle" fill="#8a5a00">WRITE ANOMALIES · writes on a stale read</text>
+  <g font-size="8.8" text-anchor="middle">
+    <rect x="10" y="28" width="128" height="74" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="74" y="46" font-size="10" font-weight="800">Dirty read</text>
+    <text x="74" y="64">reads data that</text><text x="74" y="76">was never</text><text x="74" y="88">committed</text>
+    <rect x="146" y="28" width="128" height="74" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="210" y="46" font-size="10" font-weight="800">Non-repeatable read</text>
+    <text x="210" y="64">same ROW read</text><text x="210" y="76">twice → different</text><text x="210" y="88">value</text>
+    <rect x="282" y="28" width="128" height="74" rx="6" fill="#fff" stroke="#2f6fdf" stroke-width="1.3"/>
+    <text x="346" y="46" font-size="10" font-weight="800">Phantom read</text>
+    <text x="346" y="64">same QUERY run</text><text x="346" y="76">twice → different</text><text x="346" y="88">set of rows</text>
+    <rect x="434" y="28" width="128" height="74" rx="6" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+    <text x="498" y="46" font-size="10" font-weight="800">Lost update</text>
+    <text x="498" y="64">two writes to the</text><text x="498" y="76">SAME row; the last</text><text x="498" y="88">one wipes the other</text>
+    <rect x="570" y="28" width="120" height="74" rx="6" fill="#fff" stroke="#c88a00" stroke-width="1.3"/>
+    <text x="630" y="46" font-size="10" font-weight="800">Write skew</text>
+    <text x="630" y="64">writes to DIFFERENT</text><text x="630" y="76">rows that together</text><text x="630" y="88">break a rule</text>
+  </g>
+</svg>
+    <figcaption><b>Fig 1.</b> The five anomalies. Three are about what a transaction <b>reads</b>; two are about <b>writes</b> based on a read that is already out of date. (Grouping is <span class="added">added</span>.)</figcaption>
+  </figure>
+</div>
+<p class="flowlegend" style="margin-top:3pt;">How to read the timelines below: top lane = TX1, bottom lane = TX2, middle band = the value in the database after each step (<b>*</b> = written but not yet committed). Dashed arrow = read from the DB, solid arrow = write to the DB, red = where it goes wrong. Numbers are the order of steps.</p>
+
+<!-- ============ 2. DIRTY READ ============ -->
+<h2><span class="num">2</span>Dirty read: reading a value that was never committed <span class="ts">00:29 – 02:48</span></h2>
+<div class="stack">
+  <div>
+    <p><b>Story.</b> Two people in the same family share one <b>bank account</b> with <b>$1,000</b> and both try to buy something at the same time.</p>
+    <ol class="num-list blue twocol">
+      <li>TX1 reads the balance: $1,000. It buys a $500 product, so it sets the balance to <b>$500</b> (not committed yet).</li>
+      <li>TX2 reads the balance and gets <b>$500</b>, the uncommitted value.</li>
+      <li>TX1 fails and is <b>aborted</b>. As covered in the ACID video, a transaction that fails before commit is <b>rolled back</b>, so the balance goes back to <b>$1,000</b>.</li>
+      <li>TX2 buys a $200 product using its $500: 500 − 200 = <b>$300</b>, and commits.</li>
+    </ol>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 166" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+ <marker id="fd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+ <marker id="fdr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+</defs>
+<rect x="2" y="8" width="56" height="40" rx="5" fill="#e3edff"/>
+<text x="30" y="32.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">TX1</text>
+<rect x="2" y="70" width="56" height="26" rx="5" fill="#0f1e3d"/>
+<text x="30" y="86.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">balance</text>
+<rect x="2" y="118" width="56" height="40" rx="5" fill="#e2f5ec"/>
+<text x="30" y="142.0" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">TX2</text>
+<rect x="64" y="70" width="532" height="26" rx="4" fill="#eef1f6" stroke="#c7cfdc"/>
+<text x="594" y="164" font-size="7.5" text-anchor="end" fill="#8a94a6">time →</text>
+<rect x="68.0" y="8" width="80.33333333333333" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="108.16666666666666" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">READ balance</text>
+<text x="108.16666666666666" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">= $1,000</text>
+<circle cx="74.0" cy="14" r="5" fill="#2f6fdf"/><text x="74.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<line x1="108.16666666666666" y1="69" x2="108.16666666666666" y2="49" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fd)"/>
+<text x="108.16666666666666" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">1,000</text>
+<rect x="156.33333333333331" y="8" width="80.33333333333333" height="40" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.2"/>
+<text x="196.49999999999997" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">UPDATE −$500</text>
+<text x="196.49999999999997" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">not committed</text>
+<circle cx="162.33333333333331" cy="14" r="5" fill="#c88a00"/><text x="162.33333333333331" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<line x1="196.49999999999997" y1="49" x2="196.49999999999997" y2="69" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fd)"/>
+<text x="196.49999999999997" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">500 *</text>
+<rect x="244.66666666666666" y="118" width="80.33333333333333" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="284.8333333333333" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">READ balance</text>
+<text x="284.8333333333333" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">= $500 (dirty)</text>
+<circle cx="250.66666666666666" cy="124" r="5" fill="#d64545"/><text x="250.66666666666666" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<line x1="284.8333333333333" y1="97" x2="284.8333333333333" y2="117" stroke="#d64545" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fdr)"/>
+<text x="284.8333333333333" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">500 *</text>
+<rect x="333.0" y="8" width="80.33333333333333" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="373.1666666666667" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">ABORT</text>
+<text x="373.1666666666667" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">rollback</text>
+<circle cx="339.0" cy="14" r="5" fill="#d64545"/><text x="339.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<text x="373.1666666666667" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">1,000</text>
+<rect x="421.3333333333333" y="118" width="80.33333333333333" height="40" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.2"/>
+<text x="461.5" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">UPDATE 500−200</text>
+<text x="461.5" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">= $300</text>
+<circle cx="427.3333333333333" cy="124" r="5" fill="#c88a00"/><text x="427.3333333333333" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<line x1="461.5" y1="117" x2="461.5" y2="97" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fd)"/>
+<text x="461.5" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">300 *</text>
+<rect x="509.66666666666663" y="118" width="80.33333333333333" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="549.8333333333333" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">COMMIT $300</text>
+<text x="549.8333333333333" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">should be $800</text>
+<circle cx="515.6666666666666" cy="124" r="5" fill="#d64545"/><text x="515.6666666666666" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">6</text>
+<text x="549.8333333333333" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#d64545">300</text>
+</svg>
+    <figcaption><b>Fig 2.</b> Dirty read. The balance ends at <b>$300</b>, but it should be 1,000 − 200 = <b>$800</b>.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Definition:</b> a <b>dirty read</b> is when a transaction reads a value that another transaction has <b>written but not yet committed</b>. If that other transaction rolls back, the reader acted on data that never really existed, and the database becomes <b>inconsistent</b>.</div>
+
+<!-- ============ 3. NON-REPEATABLE READ ============ -->
+<h2><span class="num">3</span>Non-repeatable read: same row, different value <span class="ts">02:48 – 05:15</span></h2>
+<div class="stack">
+  <div>
+    <p><b>Story.</b> An e-commerce app sells an <b>iPhone for $800</b>. TX1 is a customer buying it; TX2 is an <b>admin</b> changing the price from <b>$800 to $700</b>.</p>
+    <ol class="num-list blue twocol">
+      <li>TX1 reads the price: $800, and starts the <b>payment</b> ($800 charged).</li>
+      <li>While the payment is being processed, TX2 updates the price to <b>$700</b> and <b>commits</b>.</li>
+      <li>TX1 reads the price again (to build the invoice) and now gets <b>$700</b>.</li>
+    </ol>
+    <p><b>Impact:</b> you paid <b>$800</b> but the <b>invoice says $700</b>. If you return the phone, you get back only <b>$700</b>.</p>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 166" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+ <marker id="fn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+ <marker id="fnr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+</defs>
+<rect x="2" y="8" width="56" height="40" rx="5" fill="#e3edff"/>
+<text x="30" y="27.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">TX1</text>
+<text x="30" y="38.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#1c4fb0">buyer</text>
+<rect x="2" y="70" width="56" height="26" rx="5" fill="#0f1e3d"/>
+<text x="30" y="86.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">iPhone price</text>
+<rect x="2" y="118" width="56" height="40" rx="5" fill="#e2f5ec"/>
+<text x="30" y="137.0" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">TX2</text>
+<text x="30" y="148.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#146b45">admin</text>
+<rect x="64" y="70" width="532" height="26" rx="4" fill="#eef1f6" stroke="#c7cfdc"/>
+<text x="594" y="164" font-size="7.5" text-anchor="end" fill="#8a94a6">time →</text>
+<rect x="68.0" y="8" width="98.0" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="117.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">READ price</text>
+<text x="117.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">= $800</text>
+<circle cx="74.0" cy="14" r="5" fill="#2f6fdf"/><text x="74.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<line x1="117.0" y1="69" x2="117.0" y2="49" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fn)"/>
+<text x="117.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">800</text>
+<rect x="174.0" y="8" width="98.0" height="40" rx="5" fill="#f6f8fb" stroke="#8a94a6" stroke-width="1.2"/>
+<text x="223.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">start payment</text>
+<text x="223.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">charges $800</text>
+<circle cx="180.0" cy="14" r="5" fill="#8a94a6"/><text x="180.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<text x="223.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">800</text>
+<rect x="280.0" y="118" width="98.0" height="40" rx="5" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.2"/>
+<text x="329.0" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">UPDATE → $700</text>
+<text x="329.0" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">+ COMMIT</text>
+<circle cx="286.0" cy="124" r="5" fill="#1f8a57"/><text x="286.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<line x1="329.0" y1="117" x2="329.0" y2="97" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fn)"/>
+<text x="329.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">700</text>
+<rect x="386.0" y="8" width="98.0" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="435.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">READ price again</text>
+<text x="435.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">= $700 (changed)</text>
+<circle cx="392.0" cy="14" r="5" fill="#d64545"/><text x="392.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<line x1="435.0" y1="69" x2="435.0" y2="49" stroke="#d64545" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fnr)"/>
+<text x="435.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">700</text>
+<rect x="492.0" y="8" width="98.0" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="541.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">invoice says $700</text>
+<text x="541.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">but paid $800 ✗</text>
+<circle cx="498.0" cy="14" r="5" fill="#d64545"/><text x="498.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<text x="541.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#d64545">700</text>
+</svg>
+    <figcaption><b>Fig 3.</b> Non-repeatable read. Nothing here is uncommitted: TX2 committed properly, yet TX1 sees two different values for the <b>same row</b>.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Definition:</b> a <b>non-repeatable read</b> is when a transaction <b>reads the same row more than once and gets different values</b>, because another transaction updated and committed that row in between.</div>
+
+<!-- ============ 4. PHANTOM READ ============ -->
+<h2><span class="num">4</span>Phantom read: same query, different set of rows <span class="ts">05:15 – 08:25</span></h2>
+<div class="stack">
+  <div>
+    <p><b>Story.</b> A <b>meeting room</b> allows at most <b>5 meetings per day</b>. Two transactions both want to schedule a meeting on the same day.</p>
+    <ol class="num-list blue twocol">
+      <li>TX1 asks how many meetings are booked that day: <b>4 rows</b>.</li>
+      <li>TX2 asks the same question: also <b>4 rows</b>. 4 &lt; 5, so it <b>inserts</b> a new meeting and commits.</li>
+      <li>TX1 runs the <b>same query again</b> and now gets <b>5 rows</b>: a new "phantom" row appeared.</li>
+    </ol>
+    <p><b>Impact:</b> if TX1 had gone ahead and booked based on its "4", the room would have <b>6 meetings</b>, which breaks the business rule of 5.</p>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 166" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+ <marker id="fp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+ <marker id="fpr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+</defs>
+<rect x="2" y="8" width="56" height="40" rx="5" fill="#e3edff"/>
+<text x="30" y="32.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">TX1</text>
+<rect x="2" y="70" width="56" height="26" rx="5" fill="#0f1e3d"/>
+<text x="30" y="86.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">room, 1 day</text>
+<rect x="2" y="118" width="56" height="40" rx="5" fill="#e2f5ec"/>
+<text x="30" y="142.0" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">TX2</text>
+<rect x="64" y="70" width="532" height="26" rx="4" fill="#eef1f6" stroke="#c7cfdc"/>
+<text x="594" y="164" font-size="7.5" text-anchor="end" fill="#8a94a6">time →</text>
+<rect x="68.0" y="8" width="98.0" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="117.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">SELECT meetings</text>
+<text x="117.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">→ 4 rows</text>
+<circle cx="74.0" cy="14" r="5" fill="#2f6fdf"/><text x="74.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<line x1="117.0" y1="69" x2="117.0" y2="49" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fp)"/>
+<text x="117.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">4 rows</text>
+<rect x="174.0" y="118" width="98.0" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="223.0" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">SELECT meetings</text>
+<text x="223.0" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">→ 4 rows</text>
+<circle cx="180.0" cy="124" r="5" fill="#2f6fdf"/><text x="180.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<line x1="223.0" y1="97" x2="223.0" y2="117" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fp)"/>
+<text x="223.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">4 rows</text>
+<rect x="280.0" y="118" width="98.0" height="40" rx="5" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.2"/>
+<text x="329.0" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">INSERT 5th</text>
+<text x="329.0" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">+ COMMIT</text>
+<circle cx="286.0" cy="124" r="5" fill="#1f8a57"/><text x="286.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<line x1="329.0" y1="117" x2="329.0" y2="97" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fp)"/>
+<text x="329.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">5 rows</text>
+<rect x="386.0" y="8" width="98.0" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="435.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">same SELECT</text>
+<text x="435.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">→ 5 rows (phantom)</text>
+<circle cx="392.0" cy="14" r="5" fill="#d64545"/><text x="392.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<line x1="435.0" y1="69" x2="435.0" y2="49" stroke="#d64545" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fpr)"/>
+<text x="435.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">5 rows</text>
+<rect x="492.0" y="8" width="98.0" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="541.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">if it books on</text>
+<text x="541.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">its &quot;4&quot; → 6th ✗</text>
+<circle cx="498.0" cy="14" r="5" fill="#d64545"/><text x="498.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<line x1="541.0" y1="49" x2="541.0" y2="69" stroke="#d64545" stroke-width="1.4" marker-end="url(#fpr)"/>
+<text x="541.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#d64545">6 rows</text>
+</svg>
+    <figcaption><b>Fig 4.</b> Phantom read. The rows themselves did not change; a <b>new row was inserted</b> (a delete causes the same effect).</figcaption>
+  </figure>
+</div>
+<div class="row">
+  <div class="card">
+    <span class="tag t-read">Non-repeatable read</span>
+    <p>Read the <b>same row</b> several times → get a <b>different value</b> (another transaction <b>updated</b> it). Example: $800 → $700.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-read">Phantom read</span>
+    <p>Run the <b>same query</b> several times → get a <b>different set of rows</b> (another transaction <b>inserted or deleted</b> rows). Example: 4 rows → 5 rows; it could be 3 or 7.</p>
+  </div>
+</div>
+<div class="warn"><span class="added">added</span> <b>Careful with the meeting-room impact.</b> Stopping the phantom <i>read</i> does not stop the overbooking. Under PostgreSQL's Repeatable Read, TX1 keeps seeing its snapshot of 4 rows, so it happily inserts the 6th meeting: two transactions read the same set and each insert a row, which is really a <b>write skew caused by a phantom</b> (section 6). To enforce "max 5 per day" you need <b>Serializable</b>, or lock a parent row first (e.g. <code>SELECT … FROM rooms WHERE id = 7 FOR UPDATE</code>) so the two bookings for that room run one after the other.</div>
+
+<!-- ============ 5. LOST UPDATE ============ -->
+<h2><span class="num">5</span>Lost update: one write silently overwrites another <span class="ts">08:25 – 10:15</span></h2>
+<div class="stack">
+  <div>
+    <p><b>Story.</b> A <b>movie booking</b> app has <b>10 seats</b> left for a show. Two people book at the same time.</p>
+    <ol class="num-list blue twocol">
+      <li>TX1 (a man booking for himself and his wife, <b>2 seats</b>) reads: 10 seats.</li>
+      <li>TX2 (a group of <b>5 friends</b>) reads: 10 seats.</li>
+      <li>TX2 writes 10 − 5 = <b>5</b> and commits.</li>
+      <li>TX1 writes 10 − 2 = <b>8</b> using the 10 it read earlier, and commits.</li>
+    </ol>
+    <p><b>Result:</b> the database says <b>8 seats</b> left, but 7 were sold, so it should be <b>3</b>. TX2's update was <b>lost</b>.</p>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 166" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+ <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+ <marker id="flr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+</defs>
+<rect x="2" y="8" width="56" height="40" rx="5" fill="#e3edff"/>
+<text x="30" y="27.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">TX1</text>
+<text x="30" y="38.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#1c4fb0">couple</text>
+<rect x="2" y="70" width="56" height="26" rx="5" fill="#0f1e3d"/>
+<text x="30" y="86.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">free seats</text>
+<rect x="2" y="118" width="56" height="40" rx="5" fill="#e2f5ec"/>
+<text x="30" y="137.0" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">TX2</text>
+<text x="30" y="148.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#146b45">friends</text>
+<rect x="64" y="70" width="532" height="26" rx="4" fill="#eef1f6" stroke="#c7cfdc"/>
+<text x="594" y="164" font-size="7.5" text-anchor="end" fill="#8a94a6">time →</text>
+<rect x="68.0" y="8" width="98.0" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="117.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">READ seats</text>
+<text x="117.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">= 10</text>
+<circle cx="74.0" cy="14" r="5" fill="#2f6fdf"/><text x="74.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<line x1="117.0" y1="69" x2="117.0" y2="49" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fl)"/>
+<text x="117.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">10</text>
+<rect x="174.0" y="118" width="98.0" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="223.0" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">READ seats</text>
+<text x="223.0" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">= 10</text>
+<circle cx="180.0" cy="124" r="5" fill="#2f6fdf"/><text x="180.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<line x1="223.0" y1="97" x2="223.0" y2="117" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fl)"/>
+<text x="223.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">10</text>
+<rect x="280.0" y="118" width="98.0" height="40" rx="5" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.2"/>
+<text x="329.0" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">SET 10−5 = 5</text>
+<text x="329.0" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">+ COMMIT</text>
+<circle cx="286.0" cy="124" r="5" fill="#1f8a57"/><text x="286.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<line x1="329.0" y1="117" x2="329.0" y2="97" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fl)"/>
+<text x="329.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">5</text>
+<rect x="386.0" y="8" width="98.0" height="40" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.2"/>
+<text x="435.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">SET 10−2 = 8</text>
+<text x="435.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">uses its old 10</text>
+<circle cx="392.0" cy="14" r="5" fill="#c88a00"/><text x="392.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<line x1="435.0" y1="49" x2="435.0" y2="69" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fl)"/>
+<text x="435.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">8 *</text>
+<rect x="492.0" y="8" width="98.0" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="541.0" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">COMMIT 8</text>
+<text x="541.0" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">should be 3 ✗</text>
+<circle cx="498.0" cy="14" r="5" fill="#d64545"/><text x="498.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<text x="541.0" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#d64545">8</text>
+</svg>
+    <figcaption><b>Fig 5.</b> Lost update. Both transactions do <b>read → compute → write</b> on the <b>same row</b>; the last writer wins and the other update disappears.</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Definition:</b> a <b>lost update</b> happens when two transactions read the same value, both modify it based on what they read, and the <b>second write overwrites the first</b> as if it never happened.</div>
+
+<!-- ============ 6. WRITE SKEW ============ -->
+<h2><span class="num">6</span>Write skew: each write is fine, together they break a rule <span class="ts">10:15 – 12:25</span></h2>
+<div class="stack">
+  <div>
+    <p><b>Story.</b> A <b>hospital</b> rule says <b>at least 2 doctors must be on call</b>. Two of the on-call doctors, <b>Alice</b> and <b>Bob</b>, apply for leave at the same moment.</p>
+    <ol class="num-list blue twocol">
+      <li>TX1 (Alice) counts doctors on call: <b>3</b>. TX2 (Bob) counts too: <b>3</b>.</li>
+      <li>Both think "3 on call, if I leave there are still 2, rule OK". TX1 marks <b>Alice</b> off call; TX2 marks <b>Bob</b> off call.</li>
+      <li>TX2 commits, then TX1 commits.</li>
+    </ol>
+    <p><b>Result:</b> only <b>1 doctor on call</b>; the business rule is violated.</p>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 166" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs>
+ <marker id="fs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+ <marker id="fsr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+</defs>
+<rect x="2" y="8" width="56" height="40" rx="5" fill="#e3edff"/>
+<text x="30" y="27.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">TX1</text>
+<text x="30" y="38.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#1c4fb0">Alice</text>
+<rect x="2" y="70" width="56" height="26" rx="5" fill="#0f1e3d"/>
+<text x="30" y="86.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">on call</text>
+<rect x="2" y="118" width="56" height="40" rx="5" fill="#e2f5ec"/>
+<text x="30" y="137.0" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">TX2</text>
+<text x="30" y="148.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#146b45">Bob</text>
+<rect x="64" y="70" width="532" height="26" rx="4" fill="#eef1f6" stroke="#c7cfdc"/>
+<text x="594" y="164" font-size="7.5" text-anchor="end" fill="#8a94a6">time →</text>
+<rect x="68.0" y="8" width="80.33333333333333" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="108.16666666666666" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">COUNT on call</text>
+<text x="108.16666666666666" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">= 3</text>
+<circle cx="74.0" cy="14" r="5" fill="#2f6fdf"/><text x="74.0" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<line x1="108.16666666666666" y1="69" x2="108.16666666666666" y2="49" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fs)"/>
+<text x="108.16666666666666" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">3</text>
+<rect x="156.33333333333331" y="118" width="80.33333333333333" height="40" rx="5" fill="#ffffff" stroke="#2f6fdf" stroke-width="1.2"/>
+<text x="196.49999999999997" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">COUNT on call</text>
+<text x="196.49999999999997" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">= 3</text>
+<circle cx="162.33333333333331" cy="124" r="5" fill="#2f6fdf"/><text x="162.33333333333331" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<line x1="196.49999999999997" y1="97" x2="196.49999999999997" y2="117" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#fs)"/>
+<text x="196.49999999999997" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">3</text>
+<rect x="244.66666666666666" y="8" width="80.33333333333333" height="40" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.2"/>
+<text x="284.8333333333333" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">3 ≥ 2, so set</text>
+<text x="284.8333333333333" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">Alice off call</text>
+<circle cx="250.66666666666666" cy="14" r="5" fill="#c88a00"/><text x="250.66666666666666" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<line x1="284.8333333333333" y1="49" x2="284.8333333333333" y2="69" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fs)"/>
+<text x="284.8333333333333" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">3</text>
+<rect x="333.0" y="118" width="80.33333333333333" height="40" rx="5" fill="#fff4d6" stroke="#c88a00" stroke-width="1.2"/>
+<text x="373.1666666666667" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">3 ≥ 2, so set</text>
+<text x="373.1666666666667" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">Bob off call</text>
+<circle cx="339.0" cy="124" r="5" fill="#c88a00"/><text x="339.0" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<line x1="373.1666666666667" y1="117" x2="373.1666666666667" y2="97" stroke="#3b4558" stroke-width="1.4" marker-end="url(#fs)"/>
+<text x="373.1666666666667" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#1d2433">3</text>
+<rect x="421.3333333333333" y="118" width="80.33333333333333" height="40" rx="5" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.2"/>
+<text x="461.5" y="135.5" font-size="8.2" font-weight="700" text-anchor="middle">COMMIT</text>
+<text x="461.5" y="146.5" font-size="8.2" font-weight="400" text-anchor="middle">(Bob row)</text>
+<circle cx="427.3333333333333" cy="124" r="5" fill="#1f8a57"/><text x="427.3333333333333" y="126.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<text x="461.5" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#c88a00">2</text>
+<rect x="509.66666666666663" y="8" width="80.33333333333333" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-width="1.2"/>
+<text x="549.8333333333333" y="25.5" font-size="8.2" font-weight="700" text-anchor="middle">COMMIT</text>
+<text x="549.8333333333333" y="36.5" font-size="8.2" font-weight="400" text-anchor="middle">(Alice row)</text>
+<circle cx="515.6666666666666" cy="14" r="5" fill="#d64545"/><text x="515.6666666666666" y="16.6" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff">6</text>
+<text x="549.8333333333333" y="87.0" font-size="10" font-weight="800" text-anchor="middle" fill="#d64545">1 ✗</text>
+</svg>
+    <figcaption><b>Fig 6.</b> Write skew. Unlike a lost update, the two transactions update <b>different rows</b> (Alice's and Bob's), so neither overwrites the other. (The auto-captions spell the first doctor "LS"; Alice is the usual name in this classic example.)</figcaption>
+  </figure>
+</div>
+<div class="key"><b>Definition:</b> <b>write skew</b> happens when concurrent transactions <b>read the same data, check a condition, and then update different rows</b>. Each update is valid on its own, but together they break a rule that both had checked.</div>
+
+<!-- ============ 7. ISOLATION LEVELS ============ -->
+<h2><span class="num">7</span>Isolation levels in PostgreSQL: how you prevent them <span class="ts">12:25 – 14:17</span></h2>
+<div class="stack">
+  <div>
+    <ul>
+      <li>As an engineer you <b>don't write any code</b> to prevent these anomalies. You just <b>select an isolation level</b> and the database does the rest.</li>
+      <li><b>Read Committed</b> → prevents <b>dirty reads</b>.</li>
+      <li><b>Repeatable Read</b> → also prevents non-repeatable reads, phantom reads and lost updates (everything except write skew).</li>
+      <li><b>Serializable</b> → prevents <b>everything</b>.</li>
+      <li><b>Trade-off:</b> the further down the list, the more anomalies are prevented but the <b>worse the performance</b>. Read Committed = very good performance, fewest guarantees; Serializable = all guarantees, slowest.</li>
+      <li>This table is for <b>PostgreSQL</b>. Other databases may differ, so check what each level prevents <b>in your own database</b>.</li>
+    </ul>
+  </div>
+  <figure>
+<svg viewBox="0 0 600 192" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+<defs><marker id="lv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+<rect x="2" y="2" width="106" height="24" rx="4" fill="#0f1e3d"/><text x="54.0" y="19" font-size="9" font-weight="700" text-anchor="middle" fill="#fff">Isolation level</text>
+<rect x="112" y="2" width="78" height="24" rx="4" fill="#0f1e3d"/><text x="151.0" y="19" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">Dirty read</text>
+<rect x="194" y="2" width="78" height="24" rx="4" fill="#0f1e3d"/><text x="233.0" y="19" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">Non-repeat.</text>
+<rect x="276" y="2" width="78" height="24" rx="4" fill="#0f1e3d"/><text x="315.0" y="19" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">Phantom</text>
+<rect x="358" y="2" width="78" height="24" rx="4" fill="#0f1e3d"/><text x="397.0" y="19" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">Lost update</text>
+<rect x="440" y="2" width="78" height="24" rx="4" fill="#0f1e3d"/><text x="479.0" y="19" font-size="8.6" font-weight="700" text-anchor="middle" fill="#fff">Write skew</text>
+<rect x="2" y="30" width="106" height="30" rx="4" fill="#f1f3f7" stroke="#c7cfdc"/>
+<text x="8" y="44" font-size="9" font-weight="800" fill="#8a94a6">Read Uncommitted</text>
+<text x="8" y="55" font-size="6.6" fill="#8a94a6">acts as Read Committed in PG</text>
+<rect x="112" y="30" width="78" height="30" rx="4" fill="#f6f8fb" stroke="#dfe4ec"/>
+<text x="151.0" y="44" font-size="11" font-weight="800" text-anchor="middle" fill="#8a94a6">✓</text>
+<text x="151.0" y="55" font-size="7" font-weight="600" text-anchor="middle" fill="#8a94a6">in PG</text>
+<rect x="194" y="30" width="78" height="30" rx="4" fill="#f6f8fb" stroke="#dfe4ec"/>
+<text x="233.0" y="50" font-size="12" font-weight="800" text-anchor="middle" fill="#8a94a6">✗</text>
+<rect x="276" y="30" width="78" height="30" rx="4" fill="#f6f8fb" stroke="#dfe4ec"/>
+<text x="315.0" y="50" font-size="12" font-weight="800" text-anchor="middle" fill="#8a94a6">✗</text>
+<rect x="358" y="30" width="78" height="30" rx="4" fill="#f6f8fb" stroke="#dfe4ec"/>
+<text x="397.0" y="50" font-size="12" font-weight="800" text-anchor="middle" fill="#8a94a6">✗</text>
+<rect x="440" y="30" width="78" height="30" rx="4" fill="#f6f8fb" stroke="#dfe4ec"/>
+<text x="479.0" y="50" font-size="12" font-weight="800" text-anchor="middle" fill="#8a94a6">✗</text>
+<rect x="2" y="64" width="106" height="30" rx="4" fill="#eef4ff" stroke="#9db8ec"/>
+<text x="8" y="78" font-size="9" font-weight="800" fill="#0f1e3d">Read Committed</text>
+<text x="8" y="89" font-size="6.6" fill="#6a3fb5">PG default</text>
+<rect x="112" y="64" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="151.0" y="84" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="194" y="64" width="78" height="30" rx="4" fill="#fdeeee" stroke="#f0b4b4"/>
+<text x="233.0" y="84" font-size="12" font-weight="800" text-anchor="middle" fill="#a12b2b">✗</text>
+<rect x="276" y="64" width="78" height="30" rx="4" fill="#fdeeee" stroke="#f0b4b4"/>
+<text x="315.0" y="84" font-size="12" font-weight="800" text-anchor="middle" fill="#a12b2b">✗</text>
+<rect x="358" y="64" width="78" height="30" rx="4" fill="#fdeeee" stroke="#f0b4b4"/>
+<text x="397.0" y="84" font-size="12" font-weight="800" text-anchor="middle" fill="#a12b2b">✗</text>
+<rect x="440" y="64" width="78" height="30" rx="4" fill="#fdeeee" stroke="#f0b4b4"/>
+<text x="479.0" y="84" font-size="12" font-weight="800" text-anchor="middle" fill="#a12b2b">✗</text>
+<rect x="2" y="98" width="106" height="30" rx="4" fill="#eef4ff" stroke="#9db8ec"/>
+<text x="8" y="112" font-size="9" font-weight="800" fill="#0f1e3d">Repeatable Read</text>
+<rect x="112" y="98" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="151.0" y="118" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="194" y="98" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="233.0" y="118" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="276" y="98" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="315.0" y="112" font-size="11" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<text x="315.0" y="123" font-size="7" font-weight="600" text-anchor="middle" fill="#146b45">in PG</text>
+<rect x="358" y="98" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="397.0" y="112" font-size="11" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<text x="397.0" y="123" font-size="7" font-weight="600" text-anchor="middle" fill="#146b45">aborts 1</text>
+<rect x="440" y="98" width="78" height="30" rx="4" fill="#fdeeee" stroke="#f0b4b4"/>
+<text x="479.0" y="118" font-size="12" font-weight="800" text-anchor="middle" fill="#a12b2b">✗</text>
+<rect x="2" y="132" width="106" height="30" rx="4" fill="#eef4ff" stroke="#9db8ec"/>
+<text x="8" y="146" font-size="9" font-weight="800" fill="#0f1e3d">Serializable</text>
+<rect x="112" y="132" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="151.0" y="152" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="194" y="132" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="233.0" y="152" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="276" y="132" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="315.0" y="152" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="358" y="132" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="397.0" y="152" font-size="12" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<rect x="440" y="132" width="78" height="30" rx="4" fill="#e2f5ec" stroke="#93d0b0"/>
+<text x="479.0" y="146" font-size="11" font-weight="800" text-anchor="middle" fill="#146b45">✓</text>
+<text x="479.0" y="157" font-size="7" font-weight="600" text-anchor="middle" fill="#146b45">aborts 1</text>
+<line x1="112" y1="180" x2="514" y2="180" stroke="#3b4558" stroke-width="1.2"/>
+<text x="2" y="184" font-size="8" font-weight="700" fill="#3b4558">✓ prevented · ✗ possible</text>
+<line x1="590" y1="68" x2="590" y2="158" stroke="#3b4558" stroke-width="1.5" marker-end="url(#lv)"/>
+<text x="584" y="118.4" font-size="8" font-weight="700" text-anchor="middle" fill="#3b4558" transform="rotate(-90 584 118.4)">safer, slower</text>
+<text x="317.0" y="192" font-size="7.6" text-anchor="middle" fill="#5b6578">"aborts 1" = PostgreSQL rolls back one transaction with a serialization error; the app retries it</text>
+</svg>
+    <figcaption><b>Fig 7.</b> Which level prevents which anomaly in PostgreSQL. Rebuilt from the transcript (the slide itself couldn't be viewed) and checked against the PostgreSQL manual; the grey row and the small notes are <span class="added">added</span>.</figcaption>
+  </figure>
+</div>
+<p><b>How to set it:</b> set the isolation level at the start of the transaction.</p>
+<pre><span class="k">BEGIN</span>;
+<span class="k">SET TRANSACTION ISOLATION LEVEL</span> REPEATABLE READ;   <span class="c">-- or READ COMMITTED / SERIALIZABLE</span>
+<span class="k">SELECT</span> seats <span class="k">FROM</span> shows <span class="k">WHERE</span> id = 42;
+<span class="k">UPDATE</span> shows <span class="k">SET</span> seats = 8 <span class="k">WHERE</span> id = 42;
+<span class="k">COMMIT</span>;
+<span class="c">-- shorter form:  BEGIN ISOLATION LEVEL SERIALIZABLE;</span></pre>
+<div class="row">
+  <div class="card">
+    <span class="tag t-write">How PostgreSQL actually "prevents" <span class="added">added</span></span>
+    <ul>
+      <li>PostgreSQL's <b>default is Read Committed</b>. Each statement sees data committed before it started.</li>
+      <li>At <b>Repeatable Read</b>, the whole transaction reads <b>one snapshot</b>, so re-reads and repeated queries never change (no non-repeatable or phantom reads).</li>
+      <li>For a lost update it does not merge the writes: the second writer gets <code>ERROR: could not serialize access due to concurrent update</code> and is <b>rolled back</b>.</li>
+      <li><b>Serializable</b> also aborts one transaction when it spots a write-skew pattern. Both errors use SQLSTATE <code>40001</code>, so <b>the app must retry</b> the transaction.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <span class="tag t-bad">Corrections and caveats <span class="added">added</span></span>
+    <ul>
+      <li>The SQL standard has <b>four</b> levels; the fourth, <b>Read Uncommitted</b>, allows dirty reads. PostgreSQL accepts it but treats it as Read Committed, which is why the video lists three.</li>
+      <li>The standard allows phantoms at Repeatable Read; preventing them there is <b>PostgreSQL-specific</b>.</li>
+      <li><b>MySQL (InnoDB)</b> Repeatable Read does <b>not</b> stop the lost update in section 5, because its plain <code>SELECT</code> reads a snapshot and the later <code>UPDATE</code> overwrites. There you would use <code>SELECT … FOR UPDATE</code> or an atomic update.</li>
+      <li>Serializable is not always slow in practice; the cost is mostly <b>aborted and retried</b> transactions under heavy contention.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 8. INTERVIEW ============ -->
+<h2><span class="num">8</span>Interview question: which level for BookMyShow? <span class="ts">14:17 – 15:44</span></h2>
+<div class="row top">
+  <div style="flex: 1.25 1 0;">
+    <p><b>Q.</b> What isolation level would you use for a <b>movie booking application like BookMyShow</b>?</p>
+    <ol class="num-list">
+      <li>In a movie booking app we must prevent <b>dirty reads</b> and <b>lost updates</b>.</li>
+      <li>Looking at the table, the levels that prevent both are <b>Repeatable Read</b> and <b>Serializable</b>.</li>
+      <li>Going down the table costs performance, so Serializable is slower.</li>
+      <li><b>Answer: Repeatable Read.</b> It does the job (prevents lost updates and dirty reads) with <b>better performance than Serializable</b>.</li>
+    </ol>
+  </div>
+  <div class="card" style="flex: 1 1 0;">
+    <span class="tag t-write">Strengthen the answer <span class="added">added</span></span>
+    <ul>
+      <li>Say "<b>Repeatable Read in PostgreSQL</b>" and mention the <b>retry on error 40001</b>, since the losing booking is aborted, not queued.</li>
+      <li>Often you can stay at the default Read Committed and make the write <b>atomic</b>: <code>UPDATE shows SET seats = seats - 2 WHERE id = 42 AND seats &gt;= 2</code>; if 0 rows change, the seats are gone.</li>
+      <li>Per-seat booking: lock the seat rows with <code>SELECT … FOR UPDATE</code> (pessimistic, next video) or use a <b>version column</b> (optimistic).</li>
+      <li>If a rule spans <b>many rows</b> (like "max 5 meetings" or "2 doctors on call"), Repeatable Read is not enough: use <b>Serializable</b> or explicit locks.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 9. SUMMARY TABLE ============ -->
+<h2><span class="num">9</span>All five anomalies side by side</h2>
+<table>
+  <tr><th>Anomaly</th><th>What goes wrong</th><th>Video's example</th><th>Lowest PostgreSQL level that prevents it</th></tr>
+  <tr><td>Dirty read</td><td>Read a value another transaction <b>wrote but did not commit</b> (and may roll back)</td><td>Shared bank account: ends at $300 instead of $800</td><td><span class="ok">Read Committed</span> (in PG, every level)</td></tr>
+  <tr><td>Non-repeatable read</td><td>Read the <b>same row</b> twice, get <b>different values</b></td><td>iPhone: paid $800, invoice says $700</td><td><span class="ok">Repeatable Read</span></td></tr>
+  <tr><td>Phantom read</td><td>Run the <b>same query</b> twice, get a <b>different set of rows</b> (insert/delete)</td><td>Meeting room: 4 rows, then 5 rows</td><td><span class="ok">Repeatable Read</span> (PG only; the standard needs Serializable)</td></tr>
+  <tr><td>Lost update</td><td>Two read-modify-writes on the <b>same row</b>; the last one <b>overwrites</b> the other</td><td>Movie seats: shows 8 instead of 3</td><td><span class="ok">Repeatable Read</span> (one txn aborts, retry)</td></tr>
+  <tr><td>Write skew</td><td>Both check a rule, then update <b>different rows</b>; together they break it</td><td>Doctors: only 1 on call instead of 2</td><td><span class="ok">Serializable</span> only</td></tr>
+</table>
+
+<!-- ============ 10. QUICK REVISION ============ -->
+<h2><span class="num">10</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Isolation anomalies only happen when transactions run <b>concurrently</b>.</li>
+      <li><b>Dirty</b> = uncommitted data. <b>Non-repeatable</b> = same row, new value. <b>Phantom</b> = same query, new rows.</li>
+      <li><b>Lost update</b> = same row, one write lost. <b>Write skew</b> = different rows, shared rule broken.</li>
+      <li>Non-repeatable vs phantom: <b>update of a row</b> vs <b>insert/delete of rows</b>.</li>
+      <li>Lost update vs write skew: <b>same row</b> vs <b>different rows</b>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Fix = choose an <b>isolation level</b>, no extra code: <code>SET TRANSACTION ISOLATION LEVEL …</code></li>
+      <li>PostgreSQL: <b>RC</b> stops dirty reads · <b>RR</b> stops all but write skew · <b>Serializable</b> stops all.</li>
+      <li>Stronger level = <b>more safety, less performance</b>. What each level prevents <b>differs by database</b>.</li>
+      <li>Interview: BookMyShow → <b>Repeatable Read</b> (prevents dirty reads and lost updates, faster than Serializable).</li>
+      <li><span class="added">added</span> At RR and Serializable, be ready to <b>retry</b> on SQLSTATE 40001.</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

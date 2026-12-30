@@ -6,6 +6,7 @@ import { ArrowRight, ExternalLink, ListOrdered, Users } from "lucide-react";
 
 import { ChapterGrid } from "@/components/chapter-card";
 import { CreatorAvatar } from "@/components/creator-avatar";
+import { CreatorChapters } from "@/components/creator-chapters";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -97,7 +98,7 @@ export function ChapterBrowser({ chapters }: { chapters: ChapterInfo[] }) {
                   </Button>
                 </div>
               </div>
-              <ChapterGrid chapters={visible} />
+              <CreatorChapters chapters={visible} all={own} />
             </section>
           );
         })}

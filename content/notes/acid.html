@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACID in Databases: Atomicity, Consistency, Isolation, Durability (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "ACID in Databases · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 4 · Lecture notes</div>
+  <h1>ACID in Databases: Atomicity, Consistency, Isolation, Durability</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 10.5 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:22</b> Transaction &amp; Atomicity</div>
+    <div><b>03:26</b> Consistency</div>
+    <div><b>05:31</b> Isolation</div>
+    <div><b>07:46</b> Durability</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> a <b>transaction</b> wraps several steps into one unit, and ACID is what the database promises about it: <b>Atomicity</b> = all steps or none (rollback on failure), <b>Consistency</b> = every change must keep all declared constraints true, <b>Isolation</b> = concurrent transactions must not corrupt each other (you pick an isolation level), <b>Durability</b> = once committed, a change survives a crash (thanks to the write-ahead log).</div>
+
+<p>This video is the <b>high-level tour</b> of all four properties using one running theme: money and bookings. The creator says <b>Isolation</b> and <b>Durability</b> each get a <b>separate, dedicated video</b> later in the course (anomalies + isolation levels, and write-ahead logging), so this video only sets up the ideas.</p>
+
+<!-- ============ 1. TRANSACTION ============ -->
+<h2><span class="num">1</span>What is a transaction? The money-transfer problem <span class="ts">00:22 – 02:40</span></h2>
+<div class="row">
+  <div style="flex: 0 0 40%;">
+    <p>An <code>accounts</code> table has two users: <b>Alice</b> with <b>$1,000</b> and <b>Bob</b> with <b>$0</b>. Alice wants to <b>transfer $500</b> to Bob. That is <b>two steps</b>:</p>
+    <ol>
+      <li><b>Deduct</b> $500 from Alice → Alice = 500.</li>
+      <li><b>Add</b> $500 to Bob → Bob = 500.</li>
+    </ol>
+    <p>Usually fine. But <b>what if the database server goes down between step 1 and step 2?</b> Alice has already lost $500 and Bob never receives it: <b>the money is lost</b>.</p>
+    <div class="key"><b>Root cause:</b> we treated one operation as a <b>two-step operation</b>, so a failure could land <b>in between</b> the steps.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <!-- state 0 -->
+      <text x="70" y="14" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f1e3d">Before</text>
+      <rect x="10" y="22" width="120" height="20" fill="#0f1e3d"/>
+      <text x="40" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">user</text>
+      <text x="100" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">balance</text>
+      <rect x="10" y="42" width="120" height="20" fill="#fff" stroke="#dfe4ec"/>
+      <text x="40" y="56" font-size="9" text-anchor="middle">Alice</text><text x="100" y="56" font-size="9" text-anchor="middle">1000</text>
+      <rect x="10" y="62" width="120" height="20" fill="#f6f8fb" stroke="#dfe4ec"/>
+      <text x="40" y="76" font-size="9" text-anchor="middle">Bob</text><text x="100" y="76" font-size="9" text-anchor="middle">0</text>
+      <!-- arrow step 1 -->
+      <line x1="134" y1="52" x2="172" y2="52" stroke="#3b4558" stroke-width="1.5" marker-end="url(#m1)"/>
+      <text x="153" y="46" font-size="7.6" text-anchor="middle" fill="#3b4558">step 1</text>
+      <text x="153" y="72" font-size="7.2" text-anchor="middle" fill="#5b6578">−500</text>
+      <!-- state 1 -->
+      <text x="236" y="14" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f1e3d">After step 1</text>
+      <rect x="176" y="22" width="120" height="20" fill="#0f1e3d"/>
+      <text x="206" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">user</text>
+      <text x="266" y="36" font-size="8.5" fill="#fff" text-anchor="middle" font-weight="700">balance</text>
+      <rect x="176" y="42" width="120" height="20" fill="#fff8e6" stroke="#dfe4ec"/>
+      <text x="206" y="56" font-size="9" text-anchor="middle">Alice</text><text x="266" y="56" font-size="9" text-anchor="middle" font-weight="700" fill="#8a5a00">500</text>
+      <rect x="176" y="62" width="120" height="20" fill="#f6f8fb" stroke="#dfe4ec"/>
+      <text x="206" y="76" font-size="9" text-anchor="middle">Bob</text><text x="266" y="76" font-size="9" text-anchor="middle">0</text>
+      <!-- crash -->
+      <line x1="300" y1="52" x2="338" y2="52" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="320" y="46" font-size="7.6" text-anchor="middle" fill="#d64545">step 2</text>
+      <text x="326" y="74" font-size="20" text-anchor="middle" fill="#d64545" font-weight="800">⚡</text>
+      <rect x="344" y="26" width="118" height="54" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="403" y="44" font-size="9.5" text-anchor="middle" font-weight="800" fill="#a12b2b">SERVER DOWN</text>
+      <text x="403" y="58" font-size="8.2" text-anchor="middle" fill="#a12b2b">Bob never gets $500</text>
+      <text x="403" y="71" font-size="8.2" text-anchor="middle" fill="#a12b2b" font-weight="700">$500 is lost</text>
+      <!-- divider -->
+      <line x1="10" y1="100" x2="460" y2="100" stroke="#dfe4ec"/>
+      <text x="10" y="118" font-size="9.5" font-weight="700" fill="#146b45">WITH A TRANSACTION</text>
+      <rect x="10" y="126" width="92" height="26" rx="4" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="56" y="143" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">BEGIN</text>
+      <rect x="110" y="126" width="80" height="26" rx="4" fill="#fff" stroke="#8a94a6"/>
+      <text x="150" y="143" font-size="8.5" text-anchor="middle">step 1</text>
+      <rect x="198" y="126" width="80" height="26" rx="4" fill="#fff" stroke="#8a94a6"/>
+      <text x="238" y="143" font-size="8.5" text-anchor="middle">step 2</text>
+      <rect x="286" y="126" width="92" height="26" rx="4" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="332" y="143" font-size="8.5" text-anchor="middle" font-weight="700" fill="#146b45">COMMIT</text>
+      <path d="M6,120 L6,158 L382,158 L382,120" fill="none" stroke="#1f8a57" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <text x="196" y="170" font-size="8" text-anchor="middle" fill="#146b45">treated as ONE single step (atomic)</text>
+      <!-- outcomes -->
+      <rect x="10" y="182" width="215" height="42" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="117" y="198" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">Crash before COMMIT → ROLLBACK</text>
+      <text x="117" y="213" font-size="8.4" text-anchor="middle">Alice back to 1000, Bob 0 (nothing happened)</text>
+      <rect x="240" y="182" width="222" height="42" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="351" y="198" font-size="8.6" text-anchor="middle" font-weight="700" fill="#146b45">COMMIT succeeds</text>
+      <text x="351" y="213" font-size="8.4" text-anchor="middle">Alice 500, Bob 500 (everything happened)</text>
+    </svg>
+    <figcaption><b>Fig 1.</b> Two separate steps can be split by a crash; a transaction makes them one unit that either commits or rolls back.</figcaption>
+  </figure>
+</div>
+
+<h3>The fix: wrap the steps in a transaction</h3>
+<div class="row top">
+  <div>
+    <p>Write <code>BEGIN TRANSACTION</code> at the very start and <code>COMMIT</code> at the very end. Now the database <b>treats all the steps as one single step</b>. If the server goes down after step 1, the database <b>rolls back</b> every change it had already executed: Alice's balance, which was cut to 500, is <b>made 1,000 again</b>.</p>
+    <div class="key"><b>Transaction</b> = a group of statements the database treats as <b>one single step</b>; it either <b>commits</b> as a whole or <b>rolls back</b> as a whole.</div>
+  </div>
+<pre><span class="k">BEGIN TRANSACTION</span>;
+  <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 500
+   <span class="k">WHERE</span> name = 'Alice';   <span class="c">-- step 1</span>
+  <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 500
+   <span class="k">WHERE</span> name = 'Bob';     <span class="c">-- step 2</span>
+<span class="k">COMMIT</span>;   <span class="c">-- or ROLLBACK; to undo on purpose (added)</span></pre>
+</div>
+
+<!-- ============ 2. ATOMICITY ============ -->
+<h2><span class="num">2</span>Atomicity: all or none <span class="ts">02:40 – 03:26</span></h2>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-a">A · Atomicity</span>
+    <p><b>Atomicity says that in an operation, either all of the steps are executed or none of them are.</b> For "transfer money from one user to another", step 1 = deduct, step 2 = add; there must never be a state where only one of them happened.</p>
+    <p>The database helps you <b>achieve atomicity by giving you transactions</b>: <code>BEGIN TRANSACTION</code> at the start, <code>COMMIT</code> at the end.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-a">Atomicity in one picture</span>
+    <table style="margin:2pt 0 0;">
+      <tr><th>Outcome</th><th>Alice</th><th>Bob</th><th>Allowed?</th></tr>
+      <tr><td>None (rollback)</td><td>1000</td><td>0</td><td>✓ yes</td></tr>
+      <tr><td>All (commit)</td><td>500</td><td>500</td><td>✓ yes</td></tr>
+      <tr><td>Half done</td><td>500</td><td>0</td><td style="color:#a12b2b;font-weight:700;">✕ never</td></tr>
+    </table>
+    <p style="font-size:7.6pt;color:#5b6578;margin-top:3pt;">"Atomic" = indivisible: the partial state is never visible and never kept. <span class="added">added</span> A rollback also happens if you <code>ROLLBACK</code> yourself or a statement errors out.</p>
+  </div>
+</div>
+
+<!-- ============ 3. CONSISTENCY ============ -->
+<h2><span class="num">3</span>Consistency: only valid state → valid state <span class="ts">03:26 – 05:31</span></h2>
+<p>When the table was created, we declared <b>constraints</b>. Whenever a change tries to move the table from its <b>current (valid) state</b> to a <b>new state</b>, the database <b>checks all the constraints we defined</b>. If any is violated, the operation <b>does not succeed</b> and the table stays as it was.</p>
+<div class="row top">
+  <div style="flex: 0 0 37%;">
+    <p><b>Example 1 · CHECK constraint.</b> A <code>users</code> table says the <b>name must be at least 2 characters long</b>. Bob tries to rename himself to <code>'X'</code> (1 character). <code>length('X') &gt;= 2</code> is violated → the update is <b>rejected</b>; the name <b>remains Bob</b>.</p>
+    <p><b>Example 2 · Primary key.</b> Insert a <b>third user</b> but give it <code>id = 1</code>, which Alice already has. <code>id</code> is the <b>primary key</b>, and a primary key <b>must be unique</b> → the database <b>throws an error</b>. Otherwise two users would share one ID: <b>inconsistency</b>.</p>
+<pre><span class="k">CREATE TABLE</span> users (
+  id   <span class="k">INT PRIMARY KEY</span>,
+  name <span class="k">TEXT CHECK</span> (length(name) &gt;= 2)
+);</pre>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 236" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="m3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+      </defs>
+      <!-- current valid state -->
+      <text x="62" y="14" font-size="9.5" font-weight="700" text-anchor="middle" fill="#146b45">Valid state</text>
+      <rect x="6" y="22" width="112" height="18" fill="#0f1e3d"/>
+      <text x="30" y="35" font-size="8.3" fill="#fff" text-anchor="middle" font-weight="700">id</text>
+      <text x="80" y="35" font-size="8.3" fill="#fff" text-anchor="middle" font-weight="700">name</text>
+      <rect x="6" y="40" width="112" height="18" fill="#fff" stroke="#dfe4ec"/>
+      <text x="30" y="53" font-size="8.6" text-anchor="middle">1</text><text x="80" y="53" font-size="8.6" text-anchor="middle">Alice</text>
+      <rect x="6" y="58" width="112" height="18" fill="#f6f8fb" stroke="#dfe4ec"/>
+      <text x="30" y="71" font-size="8.6" text-anchor="middle">2</text><text x="80" y="71" font-size="8.6" text-anchor="middle">Bob</text>
+      <!-- gate -->
+      <rect x="178" y="14" width="118" height="118" rx="7" fill="#ffd772" stroke="#c88a00" stroke-width="1.3"/>
+      <text x="237" y="32" font-size="9.5" text-anchor="middle" font-weight="800">Constraint check</text>
+      <line x1="188" y1="40" x2="286" y2="40" stroke="#c88a00"/>
+      <text x="237" y="56" font-size="8.2" text-anchor="middle">PRIMARY KEY (unique id)</text>
+      <text x="237" y="70" font-size="8.2" text-anchor="middle">CHECK length(name) ≥ 2</text>
+      <text x="237" y="84" font-size="8.2" text-anchor="middle">NOT NULL, FOREIGN KEY…</text>
+      <text x="237" y="98" font-size="7.6" text-anchor="middle" fill="#6a3fb5">(last row: added)</text>
+      <text x="237" y="120" font-size="8" text-anchor="middle" fill="#6b4500">runs on every state change</text>
+      <!-- attempts -->
+      <rect x="6" y="100" width="150" height="26" rx="5" fill="#fff" stroke="#2f6fdf"/>
+      <text x="81" y="117" font-size="8.4" text-anchor="middle">UPDATE name='X' WHERE id=2</text>
+      <rect x="6" y="138" width="150" height="26" rx="5" fill="#fff" stroke="#2f6fdf"/>
+      <text x="81" y="155" font-size="8.4" text-anchor="middle">INSERT (id=1, 'Carol')</text>
+      <line x1="156" y1="113" x2="176" y2="95" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m3)"/>
+      <line x1="156" y1="151" x2="176" y2="118" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m3)"/>
+      <!-- results -->
+      <line x1="296" y1="48" x2="336" y2="48" stroke="#d64545" stroke-width="1.5" marker-end="url(#m3r)"/>
+      <rect x="340" y="22" width="124" height="52" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="402" y="40" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">✕ 'X' rejected</text>
+      <text x="402" y="54" font-size="7.9" text-anchor="middle" fill="#a12b2b">length 1 &lt; 2</text>
+      <text x="402" y="67" font-size="7.9" text-anchor="middle" fill="#a12b2b">name stays Bob</text>
+      <line x1="296" y1="104" x2="336" y2="104" stroke="#d64545" stroke-width="1.5" marker-end="url(#m3r)"/>
+      <rect x="340" y="80" width="124" height="52" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="402" y="98" font-size="8.8" text-anchor="middle" font-weight="800" fill="#a12b2b">✕ id=1 rejected</text>
+      <text x="402" y="112" font-size="7.9" text-anchor="middle" fill="#a12b2b">duplicate primary key</text>
+      <text x="402" y="125" font-size="7.9" text-anchor="middle" fill="#a12b2b">→ error thrown</text>
+      <!-- bottom: state machine -->
+      <rect x="6" y="186" width="120" height="40" rx="20" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="66" y="204" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">Valid state A</text>
+      <text x="66" y="217" font-size="7.6" text-anchor="middle" fill="#146b45">all constraints true</text>
+      <rect x="176" y="186" width="120" height="40" rx="20" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="236" y="204" font-size="9" text-anchor="middle" font-weight="700" fill="#146b45">Valid state B</text>
+      <text x="236" y="217" font-size="7.6" text-anchor="middle" fill="#146b45">all constraints true</text>
+      <rect x="346" y="186" width="118" height="40" rx="20" fill="#fdeeee" stroke="#d64545" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <text x="405" y="204" font-size="9" text-anchor="middle" font-weight="700" fill="#a12b2b">Invalid state</text>
+      <text x="405" y="217" font-size="7.6" text-anchor="middle" fill="#a12b2b">never reached</text>
+      <line x1="126" y1="206" x2="174" y2="206" stroke="#1f8a57" stroke-width="1.5" marker-end="url(#m3)"/>
+      <text x="150" y="200" font-size="9" text-anchor="middle" fill="#1f8a57" font-weight="700">✓</text>
+      <line x1="296" y1="206" x2="344" y2="206" stroke="#d64545" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#m3r)"/>
+      <text x="320" y="200" font-size="9" text-anchor="middle" fill="#d64545" font-weight="700">✕</text>
+      <text x="236" y="178" font-size="8" text-anchor="middle" fill="#5b6578">Consistency = the DB only lets you move between valid states</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Every change passes the constraint check; a change that would create an invalid state is refused and the old state stays.</figcaption>
+  </figure>
+</div>
+<div class="warn"><span class="added">added</span> <b>Nuance worth knowing:</b> the database can only enforce the rules you <b>declare</b> (keys, <code>CHECK</code>, <code>NOT NULL</code>, foreign keys, unique). Business rules it can't see, such as "the total money across all accounts stays $1,000", are kept true by <b>your transaction logic</b> plus atomicity and isolation. That is why many texts (e.g. Kleppmann's <i>Designing Data-Intensive Applications</i>) call C "a property of the application", partly outside the database's control.</div>
+
+<!-- ============ 4. ISOLATION ============ -->
+<h2><span class="num">4</span>Isolation: concurrent transactions must not corrupt each other <span class="ts">05:31 – 07:46</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 38%;">
+    <p><b>Movie booking example.</b> Only <b>one seat</b> is left for a show, and <b>two users</b> try to book it at the same time:</p>
+    <ol>
+      <li>Both <b>read</b> the seat count <b>simultaneously</b> → both see <b>1 seat available</b>.</li>
+      <li>Both <b>pay</b> the money simultaneously.</li>
+      <li>Both <b>reduce the counter</b>: user A writes 1 − 1 = 0, user B also writes 1 − 1 = 0.</li>
+    </ol>
+    <p><b>Problem:</b> <b>both have paid for the same seat</b>. The counter even looks fine (0), which hides the bug.</p>
+    <p>This is <b>one of many anomalies</b> that appear when transactions run <b>concurrently</b>; all of them are covered in the next video. <span class="added">added</span> This one is a <b>lost update</b> (a read-modify-write race): B's write silently overwrites A's.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 460 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker>
+      </defs>
+      <!-- column headers -->
+      <rect x="10" y="6" width="130" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="75" y="23" font-size="9.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">User A (txn 1)</text>
+      <rect x="165" y="6" width="130" height="26" rx="5" fill="#ffd772" stroke="#c88a00"/>
+      <text x="230" y="23" font-size="9.5" text-anchor="middle" font-weight="700">DB: seats_left</text>
+      <rect x="320" y="6" width="130" height="26" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="385" y="23" font-size="9.5" text-anchor="middle" font-weight="700" fill="#146b45">User B (txn 2)</text>
+      <!-- time axis -->
+      <line x1="230" y1="36" x2="230" y2="210" stroke="#c88a00" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <line x1="4" y1="40" x2="4" y2="214" stroke="#8a94a6" stroke-width="1.2" marker-end="url(#m4)"/>
+      <text x="8" y="226" font-size="7.6" fill="#5b6578">time</text>
+      <!-- t1 read -->
+      <rect x="205" y="44" width="50" height="20" rx="4" fill="#fff" stroke="#c88a00"/><text x="230" y="58" font-size="9.5" text-anchor="middle" font-weight="700">1</text>
+      <rect x="18" y="44" width="122" height="20" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="79" y="58" font-size="8.4" text-anchor="middle">READ seats → 1</text>
+      <rect x="320" y="44" width="122" height="20" rx="4" fill="#fff" stroke="#1f8a57"/><text x="381" y="58" font-size="8.4" text-anchor="middle">READ seats → 1</text>
+      <!-- t2 pay -->
+      <rect x="18" y="80" width="122" height="20" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="79" y="94" font-size="8.4" text-anchor="middle">PAY for the seat</text>
+      <rect x="320" y="80" width="122" height="20" rx="4" fill="#fff" stroke="#1f8a57"/><text x="381" y="94" font-size="8.4" text-anchor="middle">PAY for the seat</text>
+      <!-- t3 write -->
+      <rect x="18" y="116" width="122" height="20" rx="4" fill="#fff" stroke="#2f6fdf"/><text x="79" y="130" font-size="8.4" text-anchor="middle">WRITE 1−1 = 0</text>
+      <rect x="205" y="116" width="50" height="20" rx="4" fill="#fff" stroke="#c88a00"/><text x="230" y="130" font-size="9.5" text-anchor="middle" font-weight="700">0</text>
+      <rect x="320" y="146" width="122" height="20" rx="4" fill="#fff" stroke="#1f8a57"/><text x="381" y="160" font-size="8.4" text-anchor="middle">WRITE 1−1 = 0</text>
+      <rect x="205" y="146" width="50" height="20" rx="4" fill="#fff" stroke="#c88a00"/><text x="230" y="160" font-size="9.5" text-anchor="middle" font-weight="700">0</text>
+      <line x1="140" y1="126" x2="203" y2="126" stroke="#2f6fdf" stroke-width="1.2" marker-end="url(#m4)"/>
+      <line x1="320" y1="156" x2="257" y2="156" stroke="#1f8a57" stroke-width="1.2" marker-end="url(#m4)"/>
+      <text x="345" y="184" font-size="7.6" text-anchor="middle" fill="#6a3fb5">B's write overwrites A's (lost update, added)</text>
+      <!-- result -->
+      <rect x="40" y="198" width="380" height="44" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="230" y="216" font-size="9.5" text-anchor="middle" font-weight="800" fill="#a12b2b">Both paid for the SAME single seat</text>
+      <text x="230" y="232" font-size="8.3" text-anchor="middle" fill="#a12b2b">counter shows 0, but 2 bookings exist for 1 seat</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Two transactions interleave: both read 1, both pay, both write 0. Isolation exists to stop this.</figcaption>
+  </figure>
+</div>
+
+<h3>What isolation says, and how the database gives it to you</h3>
+<div class="row top">
+  <div>
+    <ul>
+      <li><b>Isolation:</b> when <b>multiple transactions run concurrently</b> you face different <b>anomalies</b>; the database helps you <b>eliminate</b> them.</li>
+      <li>It does this by offering <b>four different isolation levels</b>. You just <b>pick the level that prevents the anomalies you care about</b>.</li>
+      <li><b>Under the hood</b>, each isolation level is implemented with a <b>concurrency control technique</b>: <b>pessimistic</b>, <b>optimistic</b>, <b>MVCC</b> or <b>timestamp-based</b>.</li>
+      <li>As an application developer, the video's point is: <b>you don't need to care which technique</b> is used; you only choose the <b>isolation level</b>. Anomalies and levels get their own dedicated video next.</li>
+    </ul>
+    <p style="font-size:8pt;"><span class="added">added</span> Two usual fixes for the seat race: lock the row while reading (<code>SELECT … FOR UPDATE</code>), or make the write conditional and check the row count: <code>UPDATE shows SET seats = seats - 1 WHERE id = 7 AND seats &gt; 0;</code> (0 rows updated = sold out).</p>
+  </div>
+  <figure style="margin-top:0; flex: 1.1 1 0;">
+    <svg viewBox="0 0 420 196" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      </defs>
+      <rect x="6" y="6" width="408" height="30" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="210" y="25" font-size="9.5" text-anchor="middle" font-weight="700" fill="#1c4fb0">You (the application): choose an isolation level</text>
+      <line x1="210" y1="36" x2="210" y2="48" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m5)"/>
+      <text x="210" y="62" font-size="8.6" text-anchor="middle" font-weight="700" fill="#0f1e3d">4 isolation levels (SQL standard names: added)</text>
+      <rect x="6" y="68" width="98" height="34" rx="5" fill="#fff" stroke="#8a94a6"/>
+      <text x="55" y="83" font-size="8.2" text-anchor="middle" font-weight="600">Read</text><text x="55" y="95" font-size="8.2" text-anchor="middle" font-weight="600">Uncommitted</text>
+      <rect x="110" y="68" width="98" height="34" rx="5" fill="#fff" stroke="#8a94a6"/>
+      <text x="159" y="83" font-size="8.2" text-anchor="middle" font-weight="600">Read</text><text x="159" y="95" font-size="8.2" text-anchor="middle" font-weight="600">Committed</text>
+      <rect x="214" y="68" width="98" height="34" rx="5" fill="#fff" stroke="#8a94a6"/>
+      <text x="263" y="83" font-size="8.2" text-anchor="middle" font-weight="600">Repeatable</text><text x="263" y="95" font-size="8.2" text-anchor="middle" font-weight="600">Read</text>
+      <rect x="318" y="68" width="96" height="34" rx="5" fill="#fff" stroke="#8a94a6"/>
+      <text x="366" y="89" font-size="8.2" text-anchor="middle" font-weight="600">Serializable</text>
+      <text x="6" y="116" font-size="7.4" fill="#5b6578">weaker, faster ◀</text>
+      <text x="414" y="116" font-size="7.4" fill="#5b6578" text-anchor="end">▶ stronger, fewer anomalies</text>
+      <line x1="210" y1="120" x2="210" y2="132" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m5)"/>
+      <rect x="6" y="134" width="408" height="56" rx="6" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="210" y="149" font-size="8.6" text-anchor="middle" font-weight="700" fill="#8a5a00">Under the hood: concurrency control techniques (the DB's job)</text>
+      <rect x="16" y="156" width="92" height="24" rx="4" fill="#fff" stroke="#c88a00"/><text x="62" y="172" font-size="8.3" text-anchor="middle">Pessimistic</text>
+      <rect x="116" y="156" width="92" height="24" rx="4" fill="#fff" stroke="#c88a00"/><text x="162" y="172" font-size="8.3" text-anchor="middle">Optimistic</text>
+      <rect x="216" y="156" width="92" height="24" rx="4" fill="#fff" stroke="#c88a00"/><text x="262" y="172" font-size="8.3" text-anchor="middle">MVCC</text>
+      <rect x="316" y="156" width="90" height="24" rx="4" fill="#fff" stroke="#c88a00"/><text x="361" y="172" font-size="8.3" text-anchor="middle">Timestamp-based</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> You choose the level; the database picks the technique. The video says "four isolation levels"; their names are added from the SQL standard.</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 5. DURABILITY ============ -->
+<h2><span class="num">5</span>Durability: committed data survives a crash <span class="ts">07:46 – 10:26</span></h2>
+<p>Recap from the previous video: <b>table data is stored on disk in pages</b>. Say we run <code>UPDATE users SET name = 'Bob' …</code> and Bob's row lives in one page. Two things happen:</p>
+<div class="row top">
+  <div style="flex: 0 0 39%;">
+    <ol class="num-list blue">
+      <li><b>The page is brought into RAM</b> and the update is applied <b>there, in memory</b>. RAM is <b>volatile</b>: if the machine shuts down now, everything in RAM is lost.</li>
+      <li>The change is <b>also written to a log file</b>, the <b>write-ahead log (WAL)</b>.</li>
+      <li>Normally the changed page is <b>flushed to disk later</b> (the video says after a few milliseconds or seconds).</li>
+      <li>If the server goes down <b>before</b> that flush, the RAM copy is lost. But on restart the database <b>re-runs the log</b>, <b>re-executing the commands that were already committed</b>.</li>
+    </ol>
+    <div class="key"><b>Durability:</b> whatever you ran <b>and committed</b> (the <code>COMMIT</code> must be there) is <b>permanent</b>. Already flushed → durable because <b>disk (SSD/HDD) is durable</b>. Not yet flushed → still durable <b>because of the log</b>.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 262" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+        <marker id="m6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <!-- client -->
+      <rect x="160" y="4" width="150" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/>
+      <text x="235" y="21" font-size="8.6" text-anchor="middle" font-weight="700" fill="#1c4fb0">UPDATE … ; COMMIT;</text>
+      <!-- RAM -->
+      <rect x="6" y="46" width="200" height="92" rx="7" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="5 3"/>
+      <text x="106" y="62" font-size="9.5" text-anchor="middle" font-weight="800" fill="#8a5a00">RAM (volatile)</text>
+      <rect x="40" y="72" width="132" height="54" rx="4" fill="#fff" stroke="#c88a00"/>
+      <text x="106" y="88" font-size="8.4" text-anchor="middle" font-weight="700">page with Bob's row</text>
+      <text x="106" y="102" font-size="8.2" text-anchor="middle">name updated here</text>
+      <text x="106" y="116" font-size="7.6" text-anchor="middle" fill="#a12b2b">(dirty: not on disk yet)</text>
+      <!-- WAL -->
+      <rect x="262" y="46" width="202" height="92" rx="7" fill="#f1ebfb" stroke="#6a3fb5"/>
+      <text x="363" y="62" font-size="9.5" text-anchor="middle" font-weight="800" fill="#6a3fb5">Write-ahead log (on disk)</text>
+      <rect x="276" y="72" width="174" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="286" y="84" font-size="7.6">#101 UPDATE … name='Bob'</text>
+      <rect x="276" y="90" width="174" height="16" rx="2" fill="#fff" stroke="#c9b5ee"/><text x="286" y="102" font-size="7.6">#102 COMMIT</text>
+      <text x="363" y="124" font-size="7.4" text-anchor="middle" fill="#6a3fb5">appended sequentially</text>
+      <!-- arrows from client -->
+      <line x1="200" y1="30" x2="140" y2="68" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m6)"/>
+      <text x="148" y="44" font-size="7.8" fill="#3b4558" font-weight="700">①</text>
+      <line x1="280" y1="30" x2="280" y2="45" stroke="#3b4558" stroke-width="1.4" marker-end="url(#m6)"/>
+      <text x="286" y="41" font-size="7.8" fill="#3b4558" font-weight="700">②</text>
+      <!-- data files on disk -->
+      <rect x="6" y="176" width="200" height="40" rx="7" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="106" y="193" font-size="9.5" text-anchor="middle" font-weight="800" fill="#146b45">Data files on disk</text>
+      <text x="106" y="207" font-size="7.8" text-anchor="middle" fill="#146b45">SSD / HDD = durable</text>
+      <line x1="106" y1="138" x2="106" y2="174" stroke="#3b4558" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#m6)"/>
+      <text x="112" y="156" font-size="7.8" fill="#3b4558">③ flush later</text>
+      <!-- crash -->
+      <text x="28" y="164" font-size="16" fill="#d64545" font-weight="800">⚡</text>
+      <!-- recovery -->
+      <rect x="262" y="160" width="202" height="62" rx="7" fill="#fff" stroke="#1f8a57" stroke-width="1.3"/>
+      <text x="363" y="177" font-size="9" text-anchor="middle" font-weight="800" fill="#146b45">④ Crash before flush?</text>
+      <text x="363" y="192" font-size="8" text-anchor="middle">On restart, replay the WAL:</text>
+      <text x="363" y="205" font-size="8" text-anchor="middle">redo committed changes</text>
+      <text x="363" y="217" font-size="7.4" text-anchor="middle" fill="#6a3fb5">(uncommitted ones are dropped: added)</text>
+      <path d="M363,138 L363,158" stroke="#6a3fb5" stroke-width="1.4" marker-end="url(#m6)"/>
+      <path d="M262,196 L210,196" stroke="#1f8a57" stroke-width="1.5" marker-end="url(#m6g)"/>
+      <text x="236" y="236" font-size="8" text-anchor="middle" fill="#146b45">rebuilds the lost pages</text>
+      <rect x="6" y="238" width="458" height="20" rx="4" fill="#fff8e6" stroke="#f0a500"/>
+      <text x="235" y="252" font-size="8.2" text-anchor="middle" fill="#6b4500">Committed = in the WAL on disk → survives even if RAM is wiped</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> The update lands in a RAM page and in the write-ahead log; if the server dies before the page is flushed, replaying the log restores every committed change.</figcaption>
+  </figure>
+</div>
+<div class="warn"><span class="added">added</span> <b>Precision on the WAL (the video simplifies this):</b>
+  <ul style="margin:2pt 0 0;">
+    <li><b>Order matters; that is the "write-ahead" in the name.</b> The log record must reach <b>durable disk before</b> the commit is acknowledged and <b>before</b> the changed data page is written. A <code>COMMIT</code> returns only after the WAL is flushed (<code>fsync</code>). The video describes the RAM update first and the log second; what counts is that the log is on disk by commit time.</li>
+    <li>Real WALs (e.g. PostgreSQL's) store <b>low-level change records</b> (what changed in which page), not the SQL text, and dirty pages are usually written at <b>checkpoints or by a background writer</b>, often minutes apart rather than milliseconds. The idea, "replay the log to redo committed work", is exactly as the video says.</li>
+    <li>Write-ahead logging gets its own video later in this course (video 8).</li>
+  </ul>
+</div>
+
+<!-- ============ 6. SUMMARY TABLE ============ -->
+<h2><span class="num">6</span>ACID at a glance</h2>
+<table>
+  <tr><th>Property</th><th>What it guarantees</th><th>Video's example</th><th>How the database provides it</th></tr>
+  <tr><td>Atomicity</td><td><b>All or none</b> of a transaction's steps happen</td><td>Transfer $500 Alice → Bob; crash between deduct and add</td><td><b>Transactions</b>: <code>BEGIN TRANSACTION</code> … <code>COMMIT</code>; automatic <b>rollback</b> on failure</td></tr>
+  <tr><td>Consistency</td><td>Every change moves the DB from one <b>valid state</b> to another</td><td>Rename Bob → 'X' (CHECK length ≥ 2); insert duplicate <code>id = 1</code> (primary key)</td><td>Checks <b>all declared constraints</b> on every state change; rejects violations with an error</td></tr>
+  <tr><td>Isolation</td><td>Concurrent transactions don't cause <b>anomalies</b></td><td>Two users book the last movie seat; both pay</td><td><b>Isolation levels</b> (4), built on pessimistic, optimistic, MVCC or timestamp-based concurrency control</td></tr>
+  <tr><td>Durability</td><td><b>Committed</b> data survives crashes</td><td>Update in a RAM page, server dies before the flush</td><td><b>Write-ahead log</b>; on restart the DB replays committed changes</td></tr>
+</table>
+
+<!-- ============ 7. QUICK REVISION ============ -->
+<h2><span class="num">7</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>A <b>transaction</b> = many steps treated as <b>one single step</b>; start with <code>BEGIN TRANSACTION</code>, end with <code>COMMIT</code>.</li>
+      <li>The money-transfer bug happened because the operation was <b>two separate steps</b> and the crash landed <b>between</b> them.</li>
+      <li><b>Atomicity</b> = all or none; on failure the DB <b>rolls back</b> what it already did (Alice back to $1,000).</li>
+      <li><b>Consistency</b> = the DB checks <b>every constraint</b> you defined (CHECK, primary key…) on every state change and refuses invalid ones.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Isolation</b> = concurrent transactions cause <b>anomalies</b> (e.g. two people booking one seat); the DB offers <b>4 isolation levels</b> to prevent them.</li>
+      <li>Isolation levels are implemented with <b>pessimistic, optimistic, MVCC or timestamp-based</b> concurrency control; you choose the level, not the technique.</li>
+      <li><b>Durability</b> = <b>committed</b> changes survive crashes. Updates happen in <b>RAM pages</b> (volatile) and are written to the <b>WAL</b>; after a crash the DB <b>replays the log</b>.</li>
+      <li>Next videos go deeper: <b>isolation</b> (anomalies + levels) and <b>durability</b> (write-ahead logging).</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">The transcript writes the first user's name as "LS"; it is read here as <b>Alice</b> (the usual pairing with Bob). Figures and SQL snippets are drawn from what the video describes; the exact SQL syntax and the 'Carol' name in Fig 2 are illustrative.</p>
+
+</body>
+</html>

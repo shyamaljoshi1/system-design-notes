@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Single-Leader Replication: Modes, Types and Read Consistency (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Single-leader replication · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+  .ok { color: #146b45; font-weight: 700; }
+  .no { color: #a12b2b; font-weight: 700; }
+  .t-s { background: #e3edff; color: #1c4fb0; }
+  .t-l { background: #fdeeee; color: #a12b2b; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 11 · Lecture notes</div>
+  <h1>Single-Leader Replication: Modes, Types and Read Consistency</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 21.5 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:23</b> Why Replication?</div>
+    <div><b>02:52</b> Single Leader Architecture</div>
+    <div><b>03:29</b> Replication Modes</div>
+    <div><b>09:51</b> Replication Types</div>
+    <div><b>13:25</b> Challenges in Replication</div>
+    <div><b>13:53</b> Monotonic Read Violation</div>
+    <div><b>18:20</b> Read-Your-Write Violation</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> <b>Replication</b> keeps copies of the same data on several database servers (for <b>durability</b>, <b>availability</b> and <b>low latency</b>); in a <b>single-leader</b> setup one <b>leader</b> takes every write and streams it to <b>followers</b> that serve reads, either <b>strictly synchronously</b> (strong but slow and fragile), <b>asynchronously</b> (fast but eventually consistent, can lose data) or with a <b>quorum</b> (wait for a majority), shipped as <b>logical</b> changes (statement, row or trigger based) or <b>physical</b> WAL records; reading from lagging followers breaks <b>monotonic reads</b> (fixed with <b>sticky sessions</b>) and <b>read-your-writes</b> (fixed by <b>pinning</b> the user's reads to the leader).</div>
+
+<p>Earlier videos split a big table across machines (<b>sharding</b>, video 9) and placed keys with <b>consistent hashing</b> (video 10). This video starts the <b>replication</b> block of the course: here the <b>same</b> data is <b>copied</b> to several servers. It covers the <b>single-leader</b> (leader–follower) design; the next video covers <b>multi-leader</b>, and the one after it <b>leaderless</b> replication. <span class="src">description</span> "We also explore different replication modes (Synchronous, Asynchronous, and Quorum-based replication), physical vs logical replication, and common consistency challenges."</p>
+
+<!-- ============ 1. WHY ============ -->
+<h2><span class="num">1</span>Why replicate data? Three reasons <span class="ts">00:23 – 02:52</span></h2>
+<p>Start with a <code>users</code> table that lives on <b>one</b> database server. Copying the whole table to several servers solves three problems:</p>
+<ol class="num-list blue">
+  <li><b>No data loss (durability / disaster recovery).</b> If the only server is destroyed or its <b>disk gets corrupted</b>, the data is gone. With copies on other servers, the data can still be read.</li>
+  <li><b>High availability.</b> If the only server <b>crashes</b>, every user who reads <code>users</code> gets an <b>error</b>. With replicas, requests simply go to another server that is still up.</li>
+  <li><b>Low latency.</b> Put one server in the <b>USA</b>, one in <b>India</b>, one in <b>Russia</b>; each user talks to the copy near them, so round trips are short.</li>
+</ol>
+<figure>
+  <svg viewBox="0 0 470 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+    <!-- panel 1 -->
+    <rect x="4" y="4" width="150" height="142" rx="6" fill="#fff" stroke="#dfe4ec"/>
+    <text x="79" y="20" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">1 · Data loss</text>
+    <rect x="20" y="32" width="50" height="34" rx="4" fill="#fdeeee" stroke="#d64545"/>
+    <text x="45" y="46" font-size="7.4" text-anchor="middle" font-weight="700" fill="#a12b2b">DB</text>
+    <text x="45" y="58" font-size="7" text-anchor="middle" fill="#a12b2b">disk corrupt ✗</text>
+    <line x1="72" y1="49" x2="86" y2="49" stroke="#8a94a6" marker-end="url(#m1)"/>
+    <rect x="90" y="28" width="52" height="18" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="116" y="40" font-size="7" text-anchor="middle" fill="#146b45">copy 2 ✓</text>
+    <rect x="90" y="52" width="52" height="18" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="116" y="64" font-size="7" text-anchor="middle" fill="#146b45">copy 3 ✓</text>
+    <text x="79" y="92" font-size="7.6" text-anchor="middle">One server lost,</text>
+    <text x="79" y="104" font-size="7.6" text-anchor="middle">the data still exists</text>
+    <text x="79" y="122" font-size="7.2" text-anchor="middle" fill="#5b6578">durability /</text>
+    <text x="79" y="133" font-size="7.2" text-anchor="middle" fill="#5b6578">disaster recovery</text>
+    <!-- panel 2 -->
+    <rect x="160" y="4" width="150" height="142" rx="6" fill="#fff" stroke="#dfe4ec"/>
+    <text x="235" y="20" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">2 · Availability</text>
+    <circle cx="190" cy="50" r="11" fill="#e3edff" stroke="#2f6fdf"/><text x="190" y="53" font-size="7" text-anchor="middle">user</text>
+    <rect x="235" y="28" width="62" height="16" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="266" y="39" font-size="7" text-anchor="middle" fill="#a12b2b">DB 1 down ✗</text>
+    <rect x="235" y="50" width="62" height="16" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="266" y="61" font-size="7" text-anchor="middle" fill="#146b45">DB 2 up ✓</text>
+    <rect x="235" y="72" width="62" height="16" rx="3" fill="#e2f5ec" stroke="#1f8a57"/><text x="266" y="83" font-size="7" text-anchor="middle" fill="#146b45">DB 3 up ✓</text>
+    <line x1="202" y1="46" x2="233" y2="37" stroke="#d64545" stroke-dasharray="2 2"/>
+    <line x1="202" y1="52" x2="233" y2="58" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m1)"/>
+    <text x="235" y="106" font-size="7.6" text-anchor="middle">Requests go to a</text>
+    <text x="235" y="118" font-size="7.6" text-anchor="middle">server that is still up</text>
+    <text x="235" y="134" font-size="7.2" text-anchor="middle" fill="#5b6578">no error responses</text>
+    <!-- panel 3 -->
+    <rect x="316" y="4" width="150" height="142" rx="6" fill="#fff" stroke="#dfe4ec"/>
+    <text x="391" y="20" font-size="9" text-anchor="middle" font-weight="800" fill="#0f1e3d">3 · Low latency</text>
+    <rect x="326" y="32" width="40" height="18" rx="3" fill="#e3edff" stroke="#2f6fdf"/><text x="346" y="44" font-size="7" text-anchor="middle">USA</text>
+    <rect x="371" y="32" width="40" height="18" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="391" y="44" font-size="7" text-anchor="middle">India</text>
+    <rect x="416" y="32" width="40" height="18" rx="3" fill="#f1ebfb" stroke="#6a3fb5"/><text x="436" y="44" font-size="7" text-anchor="middle">Russia</text>
+    <circle cx="346" cy="72" r="8" fill="#e3edff"/><circle cx="391" cy="72" r="8" fill="#fff8e6"/><circle cx="436" cy="72" r="8" fill="#f1ebfb"/>
+    <line x1="346" y1="64" x2="346" y2="52" stroke="#3b4558" marker-end="url(#m1)"/>
+    <line x1="391" y1="64" x2="391" y2="52" stroke="#3b4558" marker-end="url(#m1)"/>
+    <line x1="436" y1="64" x2="436" y2="52" stroke="#3b4558" marker-end="url(#m1)"/>
+    <text x="391" y="100" font-size="7.6" text-anchor="middle">Each user talks to</text>
+    <text x="391" y="112" font-size="7.6" text-anchor="middle">the nearest copy</text>
+    <text x="391" y="130" font-size="7.2" text-anchor="middle" fill="#5b6578">short round trips</text>
+  </svg>
+  <figcaption><b>Fig 1.</b> The three reasons the video gives for copying the same data to several database servers.</figcaption>
+</figure>
+<div class="warn"><span class="added">added</span> <b>Careful with "reads <i>and writes</i>" in a single-leader setup.</b> The video says users could read <i>or write</i> on the nearest copy, and that writes keep working when one server is down. In <b>single-leader</b> replication that is only true for <b>reads</b>: every write still travels to the <b>one leader</b> (an Indian user writing to a US leader pays the full trip), and if the <b>leader</b> itself fails, writes stop until a follower is <b>promoted</b> (failover). Local writes in every region are what <b>multi-leader</b> replication (next video) is for.</div>
+
+<!-- ============ 2. SINGLE LEADER ============ -->
+<h2><span class="num">2</span>Single-leader architecture <span class="ts">02:52 – 03:29</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <p>One <b>leader</b> and <b>n followers</b> (any number).</p>
+    <ul>
+      <li><b>Leader</b> handles <b>write requests</b>: <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>.</li>
+      <li><b>Followers</b> handle <b>read requests</b>: <code>SELECT</code>.</li>
+      <li>Every change made on the leader is <b>replicated</b> (copied) to all followers.</li>
+    </ul>
+    <p><span class="added">added</span> Other names: <b>primary / replica</b>, <b>master / slave</b>, <b>active / passive</b>. PostgreSQL streaming replication, MySQL replication, MongoDB replica sets and Kafka partitions all work this way. The leader can also serve reads; followers are often called <b>read replicas</b>.</p>
+    <div class="key"><b>Why one leader?</b> <span class="added">added</span> Only one node accepts writes, so there are <b>no write conflicts</b> to resolve. The price: the leader is a <b>write bottleneck</b> and a <b>single point of failure</b> for writes.</div>
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:62mm;" viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="m2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker></defs>
+      <rect x="8" y="70" width="58" height="26" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="37" y="86" font-size="8" text-anchor="middle" font-weight="700" fill="#1c4fb0">Client</text>
+      <rect x="110" y="8" width="84" height="34" rx="5" fill="#0f1e3d"/><text x="152" y="23" font-size="9" text-anchor="middle" font-weight="800" fill="#fff">LEADER</text><text x="152" y="35" font-size="7" text-anchor="middle" fill="#ffcf6b">all writes</text>
+      <line x1="66" y1="76" x2="108" y2="34" stroke="#f0a500" stroke-width="1.4" marker-end="url(#m2)"/>
+      <text x="60" y="48" font-size="7.2" fill="#8a5a00" font-weight="700">INSERT /</text><text x="60" y="57" font-size="7.2" fill="#8a5a00" font-weight="700">UPDATE / DELETE</text>
+      <rect x="96" y="120" width="56" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="124" y="137" font-size="7.8" text-anchor="middle" font-weight="700">Follower 1</text>
+      <rect x="160" y="120" width="56" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="188" y="137" font-size="7.8" text-anchor="middle" font-weight="700">Follower 2</text>
+      <rect x="224" y="120" width="56" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="252" y="137" font-size="7.8" text-anchor="middle" font-weight="700">Follower n</text>
+      <line x1="140" y1="42" x2="126" y2="118" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m2b)"/>
+      <line x1="156" y1="42" x2="186" y2="118" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m2b)"/>
+      <line x1="170" y1="42" x2="248" y2="118" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m2b)"/>
+      <text x="236" y="76" font-size="7.2" fill="#146b45" font-weight="700">replication</text><text x="236" y="85" font-size="7.2" fill="#146b45" font-weight="700">stream</text>
+      <line x1="66" y1="92" x2="94" y2="130" stroke="#2f6fdf" stroke-width="1.3" marker-end="url(#m2)"/>
+      <path d="M 60 96 Q 120 186 186 150" fill="none" stroke="#2f6fdf" stroke-width="1.1" stroke-dasharray="3 2" marker-end="url(#m2)"/>
+      <text x="14" y="122" font-size="7.2" fill="#1c4fb0" font-weight="700">SELECT</text>
+      <text x="14" y="131" font-size="7" fill="#1c4fb0">(reads)</text>
+      <text x="150" y="190" font-size="7.4" text-anchor="middle" fill="#5b6578">one writer, many readers</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Single-leader replication: writes go to the leader, which streams every change to the followers; reads are spread over the followers.</figcaption>
+  </figure></div>
+</div>
+
+<!-- ============ 3. STRICT SYNC ============ -->
+<h2><span class="num">3</span>Mode 1: strictly synchronous replication <span class="ts">03:29 – 06:17</span></h2>
+<p>Example: table <code>users(id, name, status)</code>; the client runs <code>UPDATE users SET status = 'busy' WHERE id = …</code> (available → busy). It is a write, so it goes to the leader. The steps, as the video draws them:</p>
+<div class="row top">
+  <div style="flex: 0 0 42%;">
+    <ol class="num-list">
+      <li>The leader <b>executes</b> the query <b>in RAM only</b>. It does <b>not commit</b> (no commit record in its write-ahead log yet).</li>
+      <li>It asks <b>all followers at the same time</b> to execute the same query and acknowledge.</li>
+      <li>Each follower executes it, also <b>without committing</b>, and sends an <b>ACK</b>.</li>
+      <li>Only when <b>every</b> follower has ACKed does the leader <b>commit</b> and return <b>success</b> to the client.</li>
+      <li>If <b>any</b> follower fails to ACK, the <b>write fails</b>.</li>
+    </ol>
+    <table>
+      <tr><th colspan="2">Strictly synchronous</th></tr>
+      <tr><td class="no">Slow writes</td><td>leader waits for the slowest follower</td></tr>
+      <tr><td class="no">Writes not highly available</td><td>one follower down = no writes at all</td></tr>
+      <tr><td class="ok">Strongly consistent</td><td>the system acts as <b>one single unit</b>: any read sees the <b>latest</b> data</td></tr>
+    </table>
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:83mm;" viewBox="0 0 300 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="30" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#1c4fb0">Client</text>
+      <text x="120" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#0f1e3d">Leader</text>
+      <text x="205" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">Follower 1</text>
+      <text x="270" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">Follower 2</text>
+      <line x1="30" y1="20" x2="30" y2="244" stroke="#2f6fdf" stroke-dasharray="3 2"/>
+      <line x1="120" y1="20" x2="120" y2="244" stroke="#0f1e3d" stroke-dasharray="3 2"/>
+      <line x1="205" y1="20" x2="205" y2="244" stroke="#1f8a57" stroke-dasharray="3 2"/>
+      <line x1="270" y1="20" x2="270" y2="244" stroke="#1f8a57" stroke-dasharray="3 2"/>
+      <line x1="30" y1="34" x2="118" y2="34" stroke="#f0a500" stroke-width="1.3" marker-end="url(#m3)"/><text x="74" y="30" font-size="7" text-anchor="middle" fill="#8a5a00" font-weight="700">UPDATE status</text>
+      <rect x="92" y="42" width="56" height="18" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="120" y="54" font-size="6.8" text-anchor="middle">execute in RAM</text>
+      <line x1="120" y1="68" x2="203" y2="78" stroke="#3b4558" marker-end="url(#m3)"/>
+      <line x1="120" y1="68" x2="268" y2="84" stroke="#3b4558" marker-end="url(#m3)"/>
+      <text x="168" y="66" font-size="6.6" fill="#3b4558">"run it too"</text>
+      <rect x="180" y="86" width="50" height="16" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="205" y="97" font-size="6.6" text-anchor="middle">execute</text>
+      <rect x="245" y="92" width="50" height="16" rx="3" fill="#fff8e6" stroke="#f0a500"/><text x="270" y="103" font-size="6.6" text-anchor="middle">execute</text>
+      <line x1="203" y1="112" x2="122" y2="124" stroke="#1f8a57" stroke-width="1.2" marker-end="url(#m3)"/>
+      <line x1="268" y1="118" x2="122" y2="132" stroke="#1f8a57" stroke-width="1.2" marker-end="url(#m3)"/>
+      <text x="196" y="131" font-size="6.8" fill="#146b45" font-weight="700">ACK</text><text x="236" y="136" font-size="6.8" fill="#146b45" font-weight="700">ACK</text>
+      <rect x="84" y="142" width="72" height="22" rx="3" fill="#0f1e3d"/><text x="120" y="152" font-size="6.8" text-anchor="middle" fill="#fff" font-weight="700">all ACKs in →</text><text x="120" y="160" font-size="6.8" text-anchor="middle" fill="#ffcf6b" font-weight="700">COMMIT</text>
+      <line x1="118" y1="174" x2="32" y2="174" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m3)"/><text x="74" y="170" font-size="7" text-anchor="middle" fill="#146b45" font-weight="700">success</text>
+      <rect x="6" y="190" width="288" height="52" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="150" y="205" font-size="7.6" text-anchor="middle" font-weight="700" fill="#a12b2b">If Follower 2 is down or never ACKs:</text>
+      <text x="150" y="219" font-size="7.4" text-anchor="middle" fill="#1d2433">the write FAILS → writes are slow (wait for the slowest)</text>
+      <text x="150" y="232" font-size="7.4" text-anchor="middle" fill="#1d2433">and not highly available (one dead follower blocks all writes)</text>
+    </svg>
+    <figcaption><b>Fig 3.</b> Strictly synchronous replication: the client hears "success" only after every follower has executed and acknowledged the write.</figcaption>
+  </figure></div>
+</div>
+<div class="warn"><span class="added">added</span> <b>How real databases do it.</b> The "nobody commits until everyone ACKs" picture is closer to <b>two-phase commit</b>. In a typical synchronous setup (e.g. PostgreSQL with <code>synchronous_commit = on</code>) the leader <b>writes its commit record to its own WAL first</b>, ships the WAL, and <b>waits</b> before telling the client "success" until the synchronous follower confirms it has <b>flushed</b> that WAL. If a follower is gone, PostgreSQL does not fail the write: it <b>hangs</b> until the follower returns or is removed from the sync list. Also, "flushed on the follower" is not the same as "visible on the follower": only <code>remote_apply</code> guarantees a follower read sees the new value right away.</div>
+
+<!-- ============ 4. ASYNC ============ -->
+<h2><span class="num">4</span>Mode 2: asynchronous replication <span class="ts">06:17 – 08:23</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <ol class="num-list">
+      <li>The write goes to the leader, which processes it and <b>commits immediately</b>.</li>
+      <li>The leader returns <b>success</b> to the client right away.</li>
+      <li><b>Only after that</b> does it replicate the change to the followers.</li>
+    </ol>
+    <p>There is always some <b>replication lag</b>: 1 second, 10 seconds, 1 minute… Until it passes, followers serve <b>stale</b> data. The system is <b>eventually consistent</b>: followers lag behind the leader but <b>eventually catch up</b>.</p>
+    <table>
+      <tr><th colspan="2">Asynchronous</th></tr>
+      <tr><td class="ok">Fastest writes</td><td>leader never waits for follower ACKs</td></tr>
+      <tr><td class="ok">Writes highly available</td><td>a follower being down does not stop writes</td></tr>
+      <tr><td class="no">Risk of data loss</td><td>leader dies after commit, before replicating: that write is <b>lost</b></td></tr>
+      <tr><td class="no">Eventual consistency</td><td>followers can return old data</td></tr>
+    </table>
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:73mm;" viewBox="0 0 300 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="30" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#1c4fb0">Client</text>
+      <text x="130" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#0f1e3d">Leader</text>
+      <text x="245" y="14" font-size="8" text-anchor="middle" font-weight="700" fill="#146b45">Follower</text>
+      <line x1="30" y1="20" x2="30" y2="150" stroke="#2f6fdf" stroke-dasharray="3 2"/>
+      <line x1="130" y1="20" x2="130" y2="150" stroke="#0f1e3d" stroke-dasharray="3 2"/>
+      <line x1="245" y1="20" x2="245" y2="150" stroke="#1f8a57" stroke-dasharray="3 2"/>
+      <line x1="30" y1="32" x2="128" y2="32" stroke="#f0a500" stroke-width="1.3" marker-end="url(#m4)"/><text x="78" y="28" font-size="7" text-anchor="middle" fill="#8a5a00" font-weight="700">write</text>
+      <rect x="100" y="38" width="60" height="18" rx="3" fill="#0f1e3d"/><text x="130" y="50" font-size="7" text-anchor="middle" fill="#ffcf6b" font-weight="700">COMMIT</text>
+      <line x1="128" y1="64" x2="32" y2="64" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m4)"/><text x="78" y="60" font-size="7" text-anchor="middle" fill="#146b45" font-weight="700">success (fast)</text>
+      <rect x="150" y="72" width="90" height="34" rx="3" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="3 2"/>
+      <text x="195" y="86" font-size="7" text-anchor="middle" fill="#8a5a00" font-weight="700">replication lag</text>
+      <text x="195" y="98" font-size="6.8" text-anchor="middle" fill="#8a5a00">1 s · 10 s · 1 min …</text>
+      <line x1="130" y1="114" x2="243" y2="128" stroke="#1f8a57" stroke-width="1.2" marker-end="url(#m4)"/>
+      <text x="200" y="142" font-size="7" text-anchor="middle" fill="#146b45" font-weight="700">change arrives later</text>
+      <rect x="6" y="160" width="288" height="64" rx="5" fill="#fdeeee" stroke="#d64545"/>
+      <text x="150" y="175" font-size="7.8" text-anchor="middle" font-weight="700" fill="#a12b2b">Data-loss window</text>
+      <text x="150" y="189" font-size="7.3" text-anchor="middle" fill="#1d2433">Leader commits + replies "success", then crashes</text>
+      <text x="150" y="201" font-size="7.3" text-anchor="middle" fill="#1d2433">before the change reaches any follower.</text>
+      <text x="150" y="215" font-size="7.3" text-anchor="middle" fill="#1d2433">A follower takes over → the "successful" write is gone.</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Asynchronous replication: the client is answered before replication, so followers lag and a leader crash can lose acknowledged writes.</figcaption>
+  </figure></div>
+</div>
+<p><span class="added">added</span> Asynchronous is the <b>default</b> in PostgreSQL and MySQL. A common middle ground is <b>semi-synchronous</b>: one follower is synchronous and the rest are asynchronous, so at least two nodes always hold every acknowledged write.</p>
+
+<!-- ============ 5. QUORUM ============ -->
+<h2><span class="num">5</span>Mode 3: quorum synchronous replication <span class="ts">08:23 – 09:51</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 56%;">
+    <p><b>Quorum</b> = the <b>minimum number of nodes that must agree</b> for an operation to count as successful.</p>
+    <p>It works like strictly synchronous replication, with one change: the leader waits for a <b>quorum</b> of followers to ACK, <b>not all</b> of them. Most systems use</p>
+    <p style="text-align:center; font-size:10.5pt; margin:4pt 0;"><b>quorum = ⌊n / 2⌋ + 1</b></p>
+    <p>With <b>3 followers</b>: ⌊3/2⌋ + 1 = 1 + 1 = <b>2</b>. The leader waits for <b>any two</b> followers, then returns success.</p>
+    <ul>
+      <li><b>Faster</b> writes than strictly synchronous (no waiting for the slowest one).</li>
+      <li><b>More available</b> writes: one follower can be down and writes still succeed.</li>
+    </ul>
+    
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:54mm;" viewBox="0 0 260 190" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="m5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker></defs>
+      <rect x="88" y="8" width="84" height="30" rx="5" fill="#0f1e3d"/><text x="130" y="21" font-size="8.5" text-anchor="middle" font-weight="800" fill="#fff">LEADER</text><text x="130" y="32" font-size="6.8" text-anchor="middle" fill="#ffcf6b">waits for 2 of 3</text>
+      <rect x="10" y="100" width="66" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="43" y="113" font-size="7.6" text-anchor="middle" font-weight="700">Follower 1</text><text x="43" y="123" font-size="6.6" text-anchor="middle" fill="#146b45">ACK ✓ (1st)</text>
+      <rect x="97" y="100" width="66" height="28" rx="4" fill="#fdf0dc" stroke="#f0a500" stroke-dasharray="3 2"/><text x="130" y="113" font-size="7.6" text-anchor="middle" font-weight="700">Follower 2</text><text x="130" y="123" font-size="6.6" text-anchor="middle" fill="#8a5a00">slow… not needed</text>
+      <rect x="184" y="100" width="66" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="217" y="113" font-size="7.6" text-anchor="middle" font-weight="700">Follower 3</text><text x="217" y="123" font-size="6.6" text-anchor="middle" fill="#146b45">ACK ✓ (2nd)</text>
+      <line x1="110" y1="38" x2="50" y2="98" stroke="#3b4558" marker-end="url(#m5)"/>
+      <line x1="130" y1="38" x2="130" y2="98" stroke="#3b4558" marker-end="url(#m5)"/>
+      <line x1="150" y1="38" x2="210" y2="98" stroke="#3b4558" marker-end="url(#m5)"/>
+      <path d="M 26 98 Q 40 50 96 30" fill="none" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m5g)"/>
+      <path d="M 234 98 Q 220 50 164 30" fill="none" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#m5g)"/>
+      <rect x="10" y="142" width="240" height="40" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="130" y="157" font-size="7.8" text-anchor="middle" font-weight="700" fill="#146b45">quorum = ⌊3/2⌋ + 1 = 2 ACKs → success</text>
+      <text x="130" y="171" font-size="7.2" text-anchor="middle" fill="#1d2433">any two followers will do; the third catches up later</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> Quorum synchronous replication with 3 followers: success after any 2 ACKs.</figcaption>
+  </figure></div>
+</div>
+<div class="key"><span class="added">added</span> In PostgreSQL this is <code>synchronous_standby_names = 'ANY 2 (f1, f2, f3)'</code>. Many systems count the leader as one of the voters: with a leader and 3 followers (4 nodes), a majority is 3 = leader + 2 followers, the same result. If the leader fails, the new leader must be picked from a follower that has the latest write, or acknowledged data can still be lost.</div>
+<h3>The three modes side by side</h3>
+<table>
+  <tr><th>Mode</th><th>Leader replies after…</th><th>Write speed</th><th>Writes available if a follower dies?</th><th>Consistency</th><th>Data loss on leader crash</th></tr>
+  <tr><td>Strictly synchronous</td><td><b>all</b> followers ACK</td><td class="no">slowest</td><td class="no">No</td><td>Strong (one single unit)</td><td class="ok">No</td></tr>
+  <tr><td>Quorum synchronous</td><td><b>⌊n/2⌋+1</b> followers ACK</td><td>faster</td><td class="ok">Yes, up to a minority down</td><td>Strong on the quorum, others lag</td><td class="ok">No, if failover picks an up-to-date node <span class="added">added</span></td></tr>
+  <tr><td>Asynchronous</td><td>its own commit only</td><td class="ok">fastest</td><td class="ok">Yes</td><td>Eventual</td><td class="no">Yes, possible</td></tr>
+</table>
+
+<!-- ============ 6. LOGICAL ============ -->
+<h2><span class="num">6</span>How changes travel (1): logical replication <span class="ts">09:51 – 12:20</span></h2>
+<p>Whatever mode is used, the leader has to <b>send the change</b> (e.g. the <code>UPDATE</code>) to the followers. There are two ways: <b>logically</b> or <b>physically</b>. Logical replication has three options:</p>
+<figure>
+  <svg viewBox="0 0 470 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+    <rect x="175" y="4" width="120" height="22" rx="5" fill="#0f1e3d"/><text x="235" y="19" font-size="9" text-anchor="middle" font-weight="800" fill="#fff">Replication types</text>
+    <rect x="40" y="40" width="200" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="140" y="55" font-size="8.6" text-anchor="middle" font-weight="800" fill="#1c4fb0">Logical (what changed, in DB terms)</text>
+    <rect x="290" y="40" width="160" height="22" rx="4" fill="#f1ebfb" stroke="#6a3fb5"/><text x="370" y="55" font-size="8.6" text-anchor="middle" font-weight="800" fill="#6a3fb5">Physical (bytes on disk)</text>
+    <line x1="215" y1="26" x2="160" y2="38" stroke="#3b4558" marker-end="url(#m6)"/>
+    <line x1="255" y1="26" x2="345" y2="38" stroke="#3b4558" marker-end="url(#m6)"/>
+    <!-- statement -->
+    <rect x="4" y="80" width="88" height="112" rx="5" fill="#fff" stroke="#d64545"/>
+    <text x="48" y="94" font-size="8.2" text-anchor="middle" font-weight="800" fill="#a12b2b">Statement-based</text>
+    <text x="48" y="108" font-size="6.8" text-anchor="middle">ship the SQL text</text>
+    <rect x="9" y="114" width="78" height="16" rx="2" fill="#0f1e3d"/><text x="48" y="125" font-size="6" text-anchor="middle" fill="#e3e9f5" font-family="DejaVu Sans Mono, monospace">SET ts = NOW()</text>
+    <text x="48" y="142" font-size="6.6" text-anchor="middle" fill="#146b45">+ 1 log line for 20 rows</text>
+    <text x="48" y="156" font-size="6.6" text-anchor="middle" fill="#a12b2b">− NOW() differs on</text>
+    <text x="48" y="166" font-size="6.6" text-anchor="middle" fill="#a12b2b">each follower →</text>
+    <text x="48" y="176" font-size="6.6" text-anchor="middle" fill="#a12b2b">copies diverge</text>
+    <!-- row -->
+    <rect x="98" y="80" width="88" height="112" rx="5" fill="#fff" stroke="#1f8a57" stroke-width="1.5"/>
+    <text x="142" y="94" font-size="8.2" text-anchor="middle" font-weight="800" fill="#146b45">Row-based ★</text>
+    <text x="142" y="108" font-size="6.8" text-anchor="middle">ship the changed rows</text>
+    <rect x="103" y="114" width="78" height="16" rx="2" fill="#0f1e3d"/><text x="142" y="125" font-size="5.8" text-anchor="middle" fill="#e3e9f5" font-family="DejaVu Sans Mono, monospace">id=7 status: busy</text>
+    <text x="142" y="142" font-size="6.6" text-anchor="middle" fill="#146b45">+ exact values, no drift</text>
+    <text x="142" y="156" font-size="6.6" text-anchor="middle" fill="#a12b2b">− 20 rows updated =</text>
+    <text x="142" y="166" font-size="6.6" text-anchor="middle" fill="#a12b2b">20 log lines</text>
+    <text x="142" y="182" font-size="6.6" text-anchor="middle" fill="#146b45" font-weight="700">best logical option</text>
+    <!-- trigger -->
+    <rect x="192" y="80" width="88" height="112" rx="5" fill="#fff" stroke="#8a94a6"/>
+    <text x="236" y="94" font-size="8.2" text-anchor="middle" font-weight="800" fill="#3b4558">Trigger-based</text>
+    <text x="236" y="108" font-size="6.8" text-anchor="middle">named only in the video</text>
+    <text x="236" y="124" font-size="6.6" text-anchor="middle" fill="#6a3fb5">added: a DB trigger</text>
+    <text x="236" y="134" font-size="6.6" text-anchor="middle" fill="#6a3fb5">copies each change</text>
+    <text x="236" y="144" font-size="6.6" text-anchor="middle" fill="#6a3fb5">into a log table; an</text>
+    <text x="236" y="154" font-size="6.6" text-anchor="middle" fill="#6a3fb5">outside process applies</text>
+    <text x="236" y="164" font-size="6.6" text-anchor="middle" fill="#6a3fb5">it (flexible, slower)</text>
+    <!-- physical -->
+    <rect x="290" y="80" width="176" height="112" rx="5" fill="#fff" stroke="#6a3fb5"/>
+    <text x="378" y="94" font-size="8.2" text-anchor="middle" font-weight="800" fill="#6a3fb5">WAL-based (write-ahead log)</text>
+    <text x="378" y="108" font-size="6.8" text-anchor="middle">ship the WAL records as they are:</text>
+    <rect x="300" y="114" width="156" height="16" rx="2" fill="#0f1e3d"/><text x="378" y="125" font-size="6" text-anchor="middle" fill="#e3e9f5" font-family="DejaVu Sans Mono, monospace">page 412 · offset 88 · 0x9f3a…</text>
+    <text x="378" y="144" font-size="6.8" text-anchor="middle" fill="#146b45">+ fastest of all (no re-parsing)</text>
+    <text x="378" y="158" font-size="6.8" text-anchor="middle" fill="#a12b2b">− leader and followers must run</text>
+    <text x="378" y="168" font-size="6.8" text-anchor="middle" fill="#a12b2b">the same DB version</text>
+    <text x="378" y="182" font-size="6.6" text-anchor="middle" fill="#5b6578">(e.g. PostgreSQL streaming replication)</text>
+  </svg>
+  <figcaption><b>Fig 6.</b> The two families of replication and the options the video lists. ★ = the one the video recommends for logical replication.</figcaption>
+</figure>
+<div class="row top">
+  <div>
+    <h3>Statement-based</h3>
+    <p>Stream the <b>SQL statement</b> itself: whatever ran on the leader is run again on every follower. Problem: <b>non-deterministic functions</b>. <code>NOW()</code> returns a timestamp; run on the leader it gives one time, run later on a follower it gives <b>a different time</b>, so the copies <b>diverge</b>.</p>
+    <p><span class="added">added</span> Same trouble with <code>RAND()</code>, <code>UUID()</code>, auto-increment counters and statements whose result depends on row order. Old MySQL used this format; MySQL's default became row-based (<code>binlog_format = ROW</code>) in 5.7.</p>
+  </div>
+  <div>
+    <h3>Row-based</h3>
+    <p>Write down <b>exactly what changed in each row</b> (the new values) and stream that. Followers copy values, never recompute them, so there is no drift. Drawback: one statement that updates <b>20 rows</b> takes <b>1 line</b> in a statement log but <b>20 lines</b> in a row log. That cost is small next to divergence, so <b>row-based is the usual choice</b> when replication is logical.</p>
+    <p><span class="added">added</span> PostgreSQL's built-in <b>logical replication</b> (publications / subscriptions) is row-based: it decodes the WAL into row changes.</p>
+  </div>
+</div>
+
+<!-- ============ 7. PHYSICAL ============ -->
+<h2><span class="num">7</span>How changes travel (2): physical (WAL) replication <span class="ts">12:20 – 13:25</span></h2>
+<div class="row top">
+  <div>
+    <p>Physical replication uses <b>write-ahead-log (WAL) based replication</b>. As covered in the WAL video (video 8), most databases log <b>physical</b> details: the <b>page number</b>, the <b>offset</b> inside the page and the <b>binary data</b>. Here the leader simply ships those WAL records to the followers, which replay them byte for byte.</p>
+    <ul>
+      <li><b>Fastest</b> of all the methods: nothing is re-parsed or re-executed.</li>
+      <li><b>Drawback:</b> leader and followers must use the <b>same database version</b>, because the records describe the on-disk layout. The video's example: leader on PostgreSQL 18.4, followers on the same.</li>
+    </ul>
+  </div>
+  <div>
+    <div class="warn"><span class="added">added</span> <b>Precision on "same version".</b> For PostgreSQL streaming replication the rule is the same <b>major</b> version (18 with 18) and the same CPU architecture. Minor releases (18.4 next to 18.2) can be mixed for a while, which is how rolling minor upgrades are done (followers first, then the leader). Because logical replication does <b>not</b> have this limit, it is the usual tool for <b>major-version upgrades</b> with little downtime.</div>
+    <table>
+      <tr><th></th><th>Logical (row-based)</th><th>Physical (WAL)</th></tr>
+      <tr><td>Ships</td><td>row changes</td><td>disk-page changes</td></tr>
+      <tr><td>Speed</td><td>slower</td><td class="ok">fastest</td></tr>
+      <tr><td>Versions</td><td>can differ</td><td>must match</td></tr>
+      <tr><td>Scope <span class="added">added</span></td><td>pick tables</td><td>whole cluster</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ============ 8. CHALLENGES ============ -->
+<h2><span class="num">8</span>Challenges that replication brings <span class="ts">13:25 – 13:53</span></h2>
+<p>Replication solves durability, availability and latency, but it also brings <b>new problems</b>. The video shows a list of four major challenges on screen and covers only the <b>third and fourth</b> here, both caused by <b>replication lag</b> on asynchronous followers: the <b>monotonic read</b> violation and the <b>read-your-writes</b> violation. The first two get a dedicated video later (they are on the slide but not read out in the transcript).</p>
+<p><span class="added">added</span> Other classic single-leader problems (Kleppmann, <i>Designing Data-Intensive Applications</i>, ch. 5): <b>leader failover</b> (detecting a dead leader, electing a new one, and <b>split brain</b> when two nodes both think they lead), <b>adding a new follower</b> (snapshot + catch up from the log), and <b>consistent prefix reads</b> (seeing an answer before its question).</p>
+
+<!-- ============ 9. MONOTONIC READS ============ -->
+<h2><span class="num">9</span>Monotonic read consistency violation <span class="ts">13:53 – 18:20</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 54%;">
+    <p><b>Demo (Twitter/X dashboard):</b> the account shows <b>32</b> verified (premium) followers. Refresh: <b>32</b>. Refresh: <b>31</b>. Refresh: <b>32</b> again. The count went backwards and forwards.</p>
+    <p><b>Monotonic read consistency</b>: once you have seen a <b>newer</b> value, you must <b>never see an older one</b> afterwards.</p>
+    <p><b>Why it happened</b> (assuming <b>asynchronous</b> replication): the true count is <b>34</b>. Follower A already has 34, follower B has 32, follower C is further behind at 31. Each refresh can land on a <b>different follower</b>: first B (32), then C (31), an <b>older</b> value than one already shown. Reading B then A (32 → 34) is fine; A then B (34 → 32) is a violation. With <b>synchronous</b> replication every follower would already hold 34.</p>
+    <p><b>Whether it matters depends on the app.</b> A follower count that jumps 32 → 31 is acceptable on social media. In <b>banking</b>, seeing <b>$500</b> and then <b>$100</b> on the next refresh is a disaster. The video's view that Twitter violates this guarantee is the presenter's own guess from the demo.</p>
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:78mm;" viewBox="0 0 250 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <rect x="85" y="6" width="80" height="28" rx="4" fill="#0f1e3d"/><text x="125" y="19" font-size="8" text-anchor="middle" font-weight="800" fill="#fff">LEADER</text><text x="125" y="29" font-size="7" text-anchor="middle" fill="#ffcf6b">followers = 34</text>
+      <rect x="6" y="64" width="70" height="30" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="41" y="77" font-size="7.4" text-anchor="middle" font-weight="700">Follower A</text><text x="41" y="88" font-size="8" text-anchor="middle" font-weight="800" fill="#146b45">34 (latest)</text>
+      <rect x="90" y="64" width="70" height="30" rx="4" fill="#fdf0dc" stroke="#f0a500"/><text x="125" y="77" font-size="7.4" text-anchor="middle" font-weight="700">Follower B</text><text x="125" y="88" font-size="8" text-anchor="middle" font-weight="800" fill="#8a5a00">32 (lagging)</text>
+      <rect x="174" y="64" width="70" height="30" rx="4" fill="#fdeeee" stroke="#d64545"/><text x="209" y="77" font-size="7.4" text-anchor="middle" font-weight="700">Follower C</text><text x="209" y="88" font-size="8" text-anchor="middle" font-weight="800" fill="#a12b2b">31 (most behind)</text>
+      <line x1="110" y1="34" x2="50" y2="62" stroke="#8a94a6" stroke-dasharray="3 2" marker-end="url(#m9)"/>
+      <line x1="125" y1="34" x2="125" y2="62" stroke="#8a94a6" stroke-dasharray="3 2" marker-end="url(#m9)"/>
+      <line x1="140" y1="34" x2="200" y2="62" stroke="#8a94a6" stroke-dasharray="3 2" marker-end="url(#m9)"/>
+      <text x="125" y="48" font-size="6.6" text-anchor="middle" fill="#5b6578">async lag</text>
+      <text x="8" y="116" font-size="7.6" font-weight="700" fill="#0f1e3d">User refreshes the dashboard:</text>
+      <rect x="8" y="122" width="72" height="22" rx="3" fill="#fdf0dc"/><text x="44" y="136" font-size="7.4" text-anchor="middle">#1 → B: 32</text>
+      <rect x="88" y="122" width="72" height="22" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="124" y="136" font-size="7.4" text-anchor="middle" fill="#a12b2b" font-weight="700">#2 → C: 31 ✗</text>
+      <rect x="168" y="122" width="72" height="22" rx="3" fill="#fdf0dc"/><text x="204" y="136" font-size="7.4" text-anchor="middle">#3 → B: 32</text>
+      <line x1="80" y1="133" x2="86" y2="133" stroke="#3b4558" marker-end="url(#m9)"/><line x1="160" y1="133" x2="166" y2="133" stroke="#3b4558" marker-end="url(#m9)"/>
+      <text x="125" y="160" font-size="7" text-anchor="middle" fill="#a12b2b">time went backwards: newer 32, then older 31</text>
+      <rect x="6" y="172" width="238" height="72" rx="5" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="125" y="187" font-size="8" text-anchor="middle" font-weight="800" fill="#146b45">Fix: sticky session</text>
+      <text x="125" y="201" font-size="7.2" text-anchor="middle">all reads of this user → always follower B</text>
+      <text x="125" y="213" font-size="7.2" text-anchor="middle">values may be stale, but never go backwards</text>
+      <text x="125" y="229" font-size="7.2" text-anchor="middle" fill="#146b45" font-weight="700">B down? → fall back to the leader</text>
+      <text x="125" y="240" font-size="6.6" text-anchor="middle" fill="#5b6578">(the leader is always the newest copy)</text>
+    </svg>
+    <figcaption><b>Fig 7.</b> Monotonic read violation: consecutive reads hit followers with different lag. Pinning the user to one follower (sticky session) fixes it.</figcaption>
+  </figure></div>
+</div>
+<div class="row top">
+  <div class="key"><b>Fix in the video: sticky session.</b> Always send this user's reads to the <b>same follower</b>. They may see a slightly old value, but never a value that <b>fluctuates</b>. If that follower goes down, <b>fall back to the leader</b> (it always has the newest data, so the user can only move forward).</div>
+  <div class="card"><span class="added">added</span> <b>How to make it sticky:</b> pick the follower from a <b>hash of the user ID</b> (no session state needed). Or have the client remember the <b>log position / timestamp</b> of the newest data it saw and only read from followers at least that far along. Re-routing to a <b>random</b> follower on failure would break the guarantee, which is why the leader is the safe fallback.</div>
+</div>
+
+<!-- ============ 10. READ YOUR WRITES ============ -->
+<h2><span class="num">10</span>Read-your-writes consistency violation <span class="ts">18:20 – 21:38</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 53%;">
+    <p><b>Read-your-writes consistency</b>: whatever <b>you</b> write, <b>you</b> should be able to read back right away.</p>
+    <p><b>Example (LinkedIn post):</b> you create a post. It is a <b>write</b>, so it goes to the <b>leader</b>, which replies <b>OK</b>. With <b>asynchronous</b> replication the post reaches the followers only after the <b>replication lag</b>. You open your posts, the read goes to a follower that still has the <b>stale</b> data, and it says <b>"no such post"</b>. It looks as if your write was <b>lost</b>.</p>
+    <p>The presenter's guess for a familiar sight: people who post the <b>same YouTube comment several times</b>. They press Enter, refresh, don't see their comment, and post it again.</p>
+    <h3>Fix 1: pin the user to the leader</h3>
+    <p>After a user <b>writes</b>, send <b>all their reads to the leader</b> for the next few seconds, roughly as long as replication takes. They always see up-to-date data.</p>
+    <p class="no" style="margin-bottom:2pt;">New problem: the leader now handles writes <i>and</i> lots of reads.</p>
+    <h3>Fix 2: "fragmented pinning"</h3>
+    <p>Pin only the reads for <b>what changed</b>. You just created a <b>post</b>, so reads of <b>posts</b> go to the leader; other reads, like your <b>profile</b> (which you did not change), still go to the followers.</p>
+  </div>
+  <div><figure style="margin-top:0;">
+    <svg style="height:92mm;" viewBox="0 0 260 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="m10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="130" y="12" font-size="8.2" text-anchor="middle" font-weight="800" fill="#a12b2b">The violation</text>
+      <rect x="6" y="20" width="50" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="31" y="34" font-size="7.4" text-anchor="middle" font-weight="700">You</text>
+      <rect x="104" y="20" width="62" height="22" rx="4" fill="#0f1e3d"/><text x="135" y="34" font-size="7.4" text-anchor="middle" fill="#fff" font-weight="700">Leader</text>
+      <rect x="190" y="62" width="64" height="30" rx="4" fill="#fdf0dc" stroke="#f0a500"/><text x="222" y="75" font-size="7.2" text-anchor="middle" font-weight="700">Follower</text><text x="222" y="86" font-size="6.6" text-anchor="middle" fill="#8a5a00">no post yet (stale)</text>
+      <line x1="56" y1="27" x2="102" y2="27" stroke="#f0a500" stroke-width="1.3" marker-end="url(#m10)"/><text x="79" y="23" font-size="6.6" text-anchor="middle" fill="#8a5a00">① create post</text>
+      <line x1="102" y1="37" x2="58" y2="37" stroke="#1f8a57" stroke-width="1.2" marker-end="url(#m10)"/><text x="79" y="47" font-size="6.6" text-anchor="middle" fill="#146b45">② OK</text>
+      <line x1="166" y1="36" x2="200" y2="60" stroke="#8a94a6" stroke-dasharray="3 2" marker-end="url(#m10)"/><text x="196" y="44" font-size="6.4" fill="#5b6578">lag…</text>
+      <path d="M 31 42 Q 40 86 188 80" fill="none" stroke="#2f6fdf" stroke-width="1.2" marker-end="url(#m10)"/><text x="70" y="76" font-size="6.6" fill="#1c4fb0">③ read my posts</text>
+      <rect x="6" y="98" width="248" height="18" rx="3" fill="#fdeeee" stroke="#d64545"/><text x="130" y="110" font-size="7.2" text-anchor="middle" fill="#a12b2b" font-weight="700">④ "no such post" → feels like the write was lost</text>
+      <line x1="6" y1="126" x2="254" y2="126" stroke="#dfe4ec"/>
+      <text x="130" y="140" font-size="8.2" text-anchor="middle" font-weight="800" fill="#146b45">Fix 1: pin to leader after a write</text>
+      <rect x="6" y="148" width="248" height="38" rx="4" fill="#e2f5ec" stroke="#1f8a57"/>
+      <text x="130" y="162" font-size="7.2" text-anchor="middle">for ~replication-lag seconds after your write,</text>
+      <text x="130" y="175" font-size="7.2" text-anchor="middle">ALL your reads go to the leader</text>
+      <text x="130" y="198" font-size="6.8" text-anchor="middle" fill="#a12b2b">downside: leader overloaded (writes + reads)</text>
+      <line x1="6" y1="206" x2="254" y2="206" stroke="#dfe4ec"/>
+      <text x="130" y="220" font-size="8.2" text-anchor="middle" font-weight="800" fill="#1c4fb0">Fix 2: fragmented pinning</text>
+      <rect x="6" y="228" width="120" height="44" rx="4" fill="#0f1e3d"/><text x="66" y="242" font-size="7.2" text-anchor="middle" fill="#ffcf6b" font-weight="700">read POSTS</text><text x="66" y="255" font-size="6.8" text-anchor="middle" fill="#fff">(you just wrote one)</text><text x="66" y="266" font-size="6.8" text-anchor="middle" fill="#fff">→ leader</text>
+      <rect x="134" y="228" width="120" height="44" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="194" y="242" font-size="7.2" text-anchor="middle" fill="#146b45" font-weight="700">read PROFILE</text><text x="194" y="255" font-size="6.8" text-anchor="middle">(unchanged)</text><text x="194" y="266" font-size="6.8" text-anchor="middle">→ follower</text>
+      <text x="130" y="290" font-size="6.8" text-anchor="middle" fill="#5b6578">only the changed data is pinned to the leader</text>
+    </svg>
+    <figcaption><b>Fig 8.</b> Read-your-writes: a read of your own fresh post hits a lagging follower. Pin reads to the leader, ideally only for the data you changed.</figcaption>
+  </figure></div>
+</div>
+<div class="warn"><span class="added">added</span> <b>Naming and other fixes.</b> The transcript says "fragmented ping"; the idea is <b>partial (per-resource) pinning</b>, Kleppmann's rule "read data the user may have modified from the leader, everything else from followers". Other options: the client remembers the <b>timestamp / log position of its last write</b> and a follower serves the read only once it has caught up to it (or the read waits); and with several devices (phone + laptop) that "last write" marker must live on the <b>server</b>, not in one device's cookie.</div>
+
+<!-- ============ 11. QUICK REVISION ============ -->
+<h2><span class="num">11</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li><b>Why replicate:</b> no data loss (disk dies), availability (server crashes), low latency (copy near the user).</li>
+      <li><b>Single leader:</b> 1 leader takes <b>writes</b> (INSERT/UPDATE/DELETE), n followers serve <b>reads</b> (SELECT).</li>
+      <li><b>Strictly synchronous:</b> success only after <b>all</b> followers ACK → strong consistency, but slow and one dead follower blocks writes.</li>
+      <li><b>Asynchronous:</b> leader commits and replies first, replicates later → fastest, highly available writes, <b>eventual consistency</b>, data loss if the leader dies first.</li>
+      <li><b>Quorum synchronous:</b> wait for <b>⌊n/2⌋+1</b> followers (3 → 2) → faster and more available than strict sync.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>Logical:</b> statement-based (breaks on <code>NOW()</code>), <b>row-based</b> (preferred; 20 rows = 20 log lines), trigger-based.</li>
+      <li><b>Physical:</b> ship <b>WAL</b> records (page, offset, bytes) → fastest, but same DB version needed (same <b>major</b> version in PostgreSQL <span class="added">added</span>).</li>
+      <li><b>Monotonic reads:</b> never see older after newer. 32 → 31 → 32 = violation. Fix: <b>sticky session</b>, fall back to the leader.</li>
+      <li><b>Read-your-writes:</b> see your own write at once. Fix: <b>pin</b> the user's reads to the leader for ~the lag; <b>fragmented pinning</b> pins only the changed data (posts, not profile).</li>
+      <li>Next video: <b>multi-leader</b> replication; then <b>leaderless</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">Transcript spellings read as: "multile" = multi-leader, "crowd operation" = CRUD operation, "write deadlo file" / "rideed logs" / "righted log" = write-ahead log (WAL), "a synchronous" = asynchronous (from context), "cororum / corum" = quorum, "posgress" = PostgreSQL, "fragmented ping" = fragmented pinning, "rights" = writes, "rate request" = read request, "monotony read" = monotonic read. The <code>UPDATE</code> query is reconstructed from the narration.</p>
+
+</body>
+</html>

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Database Sharding: Shard Keys, Strategies and Challenges (Notes)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11mm 12mm 13mm 12mm;
+    @bottom-left { content: "Database Sharding · Distributed Databases course · notes"; font: 7pt Inter, sans-serif; color: #8a94a6; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7pt Inter, sans-serif; color: #8a94a6; }
+  }
+  * { box-sizing: border-box; }
+  html { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.42; color: #1d2433; }
+  body { margin: 0; }
+  h1 { font-family: "Inter Display", Inter, sans-serif; font-size: 19pt; line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -0.3pt; }
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 12.5pt; margin: 9pt 0 4pt; font-weight: 800; color: #0f1e3d;
+       border-bottom: 1.4pt solid #0f1e3d; padding-bottom: 2pt; break-after: avoid; }
+  h2 .num { display: inline-block; background: #0f1e3d; color: #fff; border-radius: 3pt; padding: 0 5pt; margin-right: 5pt; font-size: 10pt; }
+  h2 .ts { float: right; font-size: 7.5pt; font-weight: 600; color: #6b7487; margin-top: 4pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 3pt; font-weight: 700; color: #0f1e3d; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul, ol { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  b, strong { font-weight: 700; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; background: #eef1f6; padding: 0 2pt; border-radius: 2pt; }
+
+  .header { background: #0f1e3d; color: #fff; border-radius: 6pt; padding: 10pt 13pt 9pt; margin-bottom: 7pt; }
+  .header .kicker { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: #9fb3d9; font-weight: 600; margin-bottom: 3pt; }
+  .header .meta { margin-top: 5pt; font-size: 8pt; color: #c9d4ea; }
+  .header .meta span { margin-right: 10pt; }
+  .chapters { display: flex; gap: 4pt; margin-top: 6pt; flex-wrap: wrap; }
+  .chapters div { background: rgba(255,255,255,0.1); border-radius: 3pt; padding: 1.5pt 5pt; font-size: 7.3pt; color: #e3e9f5; }
+  .chapters b { color: #ffcf6b; }
+
+  .tldr { background: #fff8e6; border-left: 3pt solid #f0a500; border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0; }
+  .tldr b { color: #8a5a00; }
+  .key { background: #eef4ff; border-left: 3pt solid #2f6fdf; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .warn { background: #fdeeee; border-left: 3pt solid #d64545; border-radius: 3pt; padding: 5pt 8pt; margin: 5pt 0; }
+  .added { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #6a3fb5; background: #f1ebfb; border: 0.6pt solid #c9b5ee;
+           border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .src { display: inline-block; font-size: 6.6pt; font-weight: 700; color: #136b4c; background: #e6f6ef; border: 0.6pt solid #a8dcc5;
+         border-radius: 2pt; padding: 0 3pt; margin-left: 2pt; vertical-align: 1pt; text-transform: uppercase; letter-spacing: 0.3pt; }
+
+  figure { margin: 5pt 0 6pt; break-inside: avoid; border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 5pt 6pt 4pt; background: #fbfcfe; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 7.4pt; color: #5b6578; margin-top: 2pt; text-align: center; }
+  figcaption b { color: #1d2433; }
+
+  .row { display: flex; gap: 7pt; break-inside: avoid; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .card { border: 0.7pt solid #dfe4ec; border-radius: 5pt; padding: 6pt 7pt; background: #fff; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 9pt; padding: 0.5pt 6pt; margin-bottom: 3pt; }
+  .t-fwd { background: #e3edff; color: #1c4fb0; }
+  .t-rev { background: #e2f5ec; color: #146b45; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; break-inside: avoid; margin: 4pt 0 6pt; }
+  th { background: #0f1e3d; color: #fff; text-align: left; padding: 3.5pt 5pt; font-weight: 700; }
+  td { border-bottom: 0.6pt solid #dfe4ec; padding: 3.5pt 5pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td:first-child { font-weight: 700; color: #0f1e3d; width: 21%; }
+  .num-list { counter-reset: n; list-style: none; padding-left: 0; }
+  .num-list li { counter-increment: n; padding-left: 15pt; position: relative; }
+  .num-list li::before { content: counter(n); position: absolute; left: 0; top: 0.5pt; width: 11pt; height: 11pt; border-radius: 6pt;
+                         background: #146b45; color: #fff; font-size: 7pt; font-weight: 700; text-align: center; line-height: 11pt; }
+  .num-list.blue li::before { background: #1c4fb0; }
+  .num-list ul { list-style: disc; padding-left: 11pt; }
+  .num-list ul li { padding-left: 0; counter-increment: none; }
+  .num-list ul li::before { content: none; }
+  .row.top { align-items: flex-start; }
+  .twocol { column-count: 2; column-gap: 14pt; break-inside: auto; }
+  .twocol li { break-inside: avoid; }
+  .legend { font-size: 7pt; color: #5b6578; margin-top: 5pt; border-top: 0.6pt solid #dfe4ec; padding-top: 4pt; }
+  .page-break { break-before: page; }
+
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.8pt; background: #0f1e3d; color: #e3e9f5; border-radius: 4pt; padding: 5pt 7pt; margin: 3pt 0 5pt; line-height: 1.38; white-space: pre-wrap; break-inside: avoid; }
+  pre .k { color: #ffcf6b; font-weight: 700; }
+  pre .c { color: #8fa3c7; }
+  .t-a { background: #e3edff; color: #1c4fb0; }
+  .t-c { background: #e2f5ec; color: #146b45; }
+  .t-i { background: #fdf0dc; color: #8a5a00; }
+  .t-d { background: #f1ebfb; color: #6a3fb5; }
+  .row > figure { align-self: flex-start; }
+</style>
+
+</head>
+<body>
+
+<div class="header">
+  <div class="kicker">Distributed Databases Course · Video 9 · Lecture notes</div>
+  <h1>Database Sharding: Shard Keys, Strategies and Challenges</h1>
+  <div class="meta"><span>Video by <b>Shubh Patel</b> (YouTube)</span><span>Length ≈ 21.5 min</span><span>Made from the full transcript; tags: <span class="added">added</span> = my context, not in the video · <span class="src">description</span> = from the YouTube description</span></div>
+  <div class="chapters">
+    <div><b>00:00</b> Introduction</div>
+    <div><b>00:29</b> Scaling</div>
+    <div><b>03:20</b> Sharding</div>
+    <div><b>04:22</b> Shard key (overview)</div>
+    <div><b>04:55</b> Sharding strategies</div>
+    <div><b>07:27</b> Shard key (important)</div>
+    <div><b>13:12</b> Sharding challenges</div>
+  </div>
+</div>
+
+<div class="tldr"><b>In one line:</b> when one database server can't keep up, <b>vertical scaling</b> (a bigger box) hits a ceiling, so you <b>scale horizontally</b> by <b>sharding</b>: splitting a table's rows across many servers using a <b>shard key</b> (a column, or group of columns) and a <b>sharding strategy</b> (<b>range</b>, <b>directory</b> or <b>hash</b>). Pick a key with <b>many unique values</b>, that <b>spreads data evenly</b> and that <b>matches your queries</b>; then handle the three problems sharding brings: <b>hotspots</b>, <b>cross-shard operations</b> and <b>consistency across shards</b>.</div>
+
+<p>The video builds one story: a small app with one database server suddenly gets famous, the database runs out of headroom, and every step after that (scale up, scale out, split the table, choose the key, choose the strategy, fix the new problems) follows from it. The creator says <b>consistent hashing</b> is left out on purpose; it gets its own video next (video 10 in this course).</p>
+
+<!-- ============ 1. SCALING ============ -->
+<h2><span class="num">1</span>Why scale? Vertical vs horizontal scaling <span class="ts">00:29 – 03:20</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 40%;">
+    <p>The app starts simple: <b>one front end, one back end, one database server</b> with <b>10-core CPU, 16 GB RAM, 1 TB storage</b>. A celebrity tweets about it, users pour in, and the database now gets <b>lots of read and write requests</b>. Two problems appear:</p>
+    <ol>
+      <li><b>Load</b>: too many reads/writes for one machine's CPU and RAM.</li>
+      <li><b>Storage</b>: all the writes are filling the 1 TB disk.</li>
+    </ol>
+    <p><b>Vertical scaling (scale up)</b> = buy a bigger server: 20 cores instead of 10, 64 GB RAM instead of 16, 4 TB instead of 1 TB. Simple, but it has a <b>hard limit</b>: you can't have infinite CPU, RAM or storage in one box, so once traffic passes that limit it stops being an option.</p>
+    <p><b>Horizontal scaling (scale out)</b> = use <b>many database servers</b> and <b>split the data across them</b>. The video shows two, but it can be <b>N</b>. This is what most <b>large-scale applications</b> use, because vertical scaling has limits.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 470 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <!-- original -->
+      <text x="10" y="14" font-size="9.5" font-weight="700" fill="#0f1e3d">Before: one DB server, overloaded</text>
+      <rect x="10" y="24" width="70" height="30" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="45" y="43" font-size="8.5" text-anchor="middle">Front end</text>
+      <line x1="80" y1="39" x2="106" y2="39" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a1)"/>
+      <rect x="108" y="24" width="70" height="30" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="143" y="43" font-size="8.5" text-anchor="middle">Back end</text>
+      <line x1="178" y1="39" x2="204" y2="39" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a1)"/>
+      <rect x="206" y="20" width="118" height="40" rx="6" fill="#fdeeee" stroke="#d64545"/>
+      <text x="265" y="35" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">DB · 10 core · 16 GB</text>
+      <text x="265" y="50" font-size="8.2" text-anchor="middle" fill="#a12b2b">1 TB (filling up)</text>
+      <text x="334" y="34" font-size="8" fill="#a12b2b">① too many reads/writes</text>
+      <text x="334" y="48" font-size="8" fill="#a12b2b">② storage almost full</text>
+      <line x1="10" y1="72" x2="460" y2="72" stroke="#dfe4ec"/>
+      <!-- vertical -->
+      <text x="10" y="90" font-size="9.5" font-weight="700" fill="#8a5a00">Vertical scaling (scale up)</text>
+      <rect x="20" y="104" width="44" height="44" rx="5" fill="#fff8e6" stroke="#c88a00"/>
+      <text x="42" y="124" font-size="7.6" text-anchor="middle">10 core</text><text x="42" y="136" font-size="7.6" text-anchor="middle">16 GB · 1 TB</text>
+      <line x1="68" y1="132" x2="98" y2="132" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a1)"/>
+      <rect x="102" y="96" width="84" height="76" rx="6" fill="#ffd772" stroke="#c88a00"/>
+      <text x="144" y="124" font-size="8.4" text-anchor="middle" font-weight="700">20 core</text>
+      <text x="144" y="138" font-size="8.4" text-anchor="middle" font-weight="700">64 GB RAM</text>
+      <text x="144" y="152" font-size="8.4" text-anchor="middle" font-weight="700">4 TB</text>
+      <text x="100" y="192" font-size="8" fill="#a12b2b" text-anchor="middle">✕ ceiling: one box can't grow forever</text>
+      <!-- horizontal -->
+      <text x="250" y="90" font-size="9.5" font-weight="700" fill="#146b45">Horizontal scaling (scale out)</text>
+      <rect x="250" y="100" width="76" height="26" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="288" y="117" font-size="8.4" text-anchor="middle">Back end</text>
+      <line x1="300" y1="126" x2="272" y2="150" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a1)"/>
+      <line x1="300" y1="126" x2="330" y2="150" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a1)"/>
+      <line x1="300" y1="126" x2="392" y2="150" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a1)" stroke-dasharray="3 2"/>
+      <rect x="244" y="152" width="52" height="34" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="270" y="173" font-size="8.4" text-anchor="middle">DB 1</text>
+      <rect x="304" y="152" width="52" height="34" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="330" y="173" font-size="8.4" text-anchor="middle">DB 2</text>
+      <rect x="366" y="152" width="52" height="34" rx="5" fill="#fff" stroke="#1f8a57" stroke-dasharray="3 2"/><text x="392" y="173" font-size="8.4" text-anchor="middle">… DB N</text>
+      <text x="335" y="204" font-size="8" fill="#146b45" text-anchor="middle">✓ add more servers as traffic grows</text>
+      <rect x="10" y="214" width="452" height="30" rx="5" fill="#eef4ff" stroke="#2f6fdf"/>
+      <text x="236" y="233" font-size="8.4" text-anchor="middle">Open question the rest of the video answers: <tspan font-weight="700">how do we split the data across the servers?</tspan></text>
+    </svg>
+    <figcaption><b>Fig 1.</b> Scale up = bigger machine (limited); scale out = more machines, each holding part of the data.</figcaption>
+  </figure>
+</div>
+<div class="key"><span class="added">added</span> Scale-up is still the right <b>first</b> move for most systems: no code change, no distributed problems. Teams usually also try <b>read replicas</b> and <b>caching</b> (later videos cover replication) before sharding, because replicas fix <b>read load</b> but not <b>write load</b> or <b>storage</b>, which are exactly the two problems that force sharding.</div>
+
+<!-- ============ 2. SHARDING ============ -->
+<h2><span class="num">2</span>What is sharding? <span class="ts">03:20 – 04:22</span></h2>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <p>The <code>users</code> table used to live on <b>one single database server</b>. Now there are several servers, so the table has to be <b>split across them</b>.</p>
+    <div class="key"><b>Sharding</b> = splitting a database table across <b>multiple database servers</b>. Each server holding a piece is a <b>shard</b> ("shard means database server").</div>
+    <p>To split a table well you must get <b>two things</b> right:</p>
+    <ol>
+      <li>choose a proper <b>shard key</b>, and</li>
+      <li>use a proper <b>sharding strategy</b>.</li>
+    </ol>
+    <p><span class="added">added</span> Each shard has the <b>same columns</b> (same schema) but <b>different rows</b>, which is why sharding is also called <b>horizontal partitioning</b>. "Partitioning" alone often means splitting a table <b>inside one server</b> (e.g. PostgreSQL table partitions); sharding puts the pieces on <b>different machines</b>.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 440 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="80" y="14" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f1e3d">users (one table)</text>
+      <rect x="10" y="22" width="140" height="18" fill="#0f1e3d"/>
+      <text x="35" y="35" font-size="8" fill="#fff" text-anchor="middle" font-weight="700">user_id</text><text x="100" y="35" font-size="8" fill="#fff" text-anchor="middle" font-weight="700">name</text>
+      <g font-size="8.2" text-anchor="middle">
+        <rect x="10" y="40" width="140" height="17" fill="#e3edff" stroke="#dfe4ec"/><text x="35" y="52">1</text><text x="100" y="52">Asha</text>
+        <rect x="10" y="57" width="140" height="17" fill="#e3edff" stroke="#dfe4ec"/><text x="35" y="69">2</text><text x="100" y="69">Ravi</text>
+        <rect x="10" y="74" width="140" height="17" fill="#e2f5ec" stroke="#dfe4ec"/><text x="35" y="86">3</text><text x="100" y="86">Meera</text>
+        <rect x="10" y="91" width="140" height="17" fill="#e2f5ec" stroke="#dfe4ec"/><text x="35" y="103">4</text><text x="100" y="103">Dev</text>
+        <rect x="10" y="108" width="140" height="17" fill="#fdf0dc" stroke="#dfe4ec"/><text x="35" y="120">5</text><text x="100" y="120">Neha</text>
+        <rect x="10" y="125" width="140" height="17" fill="#fdf0dc" stroke="#dfe4ec"/><text x="35" y="137">6</text><text x="100" y="137">Kabir</text>
+      </g>
+      <text x="80" y="160" font-size="7.8" text-anchor="middle" fill="#5b6578">shard key = user_id</text>
+      <line x1="156" y1="57" x2="262" y2="40" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a2)"/>
+      <line x1="156" y1="91" x2="262" y2="98" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a2)"/>
+      <line x1="156" y1="125" x2="262" y2="156" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a2)"/>
+      <text x="205" y="30" font-size="7.6" fill="#5b6578" text-anchor="middle">strategy decides</text>
+      <text x="205" y="40" font-size="7.6" fill="#5b6578" text-anchor="middle">which shard</text>
+      <g font-size="8.2">
+        <rect x="266" y="20" width="166" height="44" rx="6" fill="#e3edff" stroke="#2f6fdf"/>
+        <text x="276" y="36" font-weight="700" fill="#1c4fb0">Shard 1 (DB server 1)</text><text x="276" y="52">rows 1, 2</text>
+        <rect x="266" y="78" width="166" height="44" rx="6" fill="#e2f5ec" stroke="#1f8a57"/>
+        <text x="276" y="94" font-weight="700" fill="#146b45">Shard 2 (DB server 2)</text><text x="276" y="110">rows 3, 4</text>
+        <rect x="266" y="136" width="166" height="44" rx="6" fill="#fdf0dc" stroke="#c88a00"/>
+        <text x="276" y="152" font-weight="700" fill="#8a5a00">Shard 3 (DB server 3)</text><text x="276" y="168">rows 5, 6</text>
+      </g>
+      <text x="220" y="196" font-size="7.8" text-anchor="middle" fill="#5b6578">same columns on every shard, different rows</text>
+    </svg>
+    <figcaption><b>Fig 2.</b> Sharding the <code>users</code> table: the shard key picks the column, the strategy maps each row to a shard. (Names are illustrative.)</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 3. SHARD KEY OVERVIEW ============ -->
+<h2><span class="num">3</span>Shard key: the column you split on <span class="ts">04:22 – 04:55</span></h2>
+<p>A <b>shard key</b> is <b>a column or a group of columns</b> used to split the table. Every row's shard key value decides which shard the row goes to, and every query that includes the shard key can go straight to the right shard. The video introduces it here, covers the strategies first, then comes back to <b>how to choose</b> the key (section 5), which it calls the most important part.</p>
+
+<!-- ============ 4. STRATEGIES ============ -->
+<h2><span class="num">4</span>The three sharding strategies <span class="ts">04:55 – 07:27</span></h2>
+<figure>
+  <svg viewBox="0 0 700 232" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+    <!-- range -->
+    <rect x="4" y="4" width="224" height="224" rx="7" fill="#fbfcfe" stroke="#2f6fdf"/>
+    <text x="116" y="22" font-size="10" font-weight="800" text-anchor="middle" fill="#1c4fb0">① Range-based</text>
+    <text x="116" y="36" font-size="7.8" text-anchor="middle" fill="#5b6578">shard key = user_id, split by ranges</text>
+    <rect x="70" y="46" width="92" height="24" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="116" y="62" font-size="8.4" text-anchor="middle">user_id = 15 M</text>
+    <line x1="116" y1="70" x2="116" y2="88" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <g font-size="8">
+      <rect x="14" y="92" width="204" height="30" rx="4" fill="#fff" stroke="#8a94a6"/><text x="24" y="104" font-weight="700">Shard 1</text><text x="24" y="116">user_id 0 – 10 M</text>
+      <rect x="14" y="126" width="204" height="30" rx="4" fill="#e3edff" stroke="#2f6fdf" stroke-width="1.6"/><text x="24" y="138" font-weight="700" fill="#1c4fb0">Shard 2  ← here</text><text x="24" y="150">user_id 10 M – 20 M</text>
+      <rect x="14" y="160" width="204" height="30" rx="4" fill="#fff" stroke="#8a94a6"/><text x="24" y="172" font-weight="700">Shard 3</text><text x="24" y="184">user_id 20 M – 30 M …</text>
+    </g>
+    <text x="116" y="206" font-size="7.8" text-anchor="middle" fill="#146b45">✓ simple; range queries hit few shards</text>
+    <text x="116" y="219" font-size="7.8" text-anchor="middle" fill="#a12b2b">✕ uneven ranges → uneven load <tspan fill="#6a3fb5">(added)</tspan></text>
+    <!-- directory -->
+    <rect x="238" y="4" width="224" height="224" rx="7" fill="#fbfcfe" stroke="#c88a00"/>
+    <text x="350" y="22" font-size="10" font-weight="800" text-anchor="middle" fill="#8a5a00">② Directory-based</text>
+    <text x="350" y="36" font-size="7.8" text-anchor="middle" fill="#5b6578">central lookup table: shard key → shard</text>
+    <rect x="248" y="46" width="54" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="275" y="61" font-size="8" text-anchor="middle">Client</text>
+    <line x1="302" y1="57" x2="320" y2="57" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <rect x="322" y="46" width="54" height="22" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="349" y="61" font-size="8" text-anchor="middle">Server</text>
+    <line x1="376" y1="57" x2="394" y2="57" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <text x="385" y="51" font-size="6.8" text-anchor="middle" fill="#5b6578">① look up</text>
+    <rect x="396" y="42" width="60" height="62" rx="4" fill="#ffd772" stroke="#c88a00"/>
+    <text x="426" y="54" font-size="7.4" text-anchor="middle" font-weight="700">Directory</text>
+    <text x="426" y="67" font-size="7.2" text-anchor="middle">key → shard</text>
+    <text x="426" y="79" font-size="7.2" text-anchor="middle">72 → S1</text>
+    <text x="426" y="91" font-size="7.2" text-anchor="middle">95 → S2</text>
+    <line x1="349" y1="68" x2="300" y2="128" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <text x="300" y="100" font-size="6.8" fill="#5b6578">② forward</text>
+    <rect x="252" y="130" width="90" height="28" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="297" y="148" font-size="8" text-anchor="middle">Shard 1</text>
+    <rect x="356" y="130" width="90" height="28" rx="4" fill="#fff" stroke="#8a94a6"/><text x="401" y="148" font-size="8" text-anchor="middle">Shard 2</text>
+    <text x="350" y="182" font-size="7.8" text-anchor="middle" fill="#146b45">✓ any row can go anywhere (flexible)</text>
+    <text x="350" y="196" font-size="7.8" text-anchor="middle" fill="#a12b2b">✕ directory down → everything stops</text>
+    <text x="350" y="209" font-size="7.8" text-anchor="middle" fill="#a12b2b" font-weight="700">single point of failure</text>
+    <!-- hash -->
+    <rect x="472" y="4" width="224" height="224" rx="7" fill="#fbfcfe" stroke="#1f8a57"/>
+    <text x="584" y="22" font-size="10" font-weight="800" text-anchor="middle" fill="#146b45">③ Hash-based</text>
+    <text x="584" y="36" font-size="7.8" text-anchor="middle" fill="#5b6578">hash(shard key) → shard number</text>
+    <rect x="532" y="46" width="104" height="24" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="584" y="62" font-size="8.4" text-anchor="middle">user_id = 72</text>
+    <line x1="584" y1="70" x2="584" y2="84" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <rect x="532" y="86" width="104" height="24" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="584" y="102" font-size="8.4" text-anchor="middle" font-weight="700">hash(72) → S3</text>
+    <line x1="584" y1="110" x2="584" y2="124" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a3)"/>
+    <rect x="484" y="126" width="62" height="26" rx="4" fill="#fff" stroke="#8a94a6"/><text x="515" y="143" font-size="8" text-anchor="middle">S1</text>
+    <rect x="553" y="126" width="62" height="26" rx="4" fill="#fff" stroke="#8a94a6"/><text x="584" y="143" font-size="8" text-anchor="middle">S2</text>
+    <rect x="622" y="126" width="62" height="26" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.6"/><text x="653" y="143" font-size="8" text-anchor="middle" font-weight="700">S3</text>
+    <text x="584" y="176" font-size="7.8" text-anchor="middle" fill="#146b45">✓ spreads keys evenly, no lookup table</text>
+    <text x="584" y="190" font-size="7.8" text-anchor="middle" fill="#a12b2b">✕ "normal hashing would not work"</text>
+    <text x="584" y="203" font-size="7.8" text-anchor="middle" fill="#a12b2b">→ needs <tspan font-weight="700">consistent hashing</tspan> (next video)</text>
+    <text x="584" y="217" font-size="7.8" text-anchor="middle" fill="#a12b2b">✕ range queries hit all shards <tspan fill="#6a3fb5">(added)</tspan></text>
+  </svg>
+  <figcaption><b>Fig 3.</b> The three widely known strategies. Range and hash compute the shard from the key; directory looks it up.</figcaption>
+</figure>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-fwd">① Range-based</span>
+    <p>Pick a shard key (e.g. <code>user_id</code>) and give each shard a <b>range</b> of values: users <b>0 to 10 million</b> on shard 1, the <b>next 10 million</b> on shard 2, and so on.</p>
+    <p style="font-size:7.8pt;"><span class="added">added</span> The video says "0 to 10 million … 11 million to 20 million"; ranges must be <b>contiguous</b> with no gap, so write them half-open: <code>[0, 10M)</code>, <code>[10M, 20M)</code>. With an <b>auto-increment</b> key every new row lands on the <b>last</b> shard, so that shard takes all the writes.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-i">② Directory-based</span>
+    <p>A <b>centralized directory</b> stores <b>key = shard key</b>, <b>value = shard number</b>. The client sends a read/write to the server; the server <b>checks the directory</b>, then forwards the request to that shard.</p>
+    <p><b>Major drawback:</b> if the directory goes down, <b>everything stops</b>: a <b>single point of failure</b>.</p>
+    <p style="font-size:7.8pt;"><span class="added">added</span> Real systems soften this by <b>replicating and caching</b> the directory (e.g. MongoDB's config servers, Vitess's topology service).</p>
+  </div>
+  <div class="card">
+    <span class="tag t-rev">③ Hash-based</span>
+    <p>Take the shard key (any column), <b>hash it</b>, and the result gives the <b>shard number</b>. It looks simple but is "quite complicated, because a normal hashing would not work"; you need <b>consistent hashing</b>.</p>
+    <p style="font-size:7.8pt;"><span class="added">added</span> Why plain <code>hash(key) % N</code> fails: change <code>N</code> (add a 4th server) and almost <b>every key maps to a new shard</b>, so nearly all data must move. Consistent hashing moves only about <code>1/N</code> of it.</p>
+  </div>
+</div>
+
+<!-- ============ 5. CHOOSING THE SHARD KEY ============ -->
+<h2><span class="num">5</span>Choosing the shard key: three rules <span class="ts">07:27 – 13:12</span></h2>
+<p>The shard key is the column (or columns) you split the table on. If you ignore these three rules, <b>your database won't be scalable</b> even though you sharded it.</p>
+
+<h3>Rule 1 · Don't pick a key with few unique values (low cardinality) <span style="font-weight:600;color:#6b7487;font-size:8pt;">08:03 – 09:21</span></h3>
+<div class="row top">
+  <div style="flex: 0 0 52%;">
+    <p>A <code>users</code> table (<code>id, name, age, gender</code>) is sharded on <b>gender</b>: all male users on one server, all female users on another. Later these <b>two servers can't handle the load</b>. You <b>can't add a third server</b>: the column has only <b>two distinct values</b> in this table, so there is nothing to send to a third shard.</p>
+    <div class="key">You chose horizontal scaling and still <b>can't scale</b>, because the shard key caps the number of shards at its number of distinct values.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 300 110" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <rect x="6" y="8" width="88" height="40" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="50" y="25" font-size="8.4" text-anchor="middle" font-weight="700">Shard A</text><text x="50" y="39" font-size="8" text-anchor="middle">gender = male</text>
+      <rect x="104" y="8" width="88" height="40" rx="5" fill="#e3edff" stroke="#2f6fdf"/><text x="148" y="25" font-size="8.4" text-anchor="middle" font-weight="700">Shard B</text><text x="148" y="39" font-size="8" text-anchor="middle">gender = female</text>
+      <rect x="202" y="8" width="92" height="40" rx="5" fill="#fdeeee" stroke="#d64545" stroke-dasharray="4 3"/><text x="248" y="25" font-size="8.4" text-anchor="middle" font-weight="700" fill="#a12b2b">Shard C ?</text><text x="248" y="39" font-size="8" text-anchor="middle" fill="#a12b2b">no value left</text>
+      <rect x="6" y="60" width="186" height="16" rx="3" fill="#d64545"/><text x="99" y="72" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">both shards overloaded</text>
+      <text x="150" y="100" font-size="8" text-anchor="middle" fill="#5b6578">2 distinct values → at most 2 shards</text>
+    </svg>
+    <figcaption><b>Fig 4.</b> Low-cardinality key: the number of shards can never exceed the number of distinct values.</figcaption>
+  </figure>
+</div>
+
+<h3>Rule 2 · Don't pick a key that spreads data unevenly <span style="font-weight:600;color:#6b7487;font-size:8pt;">09:21 – 11:06</span></h3>
+<div class="row top">
+  <div style="flex: 0 0 48%;">
+    <p>A social media app shards <code>users</code> on <b>age</b> with range sharding: <b>1–25</b>, <b>26–50</b>, <b>51–75</b>, <b>76–100</b>. Per the video, most active users fall in <b>26–75</b>, with some in <b>1–25</b>, while the <b>76–100</b> shard sees little traffic: most people in that range don't use the app much.</p>
+    <p>You <b>paid for that server</b> to scale out, yet it sits <b>underutilized</b> while the other three carry the load. Paying money without using the server is the drawback.</p>
+    <p style="font-size:7.8pt;"><span class="added">added</span> Uneven data is called <b>data skew</b>; it can be in <b>storage</b> (one shard holds more rows) or in <b>traffic</b> (one shard gets more queries). High cardinality alone doesn't prevent it: age has ~100 values and is still skewed.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 300 150" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <line x1="30" y1="120" x2="290" y2="120" stroke="#3b4558"/>
+      <line x1="30" y1="14" x2="30" y2="120" stroke="#3b4558"/>
+      <text x="14" y="70" font-size="7.6" fill="#5b6578" transform="rotate(-90 14 70)" text-anchor="middle">load</text>
+      <rect x="44" y="62" width="48" height="58" fill="#e3edff" stroke="#2f6fdf"/>
+      <rect x="106" y="22" width="48" height="98" fill="#2f6fdf"/>
+      <rect x="168" y="30" width="48" height="90" fill="#2f6fdf"/>
+      <rect x="230" y="106" width="48" height="14" fill="#fdeeee" stroke="#d64545"/>
+      <g font-size="7.8" text-anchor="middle">
+        <text x="68" y="132">1–25</text><text x="130" y="132">26–50</text><text x="192" y="132">51–75</text><text x="254" y="132">76–100</text>
+        <text x="68" y="145" fill="#5b6578">Shard 1</text><text x="130" y="145" fill="#5b6578">Shard 2</text><text x="192" y="145" fill="#5b6578">Shard 3</text><text x="254" y="145" fill="#a12b2b" font-weight="700">Shard 4</text>
+      </g>
+      <text x="254" y="98" font-size="7.6" text-anchor="middle" fill="#a12b2b" font-weight="700">underused,</text>
+      <text x="254" y="88" font-size="7.6" text-anchor="middle" fill="#a12b2b" font-weight="700">still paid for</text>
+    </svg>
+    <figcaption><b>Fig 5.</b> Sharding on age: three shards carry the load, the fourth is mostly idle. (Bar heights are illustrative.)</figcaption>
+  </figure>
+</div>
+
+<h3>Rule 3 · Pick a key that matches your queries <span style="font-weight:600;color:#6b7487;font-size:8pt;">11:06 – 13:12</span></h3>
+<div class="row top">
+  <div style="flex: 0 0 44%;">
+    <p>An e-commerce <code>orders</code> table (<code>order_id, user_id, status, date</code>) is range-sharded on <b>order_id</b> (0–10 M, 10–20 M, …). The common query is:</p>
+<pre><span class="k">SELECT</span> * <span class="k">FROM</span> orders <span class="k">WHERE</span> user_id = 72;</pre>
+    <p>Which shard has user 72's orders? <b>Unknown</b>, so the server must query <b>every shard</b>: <b>3 network calls</b> for 3 shards, and the query is slow.</p>
+    <p>Shard on <b>user_id</b> instead and all of user 72's orders sit on <b>one shard</b>: <b>1 network call</b>.</p>
+    <div class="key"><b>Choose the shard key from the queries you run most</b>; the key should appear in their <code>WHERE</code> clause.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs>
+        <marker id="a5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker>
+        <marker id="a5g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker>
+      </defs>
+      <text x="100" y="14" font-size="9" font-weight="700" text-anchor="middle" fill="#a12b2b">✕ key = order_id</text>
+      <rect x="64" y="22" width="72" height="24" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="100" y="38" font-size="8" text-anchor="middle">Server</text>
+      <line x1="80" y1="46" x2="36" y2="94" stroke="#d64545" stroke-width="1.3" marker-end="url(#a5r)"/>
+      <line x1="100" y1="46" x2="100" y2="94" stroke="#d64545" stroke-width="1.3" marker-end="url(#a5r)"/>
+      <line x1="120" y1="46" x2="164" y2="94" stroke="#d64545" stroke-width="1.3" marker-end="url(#a5r)"/>
+      <g font-size="7.6" text-anchor="middle">
+        <rect x="6" y="96" width="60" height="40" rx="4" fill="#fff" stroke="#8a94a6"/><text x="36" y="112">order_id</text><text x="36" y="124">0–10 M</text>
+        <rect x="70" y="96" width="60" height="40" rx="4" fill="#fff" stroke="#8a94a6"/><text x="100" y="112">order_id</text><text x="100" y="124">10–20 M</text>
+        <rect x="134" y="96" width="60" height="40" rx="4" fill="#fff" stroke="#8a94a6"/><text x="164" y="112">order_id</text><text x="164" y="124">20–30 M</text>
+      </g>
+      <text x="100" y="156" font-size="8" text-anchor="middle" fill="#a12b2b">user 72's orders could be anywhere</text>
+      <text x="100" y="170" font-size="8.6" text-anchor="middle" fill="#a12b2b" font-weight="700">3 network calls</text>
+      <line x1="200" y1="10" x2="200" y2="190" stroke="#dfe4ec"/>
+      <text x="300" y="14" font-size="9" font-weight="700" text-anchor="middle" fill="#146b45">✓ key = user_id</text>
+      <rect x="264" y="22" width="72" height="24" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="300" y="38" font-size="8" text-anchor="middle">Server</text>
+      <line x1="284" y1="46" x2="240" y2="94" stroke="#1f8a57" stroke-width="1.5" marker-end="url(#a5g)"/>
+      <g font-size="7.6" text-anchor="middle">
+        <rect x="210" y="96" width="60" height="40" rx="4" fill="#e2f5ec" stroke="#1f8a57" stroke-width="1.5"/><text x="240" y="112">user 72</text><text x="240" y="124">all orders</text>
+        <rect x="274" y="96" width="60" height="40" rx="4" fill="#fff" stroke="#8a94a6"/><text x="304" y="118">…</text>
+        <rect x="338" y="96" width="56" height="40" rx="4" fill="#fff" stroke="#8a94a6"/><text x="366" y="118">…</text>
+      </g>
+      <text x="300" y="156" font-size="8" text-anchor="middle" fill="#146b45">shard known from the key</text>
+      <text x="300" y="170" font-size="8.6" text-anchor="middle" fill="#146b45" font-weight="700">1 network call</text>
+    </svg>
+    <figcaption><b>Fig 6.</b> <code>WHERE user_id = 72</code>: with the wrong key the query fans out to every shard; with the right key it hits one.</figcaption>
+  </figure>
+</div>
+<p style="font-size:8pt;"><span class="added">added</span> Querying every shard and merging the results is called <b>scatter-gather</b>. The calls can run in parallel, but the query is only as fast as the <b>slowest shard</b>, and its cost grows with the number of shards.</p>
+
+<!-- ============ 6. CHALLENGES ============ -->
+<h2><span class="num">6</span>Problems sharding brings, and their fixes <span class="ts">13:12 – 21:37</span></h2>
+<p>Even with a good key and strategy, sharding (horizontal scaling) <b>automatically introduces three problems</b>.</p>
+
+<h3>Problem 1 · Hotspot (the celebrity problem) <span style="font-weight:600;color:#6b7487;font-size:8pt;">13:19 – 15:10</span></h3>
+<div class="row top">
+  <div style="flex: 0 0 46%;">
+    <p>Three database servers. Server 3 holds <b>Virat Kohli</b>, who has about <b>270 million Instagram followers</b>. A post from him gets about <b>10 million likes within 5 minutes</b>, plus lots of comments and reads. Server 3 is <b>far more likely to crash</b> than the others, even though you followed every shard-key rule.</p>
+    <p><b>Fix:</b></p>
+    <ol>
+      <li>Create a <b>dedicated celebrity shard</b> that holds all celebrity data.</li>
+      <li>Add a <b>directory-based</b> step: the server first checks <b>"is this request for a celebrity?"</b> If yes → celebrity shard. If no → the <b>normal strategy</b> (hash-based or range-based).</li>
+    </ol>
+    <p>So the answer is a <b>combination of sharding strategies</b>.</p>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 380 210" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker></defs>
+      <text x="6" y="14" font-size="9" font-weight="700" fill="#a12b2b">Before: one hot shard</text>
+      <rect x="6" y="22" width="70" height="30" rx="4" fill="#fff" stroke="#8a94a6"/><text x="41" y="41" font-size="8" text-anchor="middle">Shard 1</text>
+      <rect x="84" y="22" width="70" height="30" rx="4" fill="#fff" stroke="#8a94a6"/><text x="119" y="41" font-size="8" text-anchor="middle">Shard 2</text>
+      <rect x="162" y="22" width="88" height="30" rx="4" fill="#d64545"/><text x="206" y="35" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">Shard 3 🔥</text><text x="206" y="47" font-size="7.2" text-anchor="middle" fill="#fff">celebrity + normal users</text>
+      <text x="262" y="34" font-size="7.6" fill="#a12b2b">10 M likes in</text><text x="262" y="45" font-size="7.6" fill="#a12b2b">5 min → may crash</text>
+      <line x1="6" y1="64" x2="374" y2="64" stroke="#dfe4ec"/>
+      <text x="6" y="80" font-size="9" font-weight="700" fill="#146b45">Fix: celebrity shard + directory check</text>
+      <rect x="140" y="88" width="80" height="24" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="180" y="104" font-size="8" text-anchor="middle">Request</text>
+      <line x1="180" y1="112" x2="180" y2="124" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a6)"/>
+      <polygon points="180,126 246,146 180,166 114,146" fill="#ffd772" stroke="#c88a00"/>
+      <text x="180" y="144" font-size="7.6" text-anchor="middle" font-weight="700">celebrity?</text>
+      <text x="180" y="155" font-size="6.8" text-anchor="middle">(directory)</text>
+      <line x1="246" y1="146" x2="290" y2="146" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a6)"/>
+      <text x="268" y="140" font-size="7.4" fill="#146b45" font-weight="700">yes</text>
+      <rect x="292" y="130" width="82" height="32" rx="4" fill="#f1ebfb" stroke="#6a3fb5"/><text x="333" y="144" font-size="8" text-anchor="middle" font-weight="700" fill="#6a3fb5">Celebrity</text><text x="333" y="156" font-size="8" text-anchor="middle" fill="#6a3fb5">shard</text>
+      <line x1="180" y1="166" x2="180" y2="178" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a6)"/>
+      <text x="190" y="175" font-size="7.4" fill="#a12b2b" font-weight="700">no</text>
+      <text x="180" y="190" font-size="7.6" text-anchor="middle">hash / range strategy</text>
+      <g font-size="7.6" text-anchor="middle">
+        <rect x="20" y="180" width="56" height="24" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="48" y="196">Shard 1</text>
+        <rect x="284" y="180" width="56" height="24" rx="4" fill="#e2f5ec" stroke="#1f8a57"/><text x="312" y="196">Shard 2, 3…</text>
+      </g>
+      <line x1="120" y1="190" x2="80" y2="192" stroke="#3b4558" stroke-width="1" marker-end="url(#a6)"/>
+      <line x1="240" y1="190" x2="280" y2="192" stroke="#3b4558" stroke-width="1" marker-end="url(#a6)"/>
+    </svg>
+    <figcaption><b>Fig 7.</b> Route celebrity traffic to its own shard; everyone else uses the normal strategy.</figcaption>
+  </figure>
+</div>
+<p style="font-size:8pt;"><span class="added">added</span> A single celebrity shard can itself become hot, so it is usually given <b>more hardware, read replicas and caching</b>. Another common fix for one very hot key is <b>key salting</b>: spread one celebrity's rows (e.g. likes) over several shards by appending a small random suffix to the key, then sum the pieces on read.</p>
+
+<h3>Problem 2 · Cross-shard operations <span style="font-weight:600;color:#6b7487;font-size:8pt;">15:10 – 19:07</span></h3>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-fwd">Case A · fixable with the shard key</span>
+    <p>Same <code>orders</code> table, range-sharded on <b>order_id</b>, and the app runs <code>WHERE user_id = 72</code> most of the time. The server doesn't know where user 72's orders are, so it makes <b>3 network calls</b>. That is a <b>cross-shard operation</b>.</p>
+    <p><b>Fix:</b> shard on <b>user_id</b>. User 72 lives on one shard, so all their orders are there: <b>1 network call</b>, a comparatively faster query. (Same lesson as Rule 3.)</p>
+  </div>
+  <div class="card">
+    <span class="tag t-i">Case B · not fixable with the shard key</span>
+    <p>A <code>posts</code> table is sharded on <b>post_id</b>. Query: <b>top 10 most popular posts</b>. You must go to <b>every shard</b>, fetch the posts to the server, <b>rank them</b>, and return the top 10. You <b>can't shard on the likes column</b> (it changes all the time), so no key choice helps.</p>
+    <p><b>Fix:</b> <b>cache</b> the result in <b>Redis</b>. The first request still goes to all shards, then the top 10 is cached; later requests are served <b>from Redis</b> without touching the databases.</p>
+    <p>✓ much faster &nbsp;·&nbsp; ✕ users may see <b>stale data</b>.</p>
+  </div>
+</div>
+<figure>
+  <svg viewBox="0 0 700 120" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+    <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+    <marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a57"/></marker></defs>
+    <text x="8" y="16" font-size="9" font-weight="700" fill="#0f1e3d">1st request: scatter-gather</text>
+    <rect x="8" y="44" width="80" height="28" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="48" y="62" font-size="8" text-anchor="middle">"Top 10 posts"</text>
+    <line x1="88" y1="58" x2="118" y2="58" stroke="#3b4558" stroke-width="1.2" marker-end="url(#a7)"/>
+    <rect x="120" y="44" width="62" height="28" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="151" y="62" font-size="8" text-anchor="middle">Server</text>
+    <line x1="182" y1="52" x2="214" y2="30" stroke="#3b4558" stroke-width="1.1" marker-end="url(#a7)"/>
+    <line x1="182" y1="58" x2="214" y2="60" stroke="#3b4558" stroke-width="1.1" marker-end="url(#a7)"/>
+    <line x1="182" y1="64" x2="214" y2="90" stroke="#3b4558" stroke-width="1.1" marker-end="url(#a7)"/>
+    <g font-size="7.6" text-anchor="middle">
+      <rect x="216" y="18" width="56" height="22" rx="4" fill="#fff" stroke="#8a94a6"/><text x="244" y="32">posts S1</text>
+      <rect x="216" y="48" width="56" height="22" rx="4" fill="#fff" stroke="#8a94a6"/><text x="244" y="62">posts S2</text>
+      <rect x="216" y="78" width="56" height="22" rx="4" fill="#fff" stroke="#8a94a6"/><text x="244" y="92">posts S3</text>
+    </g>
+    <text x="244" y="114" font-size="7.4" text-anchor="middle" fill="#5b6578">fetch, rank, keep top 10</text>
+    <line x1="280" y1="58" x2="320" y2="58" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#a7g)"/>
+    <text x="300" y="52" font-size="7" text-anchor="middle" fill="#146b45">cache</text>
+    <rect x="322" y="40" width="78" height="36" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="361" y="56" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">Redis</text><text x="361" y="69" font-size="7.4" text-anchor="middle" fill="#a12b2b">top 10 list</text>
+    <line x1="420" y1="8" x2="420" y2="112" stroke="#dfe4ec"/>
+    <text x="436" y="16" font-size="9" font-weight="700" fill="#146b45">Next requests: served from cache</text>
+    <rect x="436" y="44" width="80" height="28" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="476" y="62" font-size="8" text-anchor="middle">"Top 10 posts"</text>
+    <line x1="516" y1="58" x2="546" y2="58" stroke="#1f8a57" stroke-width="1.3" marker-end="url(#a7g)"/>
+    <rect x="548" y="40" width="70" height="36" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="583" y="62" font-size="8.6" text-anchor="middle" font-weight="700" fill="#a12b2b">Redis</text>
+    <text x="640" y="54" font-size="7.6" fill="#146b45">✓ fast, no DB</text>
+    <text x="640" y="68" font-size="7.6" fill="#a12b2b">✕ may be stale</text>
+    <text x="583" y="100" font-size="7.4" text-anchor="middle" fill="#5b6578">databases not queried</text>
+  </svg>
+  <figcaption><b>Fig 8.</b> A query no shard key can serve (top 10 by likes): pay the full fan-out once, then answer from Redis.</figcaption>
+</figure>
+<p style="font-size:8pt;"><span class="added">added</span> Give the cached list a <b>TTL</b> (e.g. refresh every minute) or rebuild it in the background; how often you refresh sets how stale it can get. Cross-shard <b>JOINs</b> are the same problem: avoid them by keeping data that is queried together on the same shard key (e.g. <code>users</code> and <code>orders</code> both sharded on <code>user_id</code>).</p>
+
+<h3>Problem 3 · Consistency across shards (distributed transactions) <span style="font-weight:600;color:#6b7487;font-size:8pt;">19:07 – 21:18</span></h3>
+<div class="row top">
+  <div style="flex: 0 0 47%;">
+    <p>A banking app: <b>Alice's</b> row is on one shard, <b>Bob's</b> on another. Bob sends <b>$5</b> to Alice: (1) Bob's balance −5, (2) Alice's balance +5.</p>
+    <p>Step 1 succeeds on Bob's shard, then <b>Alice's shard goes down</b> and step 2 fails. Bob has lost $5 and Alice never got it.</p>
+    <p>There's <b>no rollback</b> here: a normal transaction (and its rollback) only works <b>inside one database server</b>. With two completely different servers, a single <code>BEGIN … COMMIT</code> can't cover both.</p>
+    <div class="key"><b>Fix:</b> use the <b>two-phase commit (2PC)</b> protocol or the <b>saga pattern</b>.</div>
+  </div>
+  <figure style="margin-top:0;">
+    <svg viewBox="0 0 360 170" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+      <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b4558"/></marker>
+      <marker id="a8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d64545"/></marker></defs>
+      <rect x="120" y="8" width="120" height="28" rx="4" fill="#e3edff" stroke="#2f6fdf"/><text x="180" y="22" font-size="8" text-anchor="middle" font-weight="700">Transfer $5</text><text x="180" y="32" font-size="7.4" text-anchor="middle">Bob → Alice</text>
+      <line x1="150" y1="36" x2="80" y2="70" stroke="#3b4558" stroke-width="1.3" marker-end="url(#a8)"/>
+      <text x="96" y="50" font-size="7.4" fill="#146b45" font-weight="700">① Bob −5 ✓</text>
+      <line x1="210" y1="36" x2="280" y2="70" stroke="#d64545" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#a8r)"/>
+      <text x="228" y="50" font-size="7.4" fill="#a12b2b" font-weight="700">② Alice +5 ✕</text>
+      <rect x="20" y="72" width="120" height="44" rx="5" fill="#e2f5ec" stroke="#1f8a57"/><text x="80" y="88" font-size="8.2" text-anchor="middle" font-weight="700">Shard A</text><text x="80" y="102" font-size="8" text-anchor="middle">Bob: $100 → $95</text>
+      <rect x="220" y="72" width="120" height="44" rx="5" fill="#fdeeee" stroke="#d64545"/><text x="280" y="88" font-size="8.2" text-anchor="middle" font-weight="700" fill="#a12b2b">Shard B ⚡ down</text><text x="280" y="102" font-size="8" text-anchor="middle">Alice: unchanged</text>
+      <rect x="20" y="128" width="320" height="36" rx="5" fill="#fff8e6" stroke="#c88a00"/>
+      <text x="180" y="143" font-size="8.2" text-anchor="middle" font-weight="700" fill="#8a5a00">$5 lost: no rollback across two servers</text>
+      <text x="180" y="157" font-size="7.8" text-anchor="middle">→ needs 2PC or the saga pattern</text>
+    </svg>
+    <figcaption><b>Fig 9.</b> One logical transaction, two shards: a failure in the middle leaves the data inconsistent. (Starting balances are illustrative.)</figcaption>
+  </figure>
+</div>
+<div class="row top">
+  <div class="card">
+    <span class="tag t-fwd">Two-phase commit (2PC) <span class="added">added</span></span>
+    <p>A <b>coordinator</b> asks every shard to <b>prepare</b> (do the work, lock it, vote yes/no). If <b>all vote yes</b> it sends <b>commit</b>; if any says no or times out, it sends <b>abort</b> to all. Gives <b>atomicity</b> across shards, but locks are held while waiting, and if the coordinator dies after "prepare" the shards stay <b>blocked</b>.</p>
+  </div>
+  <div class="card">
+    <span class="tag t-rev">Saga pattern <span class="added">added</span></span>
+    <p>Split the transfer into <b>local transactions</b>, each committed on its own shard: debit Bob, then credit Alice. If a later step fails, run <b>compensating transactions</b> to undo the earlier ones (refund Bob $5). No global locks, but the data is only <b>eventually consistent</b>; for a moment Bob is debited and Alice not yet credited.</p>
+  </div>
+</div>
+
+<!-- ============ 7. SUMMARY TABLE ============ -->
+<h2><span class="num">7</span>Sharding at a glance</h2>
+<table>
+  <tr><th>Topic</th><th>What the video says</th><th>Example used</th><th>Fix / takeaway</th></tr>
+  <tr><td>Vertical scaling</td><td>Bigger CPU, RAM, disk on one server</td><td>10→20 cores, 16→64 GB, 1→4 TB</td><td>Easy but has a <b>hard ceiling</b></td></tr>
+  <tr><td>Horizontal scaling</td><td>Many DB servers, data split across them</td><td>2…N database servers</td><td>What large-scale apps use; needs <b>sharding</b></td></tr>
+  <tr><td>Range-based</td><td>Each shard owns a range of the key</td><td><code>user_id</code> 0–10 M, 10–20 M…</td><td>Simple; watch for skew</td></tr>
+  <tr><td>Directory-based</td><td>Central lookup: key → shard</td><td>Server checks directory, then forwards</td><td>Flexible; directory is a <b>single point of failure</b></td></tr>
+  <tr><td>Hash-based</td><td><code>hash(key)</code> → shard number</td><td>Any column as key</td><td>Even spread; needs <b>consistent hashing</b></td></tr>
+  <tr><td>Key rule 1</td><td>Avoid few unique values</td><td>gender → only 2 shards ever</td><td>Pick a <b>high-cardinality</b> key</td></tr>
+  <tr><td>Key rule 2</td><td>Avoid uneven distribution</td><td>age ranges → idle 76–100 shard</td><td>Pick a key that <b>spreads evenly</b></td></tr>
+  <tr><td>Key rule 3</td><td>Align with the queries</td><td>orders by <code>order_id</code> vs <code>user_id</code></td><td>Key = column in your hot <code>WHERE</code></td></tr>
+  <tr><td>Hotspot</td><td>One shard overloaded by a celebrity</td><td>Virat Kohli, 10 M likes in 5 min</td><td><b>Celebrity shard</b> + directory check + normal strategy</td></tr>
+  <tr><td>Cross-shard ops</td><td>Query must hit every shard</td><td>orders of user 72; top 10 posts</td><td>Change the key, or <b>cache in Redis</b> (stale risk)</td></tr>
+  <tr><td>Consistency</td><td>No rollback across servers</td><td>Bob sends Alice $5, one shard down</td><td><b>Two-phase commit</b> or <b>saga pattern</b></td></tr>
+</table>
+
+<!-- ============ 8. QUICK REVISION ============ -->
+<h2><span class="num">8</span>Quick revision: points to remember</h2>
+<div class="row" style="font-size:8.3pt; line-height:1.35;">
+  <div class="card">
+    <ul>
+      <li>Growth causes two DB problems: <b>too much read/write load</b> and <b>storage filling up</b>.</li>
+      <li><b>Vertical scaling</b> = bigger box, limited. <b>Horizontal scaling</b> = more boxes, data split across them.</li>
+      <li><b>Sharding</b> = splitting a table across multiple DB servers; each server is a <b>shard</b>.</li>
+      <li>Sharding needs a good <b>shard key</b> (column or group of columns) and a good <b>strategy</b>.</li>
+      <li>Strategies: <b>range</b> (key ranges), <b>directory</b> (lookup table, SPOF), <b>hash</b> (hash the key; needs consistent hashing).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Shard key rules: <b>many unique values</b>, <b>even distribution</b>, <b>matches the queries</b>.</li>
+      <li><b>Hotspot</b>: celebrity overloads a shard → dedicated <b>celebrity shard</b> + directory routing + normal strategy.</li>
+      <li><b>Cross-shard operation</b>: query fans out to all shards → re-pick the key, or <b>cache</b> results in <b>Redis</b> (fast, maybe stale).</li>
+      <li><b>Consistency</b>: a transaction can't roll back across two servers → <b>2PC</b> or <b>saga</b>.</li>
+      <li>Next video: <b>consistent hashing</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend">Transcript fixes: the auto-captions say "radius", which is <b>Redis</b> (the in-memory cache); "saga petal" is the <b>saga pattern</b>; "LS" is read as <b>Alice</b> (the usual pairing with Bob). The video's ranges "0 to 10 million, 11 million to 20 million" are written here as contiguous ranges (0–10 M, 10–20 M). The 2PC and saga cards, key salting, scatter-gather and the hash-mod-N explanation are added context; the video names 2PC and saga without explaining them. User names in Fig 2 and the bar heights and balances in Figs 5 and 9 are illustrative.</p>
+
+</body>
+</html>
